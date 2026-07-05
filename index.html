@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="bg">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Лихвен Анализатор Про – Разбирай. Сравнявай. Прогнозирай.</title>
+    
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+    
+    <!-- Lucide Icons CDN -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    
+    <!-- Custom CSS -->
+    <link rel="stylesheet" href="landing.css?v=12">
+
+    <!-- Firebase SDK (Compat Version) -->
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
+    <script src="auth-service.js"></script>
+    <script>
+      const firebaseConfig = {
+        apiKey: "AIzaSyCOgpsxUnST1niuZl84ehz1mynn3W96KNA",
+        authDomain: "ir-analysis-pro.firebaseapp.com",
+        projectId: "ir-analysis-pro",
+        storageBucket: "ir-analysis-pro.firebasestorage.app",
+        messagingSenderId: "464915378863",
+        appId: "1:464915378863:web:c2d428c667bc44a3395a5a",
+        measurementId: "G-1RGYKZ9ER1"
+      };
+      firebase.initializeApp(firebaseConfig);
+      const db = firebase.firestore();
+    </script>
+</head>
+
+<body>
+    <!-- Dynamic background canvas -->
+    <canvas id="bg-canvas"></canvas>
+
+    <!-- Mesh Gradient Orbs for Cosmic Atmosphere -->
+    <div class="glow-orb orb-1"></div>
+    <div class="glow-orb orb-2"></div>
+
+    <!-- Top Sticky Header Container (Ticker) -->
+    <div class="sticky-header-container">
+        
+        <div class="ticker-wrap">
+            <div class="ticker" id="rates-ticker">
+                <div class="ticker-item">Депозитно улеснение (DFR): <strong>3.25%</strong> <span class="trend-dot">🟢</span></div>
+                <div class="ticker-item">Основни операции по рефинансиране: <strong>3.25%</strong> <span class="trend-dot">🟢</span></div>
+                <div class="ticker-item">Пределно кредитно улеснение (MLF): <strong>3.75%</strong> <span class="trend-dot">🟢</span></div>
+                <div class="ticker-item">📈 Euribor 1M: <strong>3.10%</strong> <span class="trend-dot">🔵</span></div>
+                <div class="ticker-item">📈 Euribor 3M: <strong>3.15%</strong> <span class="trend-dot">🔵</span></div>
+                <div class="ticker-item">📈 Euribor 6M: <strong>3.20%</strong> <span class="trend-dot">🔵</span></div>
+                <div class="ticker-item">📈 Euribor 12M: <strong>3.25%</strong> <span class="trend-dot">🔵</span></div>
+                
+                <!-- Duplicate for infinite scrolling -->
+                <div class="ticker-item">Депозитно улеснение (DFR): <strong>3.25%</strong> <span class="trend-dot">🟢</span></div>
+                <div class="ticker-item">Основни операции по рефинансиране: <strong>3.25%</strong> <span class="trend-dot">🟢</span></div>
+                <div class="ticker-item">Пределно кредитно улеснение (MLF): <strong>3.75%</strong> <span class="trend-dot">🟢</span></div>
+                <div class="ticker-item">📈 Euribor 1M: <strong>3.10%</strong> <span class="trend-dot">🔵</span></div>
+                <div class="ticker-item">📈 Euribor 3M: <strong>3.15%</strong> <span class="trend-dot">🔵</span></div>
+                <div class="ticker-item">📈 Euribor 6M: <strong>3.20%</strong> <span class="trend-dot">🔵</span></div>
+                <div class="ticker-item">📈 Euribor 12M: <strong>3.25%</strong> <span class="trend-dot">🔵</span></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Header / Nav -->
+    <header class="landing-header">
+        <div></div>
+        <button id="btn-open-login" class="btn btn-secondary">
+            Вход <i data-lucide="log-in" style="width: 16px; height: 16px;"></i>
+        </button>
+    </header>
+
+    <!-- Main Content -->
+    <main>
+        <!-- Hero Section -->
+        <section class="section hero-section">
+            <div class="hero-container">
+                <div class="hero-text-content">
+                    <h1 class="hero-title">
+                        <span class="white-text">Лихвен</span> <span class="green-text">Анализатор</span>
+                    </h1>
+                    <p class="hero-subtitle">
+                        Професионална платформа за анализ на лихвените проценти в България и еврозоната.
+                    </p>
+                </div>
+                
+                <!-- 3D Interactive Tracker UI Mockup -->
+                <div class="hero-mockup-container">
+                    <div class="hero-mockup-card" id="mockup-card">
+                        <div class="mockup-header">
+                            <div class="mockup-dots">
+                                <span class="dot red"></span>
+                                <span class="dot yellow"></span>
+                                <span class="dot green"></span>
+                            </div>
+                            <div class="mockup-title">МОЯТ АНАЛИЗАТОР</div>
+                            <div class="mockup-status"><span class="pulse-dot"></span> НА ЖИВО</div>
+                        </div>
+                        
+                        <div class="mockup-body">
+                            <!-- Left Panel: Metrics (Dynamic) -->
+                            <div class="mockup-stats">
+                                <div class="stat-box">
+                                    <span class="stat-label">EURIBOR</span>
+                                    <span class="stat-value text-green" id="mockup-rate">3.25%</span>
+                                </div>
+                                <div class="stat-box">
+                                    <span class="stat-label">Месечна вноска</span>
+                                    <span class="stat-value text-green" id="mockup-payment">1 240 €</span>
+                                </div>
+                                <div class="stat-box">
+                                    <span class="stat-label">Общо дължима сума</span>
+                                    <span class="stat-value" id="mockup-due">284 150 €</span>
+                                </div>
+                            </div>
+                            
+                            <!-- Right Panel: Visual Neon Chart -->
+                            <div class="mockup-chart-wrapper">
+                                <svg class="mockup-svg-chart" viewBox="0 0 240 120">
+                                    <defs>
+                                        <linearGradient id="neon-glow" x1="0%" y1="0%" x2="0%" y2="100%">
+                                            <stop offset="0%" stop-color="rgba(0, 255, 102, 0.25)"/>
+                                            <stop offset="100%" stop-color="rgba(0, 255, 102, 0)"/>
+                                        </linearGradient>
+                                        <filter id="neon-shadow" x="-10%" y="-10%" width="120%" height="120%">
+                                            <feDropShadow dx="0" dy="4" stdDeviation="5" flood-color="#00ff66" flood-opacity="0.35"/>
+                                        </filter>
+                                    </defs>
+                                    <!-- Grid lines (denser coordinate grid) -->
+                                    <!-- Horizontal lines -->
+                                    <line x1="10" y1="20" x2="230" y2="20" stroke="rgba(255,255,255,0.06)" stroke-width="0.75" />
+                                    <line x1="10" y1="35" x2="230" y2="35" stroke="rgba(255,255,255,0.03)" stroke-width="0.75" />
+                                    <line x1="10" y1="50" x2="230" y2="50" stroke="rgba(255,255,255,0.06)" stroke-width="0.75" />
+                                    <line x1="10" y1="65" x2="230" y2="65" stroke="rgba(255,255,255,0.03)" stroke-width="0.75" />
+                                    <line x1="10" y1="80" x2="230" y2="80" stroke="rgba(255,255,255,0.06)" stroke-width="0.75" />
+                                    <line x1="10" y1="95" x2="230" y2="95" stroke="rgba(255,255,255,0.03)" stroke-width="0.75" />
+                                    <line x1="10" y1="110" x2="230" y2="110" stroke="rgba(255,255,255,0.06)" stroke-width="0.75" />
+                                    
+                                    <!-- Vertical lines -->
+                                    <line x1="10" y1="20" x2="10" y2="110" stroke="rgba(255,255,255,0.06)" stroke-width="0.75" />
+                                    <line x1="30" y1="20" x2="30" y2="110" stroke="rgba(255,255,255,0.03)" stroke-width="0.75" />
+                                    <line x1="50" y1="20" x2="50" y2="110" stroke="rgba(255,255,255,0.03)" stroke-width="0.75" />
+                                    <line x1="70" y1="20" x2="70" y2="110" stroke="rgba(255,255,255,0.03)" stroke-width="0.75" />
+                                    <line x1="90" y1="20" x2="90" y2="110" stroke="rgba(255,255,255,0.03)" stroke-width="0.75" />
+                                    <line x1="110" y1="20" x2="110" y2="110" stroke="rgba(255,255,255,0.03)" stroke-width="0.75" />
+                                    <line x1="130" y1="20" x2="130" y2="110" stroke="rgba(255,255,255,0.03)" stroke-width="0.75" />
+                                    <line x1="150" y1="20" x2="150" y2="110" stroke="rgba(255,255,255,0.03)" stroke-width="0.75" />
+                                    <line x1="170" y1="20" x2="170" y2="110" stroke="rgba(255,255,255,0.03)" stroke-width="0.75" />
+                                    <line x1="190" y1="20" x2="190" y2="110" stroke="rgba(255,255,255,0.03)" stroke-width="0.75" />
+                                    <line x1="210" y1="20" x2="210" y2="110" stroke="rgba(255,255,255,0.03)" stroke-width="0.75" />
+                                    <line x1="230" y1="20" x2="230" y2="110" stroke="rgba(255,255,255,0.06)" stroke-width="0.75" />
+                                    
+                                    <!-- Line 1: ECB MRO (Stepped curve representing policy rate) -->
+                                    <path id="mockup-path-ecb" d="M 10 95 L 80 95 L 80 75 L 160 75 L 160 65 L 230 65" fill="none" stroke="rgba(255, 255, 255, 0.25)" stroke-width="2" stroke-dasharray="3, 3" />
+                                    
+                                    <!-- Line 2: EURIBOR (Dynamic curve tracking slightly above ECB) -->
+                                    <path id="mockup-path-euribor" d="M 10 82 Q 35 88 50 68 T 100 48 T 150 68 T 230 60" fill="none" stroke="#00ff66" stroke-width="3" filter="url(#neon-shadow)" />
+                                    <path id="mockup-path-euribor-fill" d="M 10 82 Q 35 88 50 68 T 100 48 T 150 68 T 230 60 L 230 110 L 10 110 Z" fill="url(#neon-glow)" />
+                                    
+                                    <!-- Legend/Labels -->
+                                    <text x="10" y="12" fill="rgba(255,255,255,0.45)" font-size="6.5" font-weight="600" style="font-family: 'Inter', sans-serif; letter-spacing: 0.3px;">- - ECB (MRO) Policy Rate</text>
+                                    <text x="160" y="12" fill="#00ff66" font-size="6.5" font-weight="700" style="font-family: 'Inter', sans-serif; letter-spacing: 0.3px; text-shadow: 0 0 8px rgba(0,255,102,0.3);">— EURIBOR</text>
+                                    
+                                    <!-- Highlight nodes -->
+                                    <circle id="mockup-start-circle" cx="10" cy="82" r="3" fill="#00ff66" />
+                                    <circle id="mockup-end-circle" cx="230" cy="60" r="4" fill="#ffffff" stroke="#00ff66" stroke-width="2" />
+                                    
+                                    <!-- Scrolling Year Labels -->
+                                    <g id="mockup-years-group">
+                                        <text id="mockup-year-0" x="10" y="117" fill="rgba(255,255,255,0.18)" font-size="5" font-weight="600" style="font-family: 'Inter', sans-serif; letter-spacing: 0.2px;"></text>
+                                        <text id="mockup-year-1" x="90" y="117" fill="rgba(255,255,255,0.18)" font-size="5" font-weight="600" style="font-family: 'Inter', sans-serif; letter-spacing: 0.2px;"></text>
+                                        <text id="mockup-year-2" x="170" y="117" fill="rgba(255,255,255,0.18)" font-size="5" font-weight="600" style="font-family: 'Inter', sans-serif; letter-spacing: 0.2px;"></text>
+                                        <text id="mockup-year-3" x="250" y="117" fill="rgba(255,255,255,0.18)" font-size="5" font-weight="600" style="font-family: 'Inter', sans-serif; letter-spacing: 0.2px;"></text>
+                                    </g>
+                                </svg>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Centered Bottom Actions -->
+                <div class="hero-bottom-content">
+                    <div class="hero-cta-group">
+                        <!-- Guest link removed -->
+                    </div>
+                    <p class="hero-tagline">
+                        Една платформа. Един профил. Данните на ЕЦБ и БНБ на едно място.
+                    </p>
+                </div>
+            </div>
+        </section>
+
+        <!-- High Contrast Story Section -->
+        <section class="section">
+            <div class="story-section">
+                <h2 class="story-text-large">
+                    Лихвата не е просто число в офертата.
+                </h2>
+                <p class="story-text-large story-text-highlight">
+                    Тя е резултат от паричната политика, пазарните очаквания и мястото на България в еврозоната.
+                </p>
+                <p class="story-text-muted">
+                    Затова не е достатъчно да видиш днешната лихва — важно е да разбереш откъде идва тя, как се движи спрямо останалите европейски пазари и какво подсказва за посоката ѝ утре.
+                </p>
+            </div>
+        </section>
+
+        <!-- Contrast Cards Section (Calculator vs Tracker) -->
+        <section class="section">
+            <h2 style="font-size: clamp(1.5rem, 5vw, 2rem); font-weight: 800; text-transform: uppercase; text-align: center; margin-bottom: 3rem; letter-spacing: -0.5px;">
+                Къде е разликата?
+            </h2>
+            <div class="contrast-grid">
+                <!-- Calculator Card -->
+                <div class="contrast-card dull">
+                    <h3 class="card-title">Статистиката</h3>
+                    <p style="color: var(--text-secondary); font-weight: 700; text-transform: uppercase; font-size: 0.85rem; margin-bottom: 1.5rem; letter-spacing: 0.5px;">Свършва дотук...</p>
+                    <div class="card-content">
+                        <ul class="bullet-list">
+                            <li><i data-lucide="x-circle" style="color: #ff4a5a;"></i> Показва само текущата месечна вноска.</li>
+                            <li><i data-lucide="x-circle" style="color: #ff4a5a;"></i> Не отчита бъдещи промени в лихвите, доходите и инфлацията.</li>
+                            <li><i data-lucide="x-circle" style="color: #ff4a5a;"></i> Игнорира реалната дългосрочна цена на кредита.</li>
+                            <li><i data-lucide="x-circle" style="color: #ff4a5a;"></i> Не позволява стратегическа симулация на различни решения.</li>
+                        </ul>
+                        <div style="margin-top: 1.5rem; border-top: 1px solid rgba(255,255,255,0.06); padding-top: 1rem; font-size: 0.85rem; line-height: 1.4; color: var(--text-secondary);">
+                            Официалните данни отговарят на въпроса:<br>
+                            <strong style="color: #ffffff; font-size: 0.95rem; display: block; margin-top: 0.25rem;">„Каква е лихвата днес?“</strong>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Tracker Card -->
+                <div class="contrast-card glowing">
+                    <h3 class="card-title">Лихвеният Анализатор</h3>
+                    <p style="color: var(--accent-color); font-weight: 700; text-transform: uppercase; font-size: 0.85rem; margin-bottom: 1.5rem; letter-spacing: 0.5px;">Започва оттук!</p>
+                    <div class="card-content">
+                        <ul class="bullet-list">
+                            <li><i data-lucide="check-circle2"></i> Подпомага вземането на дългосрочни финансови решения.</li>
+                            <li><i data-lucide="check-circle2"></i> Симулира ефектите от промените в лихвените проценти.</li>
+                            <li><i data-lucide="check-circle2"></i> Показва ефекта от предсрочното погасяване.</li>
+                            <li><i data-lucide="check-circle2"></i> Превръща кредита в дългосрочна стратегия за управление.</li>
+                        </ul>
+                        <div style="margin-top: 1.5rem; border-top: 1px solid rgba(0, 177, 64, 0.15); padding-top: 1rem; font-size: 0.85rem; line-height: 1.4; color: var(--text-secondary);">
+                            Затова Лихвеният Анализатор отговаря на по-важния въпрос:<br>
+                            <strong style="color: var(--accent-color); font-size: 0.95rem; display: block; margin-top: 0.25rem; text-shadow: 0 0 10px rgba(0, 177, 64, 0.2);">„Как се движат лихвите във времето, къде стои България спрямо еврозоната и какво означава това за моето решение?“</strong>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <p style="text-align: center; font-size: 1.15rem; font-weight: 700; margin-top: 3rem; color: var(--text-primary); letter-spacing: -0.2px;">
+                Там, където статистиката свършва с таблицата, Анализаторът започва с анализа.
+            </p>
+        </section>
+
+        <!-- Interactive FAQ / Accordion Section -->
+        <section class="section">
+            <h2 style="font-size: clamp(1.5rem, 5vw, 2rem); font-weight: 800; text-transform: uppercase; text-align: center; margin-bottom: 3rem; letter-spacing: -0.5px;">
+                Въпросите, на които отговаряме
+            </h2>
+            
+            <div class="accordion-container">
+                <!-- Accordion 1 -->
+                <div class="accordion-item">
+                    <div class="accordion-header">
+                        Защо Лихвеният Анализатор се появява точно сега?
+                        <span class="accordion-icon">+</span>
+                    </div>
+                    <div class="accordion-content">
+                        <div class="accordion-content-inner">
+                            С влизането на България в еврозоната лихвената среда се променя структурно. Решенията на ЕЦБ вече се пренасят директно към българския пазар и разбирането на тази връзка става практическа необходимост — за кредитополучатели, инвеститори и професионалисти.
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Accordion 2 -->
+                <div class="accordion-item">
+                    <div class="accordion-header">
+                        Как се сравнява България с останалата еврозона?
+                        <span class="accordion-icon">+</span>
+                    </div>
+                    <div class="accordion-content">
+                        <div class="accordion-content-inner">
+                            Анализаторът съпоставя лихвените проценти по ипотечни кредити в над 20 европейски държави върху съпоставими серии от данни — така виждаш дали българските лихви са скъпи или евтини в европейски контекст, а не само спрямо миналия месец.
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Accordion 3 -->
+                <div class="accordion-item">
+                    <div class="accordion-header">
+                        Откъде идват данните?
+                        <span class="accordion-icon">+</span>
+                    </div>
+                    <div class="accordion-content">
+                        <div class="accordion-content-inner" style="line-height: 1.6;">
+                            Всички серии са от официалните източници — статистиката на ЕЦБ и БНБ, обработени и визуализирани в тематични раздели: монетарна политика, междубанков пазар, кредитни лихви, доходност. Без интерпретации на трета ръка.
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Accordion 4 -->
+                <div class="accordion-item">
+                    <div class="accordion-header">
+                        Какво подсказват лихвите за бъдещето?
+                        <span class="accordion-icon">+</span>
+                    </div>
+                    <div class="accordion-content">
+                        <div class="accordion-content-inner">
+                            Пазарните криви и историческата динамика съдържат информация за очакванията. Платеният аналитичен слой добавя иконометрични модели и прогнози върху същите официални данни.
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Accordion 5 -->
+                <div class="accordion-item">
+                    <div class="accordion-header">
+                        За кого е платформата?
+                        <span class="accordion-icon">+</span>
+                    </div>
+                    <div class="accordion-content">
+                        <div class="accordion-content-inner">
+                            За всеки, който взема решения, зависещи от лихвите: кредитни консултанти и посредници, финансови анализатори, инвеститори и информирани кредитополучатели, които искат да виждат цялата картина.
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <p style="text-align: center; color: var(--text-secondary); margin-top: 3rem; font-size: 1rem;">
+                С Лихвения Анализатор превръщаш официалната статистика в разбираема картина — и в основа за по-добри решения.
+            </p>
+        </section>
+    </main>
+
+    <!-- Footer -->
+    <footer style="border-top: 1px solid var(--card-border); padding: 3rem 1.5rem; text-align: center; color: var(--text-secondary); font-size: 0.85rem;">
+        <p>&copy; 2026 Interest Rate Analyzer Pro. All rights reserved. Developed by MV Consult Ltd.</p>
+    </footer>
+
+    <!-- Auth Modal -->
+    <div id="auth-modal" class="modal-overlay">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h3 class="modal-title" id="modal-title-text">Профил</h3>
+                <button id="btn-close-modal" class="modal-close">&times;</button>
+            </div>
+            
+            <div class="auth-error-msg" id="auth-error-msg">Грешка</div>
+            
+            <!-- Login Form -->
+            <form id="login-form">
+                <div class="form-group">
+                    <label class="form-label" for="login-email">Имейл</label>
+                    <input class="form-input" type="email" id="login-email" required placeholder="name@domain.com">
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="login-pass">Парола</label>
+                    <input class="form-input" type="password" id="login-pass" required placeholder="******">
+                </div>
+                <button type="submit" class="btn btn-accent" style="width: 100%; margin-top: 1rem; border-radius: 12px; padding: 0.9rem;">
+                    Вход
+                </button>
+            </form>
+            
+            <!-- Register Form -->
+            <form id="register-form" style="display: none;">
+                <div class="form-group">
+                    <label class="form-label" for="register-email">Имейл</label>
+                    <input class="form-input" type="email" id="register-email" required placeholder="name@domain.com">
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="register-pass">Парола</label>
+                    <input class="form-input" type="password" id="register-pass" required placeholder="минимално 6 символа">
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="register-pass-confirm">Повтори паролата</label>
+                    <input class="form-input" type="password" id="register-pass-confirm" required placeholder="******">
+                </div>
+                <button type="submit" class="btn btn-accent" style="width: 100%; margin-top: 1rem; border-radius: 12px; padding: 0.9rem;">
+                    Регистрация
+                </button>
+            </form>
+            
+            <!-- Google Login Button -->
+            <div style="display: flex; align-items: center; margin: 1.5rem 0; color: var(--text-secondary); font-size: 0.8rem;">
+                <div style="flex: 1; height: 1px; background: rgba(255, 255, 255, 0.08);"></div>
+                <span style="padding: 0 10px; text-transform: uppercase; letter-spacing: 0.5px;">или</span>
+                <div style="flex: 1; height: 1px; background: rgba(255, 255, 255, 0.08);"></div>
+            </div>
+            <button id="btn-google-login" type="button" class="btn btn-secondary" style="width: 100%; border-radius: 12px; padding: 0.9rem; display: flex; align-items: center; justify-content: center; gap: 0.75rem;">
+                <svg style="width: 18px; height: 18px;" viewBox="0 0 24 24">
+                    <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
+                    <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
+                    <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"/>
+                    <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"/>
+                </svg>
+                Влез с Google
+            </button>
+            
+            <div class="auth-toggle-link" id="show-register-link" style="margin-top: 1.5rem;">Нямате профил? Регистрирайте се тук</div>
+            <div class="auth-toggle-link" id="show-login-link" style="margin-top: 1.5rem; display: none;">Вече имате профил? Влезте оттук</div>
+        </div>
+    </div>
+
+    <!-- Initialization Scripts -->
+    <script>
+        // Initialize Lucide icons
+        lucide.createIcons();
+    </script>
+    <script src="landing.js?v=10"></script>
+</body>
+
+</html>

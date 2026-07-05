@@ -1,0 +1,97 @@
+{
+  "app": {
+    "title": "INTEREST RATE ANALYZER PRO",
+    "developed_by": "Developed by"
+  },
+  "nav": {
+    "ecb": "ECB Rates",
+    "market": "Market Interest Rates",
+    "mortgages": "Mortgage Rates",
+    "volume": "National Profiles",
+    "math": "Quantitative Models & Analytics",
+    "admin": "Administration",
+    "deposits": "Deposits",
+    "prompter": "OBS Teleprompter"
+  },
+  "ticker": {
+    "calculator": "Credit Assessment Calculator: Active",
+    "segments": "Bank Segments: DSK leads with 37.2%",
+    "business": "Business Lending: 1 329 897 €",
+    "mortgage": "Mortgage Volumes: 51 209 527 €",
+    "market": "Market Data Updated:"
+  },
+  "ai": {
+    "title": "AI Financial Analyzer",
+    "context": "Context:"
+  },
+  "wip": {
+    "title": "This module is under development",
+    "subtitle": "The functionalities for 'Quantitative Models & Analytics' will be available soon."
+  },
+  "dashboard": {
+    "title": "National Profiles",
+    "subtitle": "Comparative analysis of interest rate levels and volumes by country",
+    "country": "Country:",
+    "mortgage_tab": "Mortgages",
+    "consumer_tab": "Consumer Loans",
+    "months": {
+      "jan": "January",
+      "apr": "April",
+      "jul": "July",
+      "aug": "August"
+    },
+    "banks": {
+      "dsk": "DSK Bank",
+      "ubb": "UBB",
+      "postbank": "Postbank",
+      "unicredit": "UniCredit Bulbank",
+      "allianz": "Allianz Bank",
+      "others": "Others"
+    },
+    "kpi": {
+      "mortgage_volume": "Mortgage Volume",
+      "mortgage_deals": "Mortgage Deals",
+      "mortgage_rate": "Mortgage Rate",
+      "mortgage_apr": "APR Mortgages",
+      "consumer_volume": "Consumer Volume",
+      "consumer_deals": "Consumer Deals",
+      "consumer_rate": "Consumer Rate",
+      "consumer_apr": "APR Consumer",
+      "deals": "deals"
+    }
+  },
+  "ecb": {
+    "title": "European Central Bank (ECB) Rates",
+    "subtitle": "Official reference interest rates for monetary policy",
+    "demo_warning": "Preview with demo data. You can upload real data from 'Administration'.",
+    "kpi": {
+      "mro_title": "Main Refinancing Operations (MRO)",
+      "mro_def": "The MRO rate determines the cost at which commercial banks can borrow funds from the ECB for a period of one week.",
+      "dfr_title": "Deposit Facility Rate (DFR)",
+      "dfr_def": "The DFR defines the interest rate banks receive for depositing money with the central bank overnight. It is the leading tool for interest rate control.",
+      "mlf_title": "Marginal Lending Facility (MLF)",
+      "mlf_def": "The MLF determines the interest banks pay when they borrow from the ECB overnight. It serves as a ceiling for market rates."
+    },
+    "chart": {
+      "title": "Interest Rate Dynamics",
+      "syncing": "Syncing...",
+      "interactive": "Interactive Chart",
+      "timeframe": {
+        "all": "All",
+        "5y": "5 Years",
+        "3y": "3 Years"
+      }
+    }
+  },
+  "intro": {
+    "title": "INTEREST RATE ANALYZER PRO",
+    "subtitle": "Special Interest Rate Bulletin by MV Consult",
+    "badge": "LIVE / REAL TIME"
+  },
+  "outro": {
+    "title": "THANK YOU FOR YOUR ATTENTION!",
+    "motto": "MV Consult Ltd — Useful with what we know",
+    "cta": "Request Credit Consultation",
+    "website": "www.mvconsult.bg"
+  }
+}

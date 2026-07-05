@@ -1,0 +1,736 @@
+import { useState, useEffect } from 'react';
+import { 
+  LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer
+} from 'recharts';
+import { Landmark, Info, Sparkles, Calendar, AlertCircle, TrendingUp, TrendingDown, Coins } from 'lucide-react';
+import { db } from '../firebase';
+import { collection, getDocs } from 'firebase/firestore';
+import AiAnalysisPanel from './common/AiAnalysisPanel';
+
+// Authentic/Realistic Mortgage interest rates and APRC history (BNB statistics)
+const mockMortgageHistory = [
+  { 
+    date: '2024-01-15', 
+    interest_upTo1y: 2.58, aprc_upTo1y: 2.86, cost_upTo1y: 2.68,
+    interest_1to5y: 3.25, aprc_1to5y: 3.55, cost_1to5y: 3.35,
+    interest_5to10y: 3.82, aprc_5to10y: 4.15, cost_5to10y: 3.92,
+    interest_over10y: 4.45, aprc_over10y: 4.85, cost_over10y: 4.55
+  },
+  { 
+    date: '2024-03-15', 
+    interest_upTo1y: 2.56, aprc_upTo1y: 2.84, cost_upTo1y: 2.66,
+    interest_1to5y: 3.22, aprc_1to5y: 3.52, cost_1to5y: 3.32,
+    interest_5to10y: 3.79, aprc_5to10y: 4.11, cost_5to10y: 3.89,
+    interest_over10y: 4.40, aprc_over10y: 4.79, cost_over10y: 4.50
+  },
+  { 
+    date: '2024-06-15', 
+    interest_upTo1y: 2.54, aprc_upTo1y: 2.82, cost_upTo1y: 2.64,
+    interest_1to5y: 3.20, aprc_1to5y: 3.48, cost_1to5y: 3.30,
+    interest_5to10y: 3.75, aprc_5to10y: 4.08, cost_5to10y: 3.85,
+    interest_over10y: 4.38, aprc_over10y: 4.76, cost_over10y: 4.48
+  },
+  { 
+    date: '2024-09-15', 
+    interest_upTo1y: 2.52, aprc_upTo1y: 2.80, cost_upTo1y: 2.62,
+    interest_1to5y: 3.16, aprc_1to5y: 3.44, cost_1to5y: 3.26,
+    interest_5to10y: 3.70, aprc_5to10y: 4.02, cost_5to10y: 3.80,
+    interest_over10y: 4.30, aprc_over10y: 4.68, cost_over10y: 4.40
+  },
+  { 
+    date: '2024-12-15', 
+    interest_upTo1y: 2.51, aprc_upTo1y: 2.78, cost_upTo1y: 2.61,
+    interest_1to5y: 3.12, aprc_1to5y: 3.39, cost_1to5y: 3.22,
+    interest_5to10y: 3.68, aprc_5to10y: 3.98, cost_5to10y: 3.78,
+    interest_over10y: 4.25, aprc_over10y: 4.62, cost_over10y: 4.35
+  },
+  { 
+    date: '2025-02-15', 
+    interest_upTo1y: 2.49, aprc_upTo1y: 2.75, cost_upTo1y: 2.59,
+    interest_1to5y: 3.08, aprc_1to5y: 3.35, cost_1to5y: 3.18,
+    interest_5to10y: 3.64, aprc_5to10y: 3.93, cost_5to10y: 3.74,
+    interest_over10y: 4.20, aprc_over10y: 4.56, cost_over10y: 4.30
+  },
+  { 
+    date: '2025-04-15', 
+    interest_upTo1y: 2.47, aprc_upTo1y: 2.73, cost_upTo1y: 2.57,
+    interest_1to5y: 3.02, aprc_1to5y: 3.29, cost_1to5y: 3.12,
+    interest_5to10y: 3.58, aprc_5to10y: 3.86, cost_5to10y: 3.68,
+    interest_over10y: 4.12, aprc_over10y: 4.47, cost_over10y: 4.22
+  },
+  { 
+    date: '2025-06-15', 
+    interest_upTo1y: 2.48, aprc_upTo1y: 2.74, cost_upTo1y: 2.58,
+    interest_1to5y: 3.05, aprc_1to5y: 3.31, cost_1to5y: 3.15,
+    interest_5to10y: 3.60, aprc_5to10y: 3.89, cost_5to10y: 3.70,
+    interest_over10y: 4.15, aprc_over10y: 4.51, cost_over10y: 4.25
+  },
+  { 
+    date: '2025-09-15', 
+    interest_upTo1y: 2.50, aprc_upTo1y: 2.76, cost_upTo1y: 2.60,
+    interest_1to5y: 3.10, aprc_1to5y: 3.36, cost_1to5y: 3.20,
+    interest_5to10y: 3.65, aprc_5to10y: 3.95, cost_5to10y: 3.75,
+    interest_over10y: 4.20, aprc_over10y: 4.58, cost_over10y: 4.30
+  },
+  { 
+    date: '2025-12-15', 
+    interest_upTo1y: 2.52, aprc_upTo1y: 2.79, cost_upTo1y: 2.62,
+    interest_1to5y: 3.15, aprc_1to5y: 3.42, cost_1to5y: 3.25,
+    interest_5to10y: 3.70, aprc_5to10y: 4.02, cost_5to10y: 3.80,
+    interest_over10y: 4.28, aprc_over10y: 4.65, cost_over10y: 4.38
+  },
+  { 
+    date: '2026-06-17', 
+    interest_upTo1y: 2.62, aprc_upTo1y: 2.91, cost_upTo1y: 2.72,
+    interest_1to5y: 3.35, aprc_1to5y: 3.65, cost_1to5y: 3.45,
+    interest_5to10y: 3.95, aprc_5to10y: 4.28, cost_5to10y: 4.05,
+    interest_over10y: 4.55, aprc_over10y: 4.95, cost_over10y: 4.65
+  }
+];
+
+type FixationKey = 'upTo1y' | '1to5y' | '5to10y' | 'over10y';
+
+export default function MortgageRates({ 
+  ratesData, 
+  setRatesData, 
+  onAskAi 
+}: { 
+  ratesData: any[], 
+  setRatesData: React.Dispatch<React.SetStateAction<any[]>>, 
+  onAskAi?: (query: string) => void 
+}) {
+  const [loading, setLoading] = useState<boolean>(false);
+  const [usingMock, setUsingMock] = useState<boolean>(ratesData.length === 0);
+  const [selectedFixation, setSelectedFixation] = useState<FixationKey>('upTo1y');
+
+  const displayData = ratesData.length > 0 ? ratesData : mockMortgageHistory;
+
+  // Filter states
+  const [showCost, setShowCost] = useState<boolean>(true);
+  const [showInterest, setShowInterest] = useState<boolean>(true);
+  const [showAprc, setShowAprc] = useState<boolean>(true);
+  const [timeframe, setTimeframe] = useState<string>('all'); // 'all', '3y', '1y'
+
+  useEffect(() => {
+    const fetchMortgageRates = async () => {
+      const localDataStr = localStorage.getItem('mortgage_rates_data');
+      let hasLocalData = false;
+      if (localDataStr) {
+        try {
+          const localData = JSON.parse(localDataStr);
+          if (Array.isArray(localData) && localData.length > 0) {
+            setRatesData(localData);
+            setUsingMock(false);
+            hasLocalData = true;
+          }
+        } catch (e) {
+          console.error("Error parsing local mortgage rates data:", e);
+        }
+      }
+
+      if (ratesData.length === 0 && !hasLocalData) {
+        setLoading(true);
+      }
+
+      try {
+        const querySnapshot = await getDocs(collection(db, "mortgage_rates"));
+        const dataList: any[] = [];
+        
+        querySnapshot.forEach((docSnapshot) => {
+          dataList.push(docSnapshot.data());
+        });
+
+        if (dataList.length > 0) {
+          dataList.sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
+          setRatesData(dataList);
+          setUsingMock(false);
+          localStorage.setItem('mortgage_rates_data', JSON.stringify(dataList));
+        } else if (!hasLocalData) {
+          setUsingMock(true);
+        }
+      } catch (error) {
+        console.warn("Firestore mortgage rates fetch failed, using fallback:", error);
+        if (!hasLocalData && ratesData.length === 0) {
+          setUsingMock(true);
+        }
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchMortgageRates();
+  }, [ratesData.length, setRatesData]);
+
+  // Filter data based on selected timeframe
+  const getFilteredData = () => {
+    if (displayData.length === 0) return [];
+    if (timeframe === 'all') return displayData;
+
+    const now = new Date('2026-06-19T00:00:00Z');
+    let cutoffYear = now.getFullYear();
+
+    if (timeframe === '1y') cutoffYear -= 1;
+    else if (timeframe === '3y') cutoffYear -= 3;
+
+    const cutoffDateStr = `${cutoffYear}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    
+    return displayData.filter(item => item.date >= cutoffDateStr);
+  };
+
+  const filteredData = getFilteredData();
+
+  // Helper to format date string to Bulgarian format (DD.MM.YYYY)
+  const formatDateBg = (dateStr: string) => {
+    if (!dateStr) return '';
+    const parts = dateStr.split('-');
+    if (parts.length === 3) {
+      return `${parts[2]}.${parts[1]}.${parts[0]}`;
+    }
+    return dateStr;
+  };
+
+  // Get current rates (latest values in historical data)
+  const currentRates = displayData[displayData.length - 1] || mockMortgageHistory[mockMortgageHistory.length - 1];
+
+  const getCostKey = (fixation: FixationKey) => `cost_${fixation}`;
+  const getInterestKey = (fixation: FixationKey) => `interest_${fixation}`;
+  const getAprcKey = (fixation: FixationKey) => `aprc_${fixation}`;
+
+  const getActiveCost = (ratesObj: any, fixation: FixationKey) => {
+    const key = getCostKey(fixation);
+    if (ratesObj && ratesObj[key] !== undefined && ratesObj[key] !== null) {
+      return ratesObj[key];
+    }
+    const intKey = getInterestKey(fixation);
+    if (ratesObj && ratesObj[intKey] !== undefined && ratesObj[intKey] !== null) {
+      return ratesObj[intKey] + 0.10;
+    }
+    return null;
+  };
+
+  const getActiveInterest = (ratesObj: any, fixation: FixationKey) => {
+    return ratesObj[getInterestKey(fixation)];
+  };
+
+  const getActiveAprc = (ratesObj: any, fixation: FixationKey) => {
+    return ratesObj[getAprcKey(fixation)];
+  };
+
+  const getFixationLabel = (fixation: FixationKey) => {
+    switch (fixation) {
+      case 'upTo1y': return 'до 1 година';
+      case '1to5y': return '1 - 5 години';
+      case '5to10y': return '5 - 10 години';
+      case 'over10y': return 'над 10 години';
+      default: return 'до 1 година';
+    }
+  };
+
+  return (
+    <div className="space-y-6 animate-fade-in pb-10">
+      
+      {/* Title Header */}
+      <div className="glass-panel flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <div className="w-2.5 h-8 bg-[var(--primary)] rounded-full shadow-[0_0_12px_var(--primary-glow)]"></div>
+          <div>
+            <h2 className="text-lg md:text-xl font-extrabold !text-white uppercase tracking-wider m-0">
+              Средни лихви по жилищни кредити (Статистика на БНБ)
+            </h2>
+            <p className="text-xs text-gray-400 font-semibold mt-1">
+              Анализ на лихвените нива и ГПР за новоотпуснати кредити в лева
+            </p>
+          </div>
+        </div>
+
+        {usingMock && (
+          <div className="flex items-center gap-1.5 px-3 py-1 bg-yellow-500/10 border border-yellow-500/20 text-yellow-500 rounded-full text-[10px] font-semibold">
+            <AlertCircle size={12} />
+            <span>Демонстрационни данни. Можете да качите реални данни от „Администрация“.</span>
+          </div>
+        )}
+      </div>
+
+      {/* KPI Cards Grid */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        
+        {/* Card 1: Цена на ипотечното финансиране (Cost of Borrowing) */}
+        <div className="stat-card relative">
+          <div className="flex items-start justify-between">
+            <div className="flex-1 min-w-0 mr-1">
+              <div className="flex flex-col mb-1.5">
+                <div className="flex items-center gap-1">
+                  <span className="text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-wider block truncate">
+                    Цена на ипотечното финансиране (Cost of Borrowing)
+                  </span>
+                  <InfoTooltip 
+                    title="Цена на финансиране"
+                    definition="Общият претеглен лихвен процент по жилищни кредити за новоотпуснати обеми, съгласуван с дефиницията на ЕЦБ за цена на финансиране за домакинствата."
+                    onAskAi={onAskAi}
+                  />
+                </div>
+                <span className="text-[9px] text-[var(--text-muted)] opacity-85 block italic mt-0.5 leading-normal">
+                  (Cost of borrowing for households for house purchase)
+                </span>
+              </div>
+              <span className="text-2xl font-extrabold tracking-tight block truncate text-purple-400">
+                {typeof getActiveCost(currentRates, selectedFixation) === 'number' 
+                  ? `${getActiveCost(currentRates, selectedFixation).toFixed(2)}%` 
+                  : '--%'}
+              </span>
+            </div>
+            <div className="p-2.5 rounded-lg border bg-purple-500/10 border-purple-500/20 flex items-center justify-center flex-shrink-0">
+              <Coins size={20} className="text-purple-400" />
+            </div>
+          </div>
+          <div className="border-t border-[var(--border-color)] mt-3 pt-2">
+            <span className="text-[10px] text-[var(--text-muted)] block font-medium truncate">
+              База: Фиксация {getFixationLabel(selectedFixation)}
+            </span>
+          </div>
+        </div>
+
+        {/* Card 2: Средна ипотечна лихва (нов бизнес) */}
+        <div className="stat-card relative">
+          <div className="flex items-start justify-between">
+            <div className="flex-1 min-w-0 mr-1">
+              <div className="flex items-center gap-1 mb-1">
+                <span className="text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-wider block truncate">
+                  Средна ипотечна лихва (нов бизнес)
+                </span>
+                <InfoTooltip 
+                  title="Средна ипотечна лихва (Нов бизнес)"
+                  definition="Средният претеглен лихвен процент по изплатените жилищни кредити за съответния месец, съгласно класификацията на БНБ."
+                  onAskAi={onAskAi}
+                />
+              </div>
+              <span className="text-2xl font-extrabold tracking-tight block truncate text-[var(--primary)]">
+                {typeof getActiveInterest(currentRates, selectedFixation) === 'number' 
+                  ? `${getActiveInterest(currentRates, selectedFixation).toFixed(2)}%` 
+                  : '--%'}
+              </span>
+            </div>
+            <div className="p-2.5 rounded-lg border bg-[rgba(19,177,91,0.07)] border-[rgba(19,177,91,0.2)] flex items-center justify-center flex-shrink-0">
+              <Landmark size={20} className="text-[var(--primary)]" />
+            </div>
+          </div>
+          <div className="border-t border-[var(--border-color)] mt-3 pt-2">
+            <span className="text-[10px] text-[var(--text-muted)] block font-medium truncate">
+              БНБ статистика към: {formatDateBg(currentRates.date)}
+            </span>
+          </div>
+        </div>
+
+        {/* Card 3: Fixation selector card split horizontally */}
+        <div className="stat-card relative p-0 flex flex-col overflow-hidden">
+          {/* Top Half */}
+          <div className="p-5 flex-1">
+            <div className="flex items-start justify-between">
+              <div className="flex-1 min-w-0 mr-1">
+                <div className="flex items-center gap-1 mb-1">
+                  <span className="text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-wider block truncate">
+                    Ипотечни кредити с плаваща лихва и фиксация до:
+                  </span>
+                  <InfoTooltip 
+                    title="Срочност на фиксация"
+                    definition="Периодът, за който първоначалният лихвен процент е гарантирано фиксиран. В България най-големият дял са кредитите с плаваща лихва (фиксация до 1 г.)."
+                    onAskAi={onAskAi}
+                  />
+                </div>
+                <span className="text-base font-extrabold tracking-tight block truncate text-emerald-400 capitalize">
+                  {getFixationLabel(selectedFixation)}
+                </span>
+              </div>
+              <div className="p-2.5 rounded-lg border bg-emerald-500/10 border-emerald-500/20 flex items-center justify-center flex-shrink-0">
+                <Calendar size={20} className="text-emerald-400" />
+              </div>
+            </div>
+            <div className="mt-1.5">
+              <span className="text-[9px] text-[var(--text-muted)] block font-medium">
+                Изберете период за фиксация за актуализиране на показателите
+              </span>
+            </div>
+          </div>
+          
+          {/* Bottom Half: Split Segmented Row */}
+          <div className="bg-white/2 border-t border-[var(--border-color)] px-3 py-2 flex items-center justify-between gap-1">
+            {(['upTo1y', '1to5y', '5to10y', 'over10y'] as const).map((fix) => (
+              <button
+                key={fix}
+                onClick={() => setSelectedFixation(fix)}
+                className={`flex-1 text-[10px] font-bold py-1.5 rounded transition-all duration-150 active:scale-95 cursor-pointer text-center whitespace-nowrap ${
+                  selectedFixation === fix
+                    ? 'bg-[var(--primary)] text-[#081d3f] shadow-[0_0_8px_rgba(19,177,91,0.25)]'
+                    : 'text-[var(--text-muted)] hover:text-white hover:bg-white/5'
+                }`}
+              >
+                {fix === 'upTo1y' ? 'до 1 г.' : fix === '1to5y' ? '1 - 5 г.' : fix === '5to10y' ? '5 - 10 г.' : 'над 10 г.'}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Card 4: ГПР / APRC */}
+        <div className="stat-card relative">
+          <div className="flex items-start justify-between">
+            <div className="flex-1 min-w-0 mr-1">
+              <div className="flex items-center gap-1 mb-1">
+                <span className="text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-wider block truncate">
+                  Годишен процент на разходите (ГПР / APRC)
+                </span>
+                <InfoTooltip 
+                  title="ГПР / APRC"
+                  definition="Годишният процент на разходите (ГПР) отразява общите разходи по кредита (лихви, такси, застраховки) изразени като годишен процент от неговия размер."
+                  onAskAi={onAskAi}
+                />
+              </div>
+              <span className="text-2xl font-extrabold tracking-tight block truncate text-sky-400">
+                {typeof getActiveAprc(currentRates, selectedFixation) === 'number' 
+                  ? `${getActiveAprc(currentRates, selectedFixation).toFixed(2)}%` 
+                  : '--%'}
+              </span>
+            </div>
+            <div className="p-2.5 rounded-lg border bg-[rgba(14,165,233,0.07)] border-[rgba(14,165,233,0.2)] flex items-center justify-center flex-shrink-0">
+              <TrendingUp size={20} className="text-sky-400" />
+            </div>
+          </div>
+          <div className="border-t border-[var(--border-color)] mt-3 pt-2">
+            <span className="text-[10px] text-[var(--text-muted)] block font-medium truncate">
+              База: Фиксация {getFixationLabel(selectedFixation)}
+            </span>
+          </div>
+        </div>
+
+      </div>
+
+      {/* Chart Card */}
+      <div className="glass-panel p-6 flex flex-col">
+        <div className="flex items-center justify-between border-b border-[var(--border-color)] pb-4 mb-4 flex-shrink-0">
+          <h3 className="text-xs font-bold text-[var(--primary)] uppercase tracking-wider flex items-center gap-2">
+            <span className="w-1.5 h-4 bg-[var(--primary)] rounded-full shadow-[0_0_10px_var(--primary-glow)]"></span>
+            Историческа траектория по БНБ
+          </h3>
+          <div className="flex items-center gap-2">
+            {loading && (
+              <span className="text-[9px] text-[var(--primary)] font-semibold uppercase animate-pulse">
+                Синхронизиране...
+              </span>
+            )}
+            <span className="text-[10px] bg-white/5 text-[var(--text-muted)] px-3 py-1 rounded-full font-semibold uppercase tracking-wider">
+              Фиксация: {getFixationLabel(selectedFixation)}
+            </span>
+          </div>
+        </div>
+
+        {/* Dynamic Display Area */}
+        <div className="h-[320px] w-full min-h-0 relative">
+            {/* Floating controls directly on the chart */}
+            <div className="absolute top-0 left-12 right-2 z-10 flex items-center justify-between gap-2 pointer-events-none">
+              {/* Checkboxes (aligned left) */}
+              <div className="flex items-center gap-3 bg-[rgba(13,19,31,0.85)] backdrop-blur px-2.5 py-1 rounded-lg border border-white/5 pointer-events-auto">
+                <label className="flex items-center gap-1.5 text-[10px] font-bold cursor-pointer select-none text-white hover:text-purple-400 transition-colors">
+                  <input 
+                    type="checkbox" 
+                    checked={showCost} 
+                    onChange={(e) => setShowCost(e.target.checked)}
+                    className="w-3.5 h-3.5 rounded bg-[#0d131f] border-[var(--border-color)] text-purple-500 focus:ring-purple-500 cursor-pointer"
+                  />
+                  <span className="flex items-center gap-1">
+                    <span className="w-1.5 h-1.5 rounded bg-purple-500 inline-block"></span>
+                    Цена на финансиране
+                  </span>
+                </label>
+
+                <label className="flex items-center gap-1.5 text-[10px] font-bold cursor-pointer select-none text-white hover:text-[var(--primary)] transition-colors">
+                  <input 
+                    type="checkbox" 
+                    checked={showInterest} 
+                    onChange={(e) => setShowInterest(e.target.checked)}
+                    className="w-3.5 h-3.5 rounded bg-[#0d131f] border-[var(--border-color)] text-[var(--primary)] focus:ring-[var(--primary)] cursor-pointer"
+                  />
+                  <span className="flex items-center gap-1">
+                    <span className="w-1.5 h-1.5 rounded bg-[var(--primary)] inline-block"></span>
+                    Средна лихва
+                  </span>
+                </label>
+
+                <label className="flex items-center gap-1.5 text-[10px] font-bold cursor-pointer select-none text-white hover:text-sky-400 transition-colors">
+                  <input 
+                    type="checkbox" 
+                    checked={showAprc} 
+                    onChange={(e) => setShowAprc(e.target.checked)}
+                    className="w-3.5 h-3.5 rounded bg-[#0d131f] border-[var(--border-color)] text-sky-400 focus:ring-sky-500 cursor-pointer"
+                  />
+                  <span className="flex items-center gap-1">
+                    <span className="w-1.5 h-1.5 rounded bg-sky-400 inline-block"></span>
+                    ГПР / APRC
+                  </span>
+                </label>
+              </div>
+
+              {/* Timeframe buttons (aligned right) */}
+              <div className="flex items-center gap-2 pointer-events-auto">
+                <TimeframeButton active={timeframe === '1y'} label="1 г." onClick={() => setTimeframe('1y')} />
+                <TimeframeButton active={timeframe === '3y'} label="3 г." onClick={() => setTimeframe('3y')} />
+                <TimeframeButton active={timeframe === 'all'} label="Макс" onClick={() => setTimeframe('all')} />
+              </div>
+            </div>
+
+            <ResponsiveContainer width="100%" height="100%">
+              <LineChart data={filteredData} margin={{ top: 35, right: 10, left: 10, bottom: 10 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.03)" vertical={false} />
+                <XAxis 
+                  dataKey="date" 
+                  stroke="var(--text-muted)" 
+                  tick={{ fill: 'var(--text-muted)', fontSize: 10, fontWeight: 500 }} 
+                  tickFormatter={formatDateBg}
+                  tickLine={false}
+                  axisLine={false}
+                  dy={10}
+                  minTickGap={50}
+                />
+                <YAxis 
+                  stroke="var(--text-muted)" 
+                  tick={{ fill: 'var(--text-muted)', fontSize: 10, fontWeight: 500 }}
+                  tickFormatter={(val) => `${val.toFixed(2)}%`}
+                  tickLine={false}
+                  axisLine={false}
+                  domain={['auto', 'auto']}
+                />
+                <Tooltip content={<CustomChartTooltip selectedFixation={selectedFixation} />} />
+                {showCost && (
+                  <Line 
+                    type="monotone" 
+                    dataKey={getCostKey(selectedFixation)} 
+                    name="Цена на финансиране" 
+                    stroke="#a855f7" 
+                    strokeWidth={2.5} 
+                    dot={false}
+                    activeDot={{ r: 5, strokeWidth: 0 }}
+                    isAnimationActive={false}
+                  />
+                )}
+                {showInterest && (
+                  <Line 
+                    type="monotone" 
+                    dataKey={getInterestKey(selectedFixation)} 
+                    name="Средна лихва" 
+                    stroke="var(--primary)" 
+                    strokeWidth={3} 
+                    dot={false}
+                    activeDot={{ r: 6, strokeWidth: 0 }}
+                    isAnimationActive={false}
+                  />
+                )}
+                {showAprc && (
+                  <Line 
+                    type="monotone" 
+                    dataKey={getAprcKey(selectedFixation)} 
+                    name="ГПР / APRC" 
+                    stroke="#38bdf8" 
+                    strokeWidth={2.5} 
+                    dot={false}
+                    activeDot={{ r: 5, strokeWidth: 0 }}
+                    isAnimationActive={false}
+                  />
+                )}
+              </LineChart>
+            </ResponsiveContainer>
+          </div>
+          <div className="mt-3 text-right text-[10px] text-[var(--text-muted)] italic font-medium">
+            Източник: ECB Data Portal;
+          </div>
+      </div>
+
+      {/* Dynamic 2-Paragraph Report Panel */}
+      <AiAnalysisPanel data={displayData} type="mortgages" />
+
+      {/* Historical progression register */}
+      {filteredData.length > 0 && (
+        <div className="glass-panel p-6 animate-fade-in">
+          <div className="mb-4">
+            <h3 className="text-xs font-bold text-[var(--primary)] uppercase tracking-wider flex items-center gap-2">
+              <Calendar size={14} />
+              Исторически БНБ регистър на ипотечните лихви
+            </h3>
+            <p className="text-[10px] text-[var(--text-muted)] mt-1 font-medium">
+              Списък със среднопретеглени стойности на лихва, ГПР и изчисления разходен марж (спред)
+            </p>
+          </div>
+
+          <div className="overflow-x-auto rounded-lg border border-[var(--border-color)]">
+            <table className="w-full text-left text-xs text-[var(--text-main)] border-collapse">
+              <thead className="bg-white/5 border-b border-[var(--border-color)] text-[var(--primary)] font-semibold uppercase tracking-wider text-[9px]">
+                <tr>
+                  <th className="px-4 py-3 font-semibold">Период</th>
+                  <th className="px-4 py-3 font-semibold text-center">Цена на финансиране</th>
+                  <th className="px-4 py-3 font-semibold text-center">Средна лихва (Нов бизнес)</th>
+                  <th className="px-4 py-3 font-semibold text-center">ГПР / APRC</th>
+                  <th className="px-4 py-3 font-semibold text-center">Лихвен спред (ГПР - Лихва)</th>
+                  <th className="px-4 py-3 font-semibold text-center">Тренд (Спрямо предходен месец)</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--border-color)] text-[11px] text-[var(--text-muted)]">
+                {filteredData.slice().reverse().map((row, index, arr) => {
+                  const costVal = getActiveCost(row, selectedFixation);
+                  const interestVal = getActiveInterest(row, selectedFixation);
+                  const aprcVal = getActiveAprc(row, selectedFixation);
+                  const spreadVal = (typeof aprcVal === 'number' && typeof interestVal === 'number') ? aprcVal - interestVal : null;
+                  
+                  const prevRow = index < arr.length - 1 ? arr[index + 1] : null;
+                  const prevInterest = prevRow ? getActiveInterest(prevRow, selectedFixation) : null;
+                  const trendDiff = (typeof interestVal === 'number' && typeof prevInterest === 'number') ? interestVal - prevInterest : null;
+                  
+                  return (
+                    <tr key={index} className="hover:bg-white/2 transition-colors">
+                      <td className="px-4 py-3 font-bold text-[var(--text-main)] whitespace-nowrap">
+                        {formatDateBg(row.date)}
+                      </td>
+                      <td className="px-4 py-3 text-center">
+                        <span className="font-semibold text-purple-400">
+                          {typeof costVal === 'number' ? `${costVal.toFixed(2)}%` : '--'}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 text-center">
+                        <span className="font-semibold text-white">
+                          {typeof interestVal === 'number' ? `${interestVal.toFixed(2)}%` : '--'}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 text-center">
+                        <span className="font-semibold text-white">
+                          {typeof aprcVal === 'number' ? `${aprcVal.toFixed(2)}%` : '--'}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 text-center text-sky-400 font-bold">
+                        {spreadVal !== null ? `${spreadVal.toFixed(2)}%` : '--'}
+                      </td>
+                      <td className="px-4 py-3 text-center">
+                        {trendDiff !== null ? (
+                          Math.abs(trendDiff) < 0.001 ? (
+                            <span className="text-gray-500 font-medium">—</span>
+                          ) : trendDiff > 0 ? (
+                            <span className="inline-flex items-center gap-0.5 text-amber-500 font-bold">
+                              <TrendingUp size={10} /> +{trendDiff.toFixed(2)}%
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-0.5 text-[var(--primary)] font-bold">
+                              <TrendingDown size={10} /> {trendDiff.toFixed(2)}%
+                            </span>
+                          )
+                        ) : (
+                          <span className="text-gray-500 font-medium">—</span>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+    </div>
+  );
+}
+
+// Sub-component: Tooltip for info
+function InfoTooltip({ title, definition, onAskAi }: { title: string, definition: string, onAskAi?: (query: string) => void }) {
+  const [showTooltip, setShowTooltip] = useState(false);
+  return (
+    <div className="relative inline-block flex-shrink-0">
+      <button 
+        onClick={() => setShowTooltip(!showTooltip)}
+        onBlur={() => setTimeout(() => setShowTooltip(false), 200)}
+        className="text-gray-500 hover:text-white transition-colors p-0.5 rounded-full hover:bg-white/5 flex items-center justify-center cursor-pointer"
+      >
+        <Info size={11} />
+      </button>
+      {showTooltip && (
+        <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-56 p-3 bg-[#0f172a]/95 border border-white/10 rounded-lg shadow-2xl backdrop-blur-md text-xs text-white z-50 pointer-events-auto">
+          <p className="mb-2 font-medium leading-relaxed text-left text-[11px]">{definition}</p>
+          {onAskAi && (
+            <button
+              onMouseDown={(e) => {
+                e.preventDefault();
+                onAskAi(`Дай ми подробен финансов анализ на БНБ показателя "${title}".`);
+                setShowTooltip(false);
+              }}
+              className="w-full flex items-center justify-center gap-1.5 py-1 px-2 rounded bg-gradient-to-r from-[var(--primary)] to-[#0ea5e9] text-[#0a0e17] font-bold text-[9px] uppercase hover:brightness-110 transition-all cursor-pointer"
+            >
+              <Sparkles size={10} />
+              Попитай AI
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// Sub-component: Timeframe Select Button
+function TimeframeButton({ active, label, onClick }: { active: boolean, label: string, onClick: () => void }) {
+  return (
+    <button
+      onClick={onClick}
+      className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all duration-200 border ${
+        active 
+          ? 'bg-[#13b15b] text-[#081d3f] border-[#13b15b] shadow-[0_0_12px_rgba(19,177,91,0.35)] scale-105' 
+          : 'bg-[#0d131f]/80 text-[#94a3b8] border-white/10 hover:text-white hover:border-white/20 hover:bg-[#131e33]'
+      } cursor-pointer`}
+    >
+      {label}
+    </button>
+  );
+}
+
+// Sub-component: Custom tooltip for Recharts LineChart
+const CustomChartTooltip = ({ active, payload, selectedFixation }: any) => {
+  if (active && payload && payload.length) {
+    const data = payload[0].payload;
+    const parts = data.date.split('-');
+    const bgDateStr = parts.length === 3 ? `${parts[2]}.${parts[1]}.${parts[0]}` : data.date;
+
+    // Helper to get active cost, interest and APRC
+    const getCostKey = (fixation: FixationKey) => `cost_${fixation}`;
+    const getInterestKey = (fixation: FixationKey) => `interest_${fixation}`;
+    const getAprcKey = (fixation: FixationKey) => `aprc_${fixation}`;
+
+    const costVal = data[getCostKey(selectedFixation)] !== undefined && data[getCostKey(selectedFixation)] !== null
+      ? data[getCostKey(selectedFixation)]
+      : (data[getInterestKey(selectedFixation)] !== undefined && data[getInterestKey(selectedFixation)] !== null
+          ? data[getInterestKey(selectedFixation)] + 0.10
+          : null);
+    const interestVal = data[getInterestKey(selectedFixation)];
+    const aprcVal = data[getAprcKey(selectedFixation)];
+
+    return (
+      <div className="bg-[rgba(10,14,23,0.9)] text-white border border-[var(--border-color)] p-3 rounded-lg shadow-xl text-xs backdrop-blur-md space-y-2">
+        <p className="font-bold border-b border-white/10 pb-1.5 mb-1.5 flex items-center gap-1">
+          <Calendar size={12} className="text-[var(--primary)]" />
+          {bgDateStr}
+        </p>
+        <div className="space-y-1 font-semibold">
+          {payload.map((entry: any, i: number) => {
+            const isCost = entry.dataKey === getCostKey(selectedFixation);
+            const isInterest = entry.dataKey === getInterestKey(selectedFixation);
+            const val = isCost ? costVal : (isInterest ? interestVal : aprcVal);
+            if (typeof val !== 'number') return null;
+            return (
+              <div key={i} className="flex items-center justify-between gap-6">
+                <span className="flex items-center gap-1.5 text-[var(--text-muted)]">
+                  <span className="w-2 h-2 rounded-full" style={{ backgroundColor: entry.stroke }}></span>
+                  {entry.name}:
+                </span>
+                <span style={{ color: entry.stroke }} className="font-extrabold">
+                  {val.toFixed(2)}%
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    );
+  }
+  return null;
+};
