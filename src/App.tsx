@@ -375,7 +375,7 @@ function App() {
                 title="Изход от профила"
               >
                 <LogOut size={14} />
-                <span className="hidden md:inline">Изход</span>
+                <span>Изход</span>
               </button>
             </div>
 
