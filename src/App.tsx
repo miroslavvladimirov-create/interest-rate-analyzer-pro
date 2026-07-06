@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Landmark, Home, Coins, TrendingUp, Calculator, Upload, Sparkles, X, Send, Bot, User, Info, PiggyBank, Loader2, Tv, LogOut } from 'lucide-react';
+import { Landmark, Home, Coins, TrendingUp, Calculator, Upload, Sparkles, X, Send, Bot, User, Info, PiggyBank, Loader2, Tv, LogOut, Lock, Unlock } from 'lucide-react';
 import AdminPanel from './components/AdminPanel';
 import Dashboard from './components/Dashboard';
 import EcbRates from './components/EcbRates';
@@ -14,7 +14,7 @@ import { useTranslation } from 'react-i18next';
 import LanguageSwitcher from './components/common/LanguageSwitcher';
 import { collection, getDocs, query } from 'firebase/firestore';
 import { db, auth } from './firebase';
-import { signOut } from 'firebase/auth';
+import { signOut, onAuthStateChanged, signInWithPopup, GoogleAuthProvider } from 'firebase/auth';
 import './index.css';
 
 function App() {
@@ -27,6 +27,33 @@ function App() {
   const [chatInput, setChatInput] = useState('');
   const [isKbLoaded, setIsKbLoaded] = useState(false);
   const [isDataLoading, setIsDataLoading] = useState(true); // Default to true while fetching from Firestore
+  const [currentUserEmail, setCurrentUserEmail] = useState<string | null>(null);
+
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, (user) => {
+      if (user) {
+        setCurrentUserEmail(user.email);
+      } else {
+        setCurrentUserEmail(null);
+      }
+    });
+    return () => unsubscribe();
+  }, []);
+
+  const isAdmin = currentUserEmail === 'vladimirov@ue-varna.bg';
+
+  const handleAuth = async () => {
+    if (currentUserEmail) {
+      await signOut(auth);
+    } else {
+      const provider = new GoogleAuthProvider();
+      try {
+        await signInWithPopup(auth, provider);
+      } catch (err) {
+        console.error("Грешка при вход:", err);
+      }
+    }
+  };
 
   const [ecbRatesData, setEcbRatesData] = useState<any[]>(() => {
     const localDataStr = localStorage.getItem('ecb_rates_data');
@@ -457,12 +484,6 @@ function App() {
                   isActive={activeTab === 'math'} 
                   onClick={() => setActiveTab('math')} 
                 />
-                <TopNavItem 
-                  icon={<Tv size={18} />} 
-                  label={t('nav.prompter')} 
-                  isActive={activeTab === 'prompter'} 
-                  onClick={() => setActiveTab('prompter')} 
-                />
               </nav>
             </div>
           </div>
@@ -482,7 +503,7 @@ function App() {
                 Синхронизиране с базата данни (Firestore). Моля изчакайте секунда...
               </p>
             </div>
-          ) : activeTab === 'admin' ? (
+          ) : activeTab === 'admin' && isAdmin ? (
             <AdminPanel 
               onKnowledgeBaseUpload={handleKbUpload} 
               onEcbRatesUpload={(data) => setEcbRatesData(data)} 
@@ -525,7 +546,7 @@ function App() {
             <IntroCard />
           ) : activeTab === 'outro' ? (
             <OutroCard />
-          ) : activeTab === 'prompter' ? (
+          ) : activeTab === 'prompter' && isAdmin ? (
             <ObsPrompter 
               isObsMode={isObsMode}
               setIsObsMode={setIsObsMode}
@@ -699,10 +720,23 @@ function App() {
             <span className="text-white font-bold">MV Consult Ltd</span>
             <span className="hidden md:inline text-[var(--border-color)]">|</span>
             <a href="#" className="text-[var(--primary)] hover:text-white transition-colors cursor-pointer border-b border-transparent hover:border-[var(--primary)]">Заяви кредитна консултация</a>
+            {isAdmin && (
+              <>
+                <span className="hidden md:inline text-[var(--border-color)]">|</span>
+                <button onClick={() => setActiveTab('prompter')} className={`hover:text-white transition-colors cursor-pointer flex items-center gap-1 ${activeTab === 'prompter' ? 'text-[var(--primary)] font-bold' : 'text-[var(--text-muted)]'}`}>
+                  <Tv size={12} />
+                  {t('nav.prompter')}
+                </button>
+                <span className="hidden md:inline text-[var(--border-color)]">|</span>
+                <button onClick={() => setActiveTab('admin')} className={`hover:text-white transition-colors cursor-pointer flex items-center gap-1 ${activeTab === 'admin' ? 'text-[var(--primary)] font-bold' : 'text-[var(--text-muted)]'}`}>
+                  <Upload size={12} />
+                  {t('nav.admin')}
+                </button>
+              </>
+            )}
             <span className="hidden md:inline text-[var(--border-color)]">|</span>
-            <button onClick={() => setActiveTab('admin')} className={`hover:text-white transition-colors cursor-pointer flex items-center gap-1 ${activeTab === 'admin' ? 'text-[var(--primary)] font-bold' : 'text-[var(--text-muted)]'}`}>
-              <Upload size={12} />
-              {t('nav.admin')}
+            <button onClick={handleAuth} className="text-[var(--text-muted)] hover:text-white transition-colors cursor-pointer flex items-center gap-1" title={currentUserEmail ? `Вписан като ${currentUserEmail} (Изход)` : "Вход"}>
+              {currentUserEmail ? <Unlock size={12} /> : <Lock size={12} />}
             </button>
           </div>
 

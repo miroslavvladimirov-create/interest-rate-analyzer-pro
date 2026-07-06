@@ -5,6 +5,17 @@ import { db } from '../firebase';
 import { collection, getDocs, deleteDoc, doc, writeBatch } from 'firebase/firestore';
 import { syncEcbRates, syncMarketRates } from '../utils/sdmxClient';
 
+export interface MappingRow {
+  sheetName: string;
+  dateColumn: string;
+  valueColumn: string;
+  countryColumn?: string; // For long formats
+  indicatorFullName: string;
+  uiLabel: string;
+  dbKey: string;
+  category: string;
+}
+
 export default function AdminPanel({ 
   onKnowledgeBaseUpload, 
   onEcbRatesUpload,
@@ -34,6 +45,17 @@ export default function AdminPanel({
   const [parsedDeposit, setParsedDeposit] = useState<any[]>([]);
   const [parsedKpi, setParsedKpi] = useState<any[]>([]);
   const [sheetsSummary, setSheetsSummary] = useState<string[]>([]);
+
+  // 1.5 Mapping States
+  const [mappingConfig, setMappingConfig] = useState<MappingRow[]>(() => {
+    const saved = localStorage.getItem('mapping_config');
+    return saved ? JSON.parse(saved) : [];
+  });
+  const [mappingFile, setMappingFile] = useState<File | null>(null);
+  const [mappingError, setMappingError] = useState<string | null>(null);
+  const [mappingSuccess, setMappingSuccess] = useState<boolean>(false);
+  const [isMappingDragging, setIsMappingDragging] = useState(false);
+  const mappingInputRef = useRef<HTMLInputElement>(null);
 
   // 2. Knowledge Base States
   const [kbFile, setKbFile] = useState<File | null>(null);
@@ -140,6 +162,11 @@ export default function AdminPanel({
   };
 
   const processFiles = async (files: File[]) => {
+    if (mappingConfig.length === 0) {
+      setError('Моля, първо качете файл за мапинг на данните.');
+      return;
+    }
+
     setFiles(files);
     setError(null);
     setSuccess(false);
@@ -192,153 +219,59 @@ export default function AdminPanel({
               const json = XLSX.utils.sheet_to_json<any>(worksheet, { range: headerIndex });
               if (json.length === 0) return;
 
-              // 1. ECB Rates check
-              if (nameLower === 'mro' || nameLower === 'dfr' || nameLower === 'mlf' || nameLower.includes('ecb') || nameLower.includes('ецб')) {
-                let key = 'mro';
-                if (nameLower.includes('dfr') || nameLower.includes('депозит')) key = 'dfr';
-                else if (nameLower.includes('mlf') || nameLower.includes('пределно')) key = 'mlf';
+              // Find mapping rules for this sheet
+              const sheetMappings = mappingConfig.filter(m => m.sheetName.toLowerCase() === sheetName.toLowerCase());
 
+              if (sheetMappings.length > 0) {
                 json.forEach(row => {
-                  const rawDate = row["TIME_PERIOD"] || row["Date"] || row["date"] || row["Период"];
-                  const val = parseFloat(row["OBS_VALUE"] || row["value"] || row["Стойност"] || row[sheetName]);
-                  if (rawDate && !isNaN(val)) {
-                    const dateStr = formatExcelDate(rawDate);
-                    if (!ecbMerged[dateStr]) ecbMerged[dateStr] = { date: dateStr };
-                    ecbMerged[dateStr][key] = val;
-                  }
-                });
-                detectedSheets.push(`ЕЦБ лихва: ${sheetName}`);
-              }
-              // 2. Market Rates check
-              else if (nameLower === 'estr' || nameLower.includes('euribor') || nameLower === 'forward' || nameLower.includes('пазарни')) {
-                let key = 'euribor3m';
-                if (nameLower.includes('estr')) key = 'estr';
-                else if (nameLower.includes('1m')) key = 'euribor1m';
-                else if (nameLower.includes('6m')) key = 'euribor6m';
-                else if (nameLower.includes('9m')) key = 'euribor9m';
-                else if (nameLower.includes('12m')) key = 'euribor12m';
-                else if (nameLower.includes('forward')) key = 'forward3m';
-
-                json.forEach(row => {
-                  const rawDate = row["TIME_PERIOD"] || row["Date"] || row["date"] || row["Период"];
-                  const val = parseFloat(row["OBS_VALUE"] || row["value"] || row["Стойност"] || row[sheetName]);
-                  if (rawDate && !isNaN(val)) {
-                    const dateStr = formatExcelDate(rawDate);
-                    if (!marketMerged[dateStr]) {
-                      marketMerged[dateStr] = { 
-                        date: dateStr, 
-                        type: key === 'forward3m' ? 'forward' : 'history' 
-                      };
-                    }
-                    marketMerged[dateStr][key] = val;
-                  }
-                });
-                detectedSheets.push(`Пазарна лихва: ${sheetName}`);
-              }
-              // 3. Mortgage Rates check
-              else if (nameLower.includes('mortgage') || nameLower.includes('aprc') || nameLower.includes('ипотеч') || nameLower.includes('гпр')) {
-                json.forEach(row => {
-                  const rawDate = row["TIME_PERIOD"] || row["Date"] || row["date"] || row["Период"];
-                  if (rawDate) {
-                    const dateStr = formatExcelDate(rawDate);
-                    if (!mortgageMerged[dateStr]) mortgageMerged[dateStr] = { date: dateStr };
+                  sheetMappings.forEach(mapping => {
+                    const rawDate = row[mapping.dateColumn] || row["TIME_PERIOD"] || row["Date"] || row["date"] || row["Период"] || row["Дата"] || row["Месец"];
+                    const valStr = row[mapping.valueColumn];
                     
-                    Object.keys(row).forEach(col => {
-                      const val = parseFloat(row[col]);
-                      if (!isNaN(val) && col !== 'TIME_PERIOD' && col !== 'Date' && col !== 'date' && col !== 'Период') {
-                        mortgageMerged[dateStr][col] = val;
-                      }
-                    });
-                  }
-                });
-                detectedSheets.push(`Ипотечна лихва: ${sheetName}`);
-              }
-              // 4. Deposit Rates check
-              else if (
-                nameLower.includes('deposit') || 
-                nameLower.includes('депозит') || 
-                nameLower.includes('composit') || 
-                nameLower.includes('композит') ||
-                nameLower.includes('ръст') || 
-                nameLower.includes('growth') ||
-                nameLower.includes('до 1') || 
-                nameLower.includes('до една') || 
-                nameLower.includes('над 1') || 
-                nameLower.includes('от 1 до 2') || 
-                nameLower.includes('над 2') || 
-                file.name.toLowerCase().includes('deposit') || 
-                file.name.toLowerCase().includes('депозит') || 
-                file.name.toLowerCase().includes('обобщени') || 
-                file.name.toLowerCase().includes('лихви')
-              ) {
-                let key = 'upTo1y';
-                const fileNameLower = file.name.toLowerCase();
-                
-                // Classify by sheet name first (enables uploading all in one file with multiple sheets)
-                if (nameLower.includes('bennet')) key = 'bennet';
-                else if (nameLower.includes('composit') || nameLower.includes('композит')) key = 'composite';
-                else if (nameLower.includes('ръст') || nameLower.includes('growth')) key = 'growth';
-                else if (nameLower.includes('up to one year') || nameLower.includes('до 1') || nameLower.includes('до една 1') || nameLower.includes('до една') || nameLower.includes('до 1г') || nameLower.includes('upto1y') || nameLower.includes('up_to_1y') || nameLower.includes('upto1g')) key = 'upTo1y';
-                else if (nameLower.includes('over one year') || nameLower.includes('над 1') || nameLower.includes('over 1') || nameLower.includes('от 1 до 2') || nameLower.includes('1 до 2') || nameLower.includes('over1y') || nameLower.includes('over_1y')) key = 'over1y';
-                else if (nameLower.includes('over two years') || nameLower.includes('над 2') || nameLower.includes('over 2') || nameLower.includes('над 2г') || nameLower.includes('over2y') || nameLower.includes('over_2y')) key = 'over2y';
-                else if (nameLower.includes('corporations') || nameLower.includes('корпоратив')) key = 'corporate';
-                // Fallback to file name checks
-                else if (fileNameLower.includes('bennet')) key = 'bennet';
-                else if (fileNameLower.includes('composit') || fileNameLower.includes('composite')) key = 'composite';
-                else if (fileNameLower.includes('ръст')) key = 'growth';
-                else if (fileNameLower.includes('up to one year') || fileNameLower.includes('до 1') || fileNameLower.includes('upto1y')) key = 'upTo1y';
-                else if (fileNameLower.includes('over one year') || fileNameLower.includes('over1y')) key = 'over1y';
-                else if (fileNameLower.includes('over two years') || fileNameLower.includes('над 2') || fileNameLower.includes('over2y')) key = 'over2y';
-                else if (fileNameLower.includes('corporations')) key = 'corporate';
+                    if (rawDate && valStr !== undefined && valStr !== null && valStr !== '') {
+                      const val = typeof valStr === 'number' ? valStr : parseFloat(String(valStr).replace(',', '.'));
+                      
+                      if (!isNaN(val)) {
+                        const dateStr = formatExcelDate(rawDate);
+                        if (!dateStr || dateStr.includes('/') || dateStr.length > 10 || dateStr.toLowerCase().includes('обнов') || dateStr.toLowerCase().includes('после')) return;
+                        
+                        const category = mapping.category.toLowerCase();
+                        let dbKey = mapping.dbKey;
 
-                const isLongFormat = json.some(row => row["REF_AREA"] !== undefined);
-
-                json.forEach(row => {
-                  const rawDate = row["TIME_PERIOD"] || row["Date"] || row["date"] || row["Период"] || row["Дата"] || row["Месец"] || row["месец"] || row["дата"] || Object.values(row)[0];
-                  if (rawDate) {
-                    const dateStr = formatExcelDate(rawDate);
-                    // Skip footnotes and meta lines
-                    if (!dateStr || dateStr.includes('/') || dateStr.length > 10 || dateStr.toLowerCase().includes('обнов') || dateStr.toLowerCase().includes('после')) {
-                      return;
-                    }
-                    
-                    if (isLongFormat) {
-                      // ECB Long format
-                      if (row["REF_AREA"] !== undefined && row["OBS_VALUE"] !== undefined) {
-                        const countryCode = String(row["REF_AREA"]).trim();
-                        if (countryCode && !countryCode.startsWith('_') && countryCode.length <= 10) {
-                          const val = parseFloat(row["OBS_VALUE"]);
-                          if (!isNaN(val)) {
-                             if (!depositMerged[dateStr]) depositMerged[dateStr] = { date: dateStr };
-                             depositMerged[dateStr][`${key}_${countryCode}`] = val;
+                        // Support for long format (e.g. column specifies Country code)
+                        if (mapping.countryColumn && row[mapping.countryColumn]) {
+                          const countryCode = String(row[mapping.countryColumn]).trim().toLowerCase();
+                          if (countryCode && !countryCode.startsWith('_')) {
+                            const cleanCode = reverseCountryMap[countryCode] || countryCode.toUpperCase();
+                            dbKey = `${dbKey}_${cleanCode}`;
                           }
                         }
-                      }
-                    } else {
-                      // Wide format
-                      Object.keys(row).forEach(col => {
-                        const val = parseFloat(row[col]);
-                        const isDateCol = col === 'TIME_PERIOD' || col === 'Date' || col === 'date' || col === 'Период' || col === 'Дата' || col === 'Месец' || col === 'месец' || col === 'дата';
-                        if (!isNaN(val) && !isDateCol && row[col] !== rawDate) {
-                          if (!col.startsWith('__EMPTY') && col.trim() !== '') {
-                            const colClean = col.trim();
-                            const colLower = colClean.toLowerCase();
-                            const countryCode = reverseCountryMap[colLower] || colClean;
-
-                            if (!depositMerged[dateStr]) depositMerged[dateStr] = { date: dateStr };
-                            depositMerged[dateStr][`${key}_${countryCode}`] = val;
-                          }
+                        
+                        if (category.includes('ecb') || category.includes('ецб')) {
+                          if (!ecbMerged[dateStr]) ecbMerged[dateStr] = { date: dateStr };
+                          ecbMerged[dateStr][dbKey] = val;
+                        } else if (category.includes('market') || category.includes('пазар')) {
+                          if (!marketMerged[dateStr]) marketMerged[dateStr] = { date: dateStr, type: dbKey === 'forward3m' ? 'forward' : 'history' };
+                          marketMerged[dateStr][dbKey] = val;
+                        } else if (category.includes('mortgage') || category.includes('ипотеч')) {
+                          if (!mortgageMerged[dateStr]) mortgageMerged[dateStr] = { date: dateStr };
+                          mortgageMerged[dateStr][dbKey] = val;
+                        } else if (category.includes('deposit') || category.includes('депозит')) {
+                          if (!depositMerged[dateStr]) depositMerged[dateStr] = { date: dateStr };
+                          depositMerged[dateStr][dbKey] = val;
+                        } else {
+                          // Fallback to KPI / custom collection based on dbKey if needed. 
+                          // Since we don't have dynamic collections right now, map to kpi
                         }
-                      });
+                      }
                     }
-                  }
+                  });
                 });
-                detectedSheets.push(`Депозити: ${key}`);
-              }
-              // 5. Default: KPI / Client Data
-              else {
+                detectedSheets.push(`Мапнат: ${sheetName} (${sheetMappings.length} правила)`);
+              } else {
+                // If not matched by mapping, treat as KPI / Client Data
                 clientKpis = [...clientKpis, ...json];
-                detectedSheets.push(`Клиентски KPI: ${sheetName}`);
+                detectedSheets.push(`Немапнат (KPI): ${sheetName}`);
               }
             });
             resolve();
@@ -563,6 +496,64 @@ export default function AdminPanel({
     if (onKnowledgeBaseUpload) onKnowledgeBaseUpload();
   };
 
+  // Mapping File Handlers
+  const handleMappingDragOver = (e: React.DragEvent) => {
+    e.preventDefault();
+    setIsMappingDragging(true);
+  };
+  const handleMappingDragLeave = () => {
+    setIsMappingDragging(false);
+  };
+  const handleMappingDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    setIsMappingDragging(false);
+    if (e.dataTransfer.files.length > 0) processMappingFile(e.dataTransfer.files[0]);
+  };
+  const handleMappingFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (e.target.files?.length) processMappingFile(e.target.files[0]);
+  };
+
+  const processMappingFile = (file: File) => {
+    setMappingFile(file);
+    setMappingError(null);
+    setMappingSuccess(false);
+
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      try {
+        const data = new Uint8Array(e.target?.result as ArrayBuffer);
+        const workbook = XLSX.read(data, { type: 'array' });
+        const firstSheetName = workbook.SheetNames[0];
+        const worksheet = workbook.Sheets[firstSheetName];
+        const json = XLSX.utils.sheet_to_json<any>(worksheet);
+
+        const newConfig: MappingRow[] = json.map((row: any) => ({
+          category: String(row['Категория / Файл'] || row['Category'] || '').trim(),
+          sheetName: String(row['Име на Таб (Sheet Name)'] || row['Sheet Name'] || row['Таб'] || '').trim(),
+          dateColumn: String(row['Колона с Дата'] || row['Date Column'] || '').trim(),
+          valueColumn: String(row['Колона със Стойност'] || row['Value Column'] || '').trim(),
+          countryColumn: String(row['Колона с Държава'] || row['Country Column'] || '').trim() || undefined,
+          indicatorFullName: String(row['Пълно име на индикатора'] || row['Indicator Name'] || '').trim(),
+          uiLabel: String(row['Име за изглед в Картата'] || row['UI Label'] || '').trim(),
+          dbKey: String(row['Код за базата данни'] || row['DB Key'] || '').trim()
+        })).filter(row => row.sheetName && row.dbKey);
+
+        if (newConfig.length === 0) {
+          throw new Error('Не са открити валидни редове с мапинг конфигурация.');
+        }
+
+        setMappingConfig(newConfig);
+        localStorage.setItem('mapping_config', JSON.stringify(newConfig));
+        setMappingSuccess(true);
+      } catch (err: any) {
+        console.error(err);
+        setMappingError(`Грешка при четене на мапинг: ${err.message}`);
+      }
+    };
+    reader.onerror = () => setMappingError('Грешка при отваряне на файла.');
+    reader.readAsArrayBuffer(file);
+  };
+
   return (
     <div className="w-full max-w-5xl mx-auto space-y-8 pb-12">
       
@@ -608,8 +599,80 @@ export default function AdminPanel({
         </div>
       )}
 
-      {/* Two Column Layout for uploaders */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      {/* Two Column Layout for uploaders -> Three columns now */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        
+        {/* Column 0: Mapping Config Uploader */}
+        <div className="glass-panel p-6 flex flex-col justify-between border-t-4 border-t-[var(--success)]">
+          <div className="text-center space-y-4">
+            <div className="flex justify-center">
+              <div className="p-3 bg-[rgba(0,255,102,0.06)] rounded-full border border-[rgba(0,255,102,0.1)]">
+                <FileSpreadsheet size={32} className="text-[var(--success)]" />
+              </div>
+            </div>
+            <div>
+              <h3 className="text-sm font-bold text-white uppercase tracking-wide">
+                Стъпка 1: Мапинг Файл
+              </h3>
+              <p className="text-[var(--text-muted)] text-[11px] mt-1 max-w-sm mx-auto leading-relaxed">
+                Качете Excel файл "Речник", който указва кое откъде да се вземе (Таб, Дата, Стойност, Код).
+              </p>
+            </div>
+
+            <div 
+              className={`relative border-2 border-dashed rounded-xl p-6 transition-all duration-300 ease-in-out cursor-pointer flex flex-col items-center justify-center min-h-[160px]
+                ${isMappingDragging 
+                  ? 'border-[var(--success)] bg-[rgba(0,255,102,0.03)] scale-[1.01]' 
+                  : 'border-[var(--border-color)] bg-[rgba(255,255,255,0.01)] hover:border-[var(--success)]'
+                }
+              `}
+              onDragOver={handleMappingDragOver}
+              onDragLeave={handleMappingDragLeave}
+              onDrop={handleMappingDrop}
+              onClick={() => mappingInputRef.current?.click()}
+            >
+              <input 
+                type="file" 
+                ref={mappingInputRef}
+                className="hidden" 
+                accept=".xlsx, .xls"
+                onChange={handleMappingFileSelect}
+              />
+              
+              <Upload size={36} className={`mb-2 transition-colors ${isMappingDragging ? 'text-[var(--success)]' : 'text-[var(--text-muted)]'}`} />
+              
+              {mappingConfig.length > 0 ? (
+                <div className="text-center">
+                  <p className="text-[var(--success)] font-semibold text-sm truncate max-w-[220px]">
+                    Активен мапинг ({mappingConfig.length} правила)
+                  </p>
+                  <p className="text-[var(--text-muted)] text-[10px] mt-1">
+                    {mappingFile ? mappingFile.name : 'Зареден от паметта'}
+                  </p>
+                </div>
+              ) : (
+                <div className="text-center space-y-1">
+                  <p className="text-[var(--text-main)] font-semibold text-sm">Плъзнете мапинг тук</p>
+                  <p className="text-[var(--text-muted)] text-[10px]">или кликнете за избор</p>
+                </div>
+              )}
+            </div>
+
+            {mappingError && (
+              <div className="p-3 bg-[rgba(255,0,85,0.08)] border border-[rgba(255,0,85,0.15)] rounded-lg flex items-center gap-2 text-[var(--danger)] text-left text-xs">
+                <AlertCircle size={16} className="flex-shrink-0" />
+                <p>{mappingError}</p>
+              </div>
+            )}
+
+            {mappingSuccess && (
+              <div className="p-3 bg-[rgba(0,255,102,0.08)] border border-[rgba(0,255,102,0.15)] rounded-lg flex items-center gap-2 text-[var(--success)] text-left text-xs">
+                <CheckCircle2 size={16} className="flex-shrink-0" />
+                <p>Мапингът е зареден успешно.</p>
+              </div>
+            )}
+          </div>
+        </div>
         
         {/* Column 1: Unified Excel Uploader */}
         <div className="glass-panel p-6 flex flex-col justify-between">
@@ -621,10 +684,10 @@ export default function AdminPanel({
             </div>
             <div>
               <h3 className="text-sm font-bold text-white uppercase tracking-wide">
-                1. Единен Excel Импорт
+                Стъпка 2: Импорт на Данни
               </h3>
               <p className="text-[var(--text-muted)] text-[11px] mt-1 max-w-sm mx-auto leading-relaxed">
-                Качете един общ Excel файл с множество шийтове (MRO, DFR, EURIBOR 3M, Mortgage лихви и ГПР). Системата ще ги разпознае автоматично.
+                Качете файловете с данни. Системата ще използва мапинга от Стъпка 1, за да извлече стойностите.
               </p>
             </div>
 
@@ -694,7 +757,7 @@ export default function AdminPanel({
             </div>
             <div>
               <h3 className="text-sm font-bold text-white uppercase tracking-wide">
-                2. База знания & показатели
+                Стъпка 3: База знания & показатели
               </h3>
               <p className="text-[var(--text-muted)] text-[11px] mt-1 max-w-sm mx-auto leading-relaxed">
                 Качете методически дефиниции на лихвените показатели (ЕЦБ/БНБ). AI асистентът веднага ще ги приложи за подсказките по картите.

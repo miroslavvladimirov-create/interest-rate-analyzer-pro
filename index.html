@@ -13,7 +13,7 @@
     <script src="https://unpkg.com/lucide@latest"></script>
     
     <!-- Custom CSS -->
-    <link rel="stylesheet" href="landing.css?v=12">
+    <link rel="stylesheet" href="landing.css?v=13">
 
     <!-- Firebase SDK (Compat Version) -->
     <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
@@ -83,11 +83,11 @@
             <div class="hero-container">
                 <div class="hero-text-content">
                     <h1 class="hero-title">
-                        <span class="white-text">Лихвен</span> <span class="green-text">Анализатор</span>
+                        <span class="white-text">Лихвен</span> <span class="green-text">Анализатор</span> <span class="white-text">ПРО</span>
                     </h1>
-                    <p class="hero-subtitle">
-                        Професионална платформа за анализ на лихвените проценти в България и еврозоната.
-                    </p>
+                        <p class="hero-subtitle">
+                            Платформа за данни и анализ на лихвената среда, кредитирането и пазарната динамика в България и еврозоната.
+                        </p>
                 </div>
                 
                 <!-- 3D Interactive Tracker UI Mockup -->
@@ -107,22 +107,22 @@
                             <!-- Left Panel: Metrics (Dynamic) -->
                             <div class="mockup-stats">
                                 <div class="stat-box">
-                                    <span class="stat-label">EURIBOR</span>
+                                    <span class="stat-label">EURIBOR 6M</span>
                                     <span class="stat-value text-green" id="mockup-rate">3.25%</span>
                                 </div>
                                 <div class="stat-box">
-                                    <span class="stat-label">Месечна вноска</span>
-                                    <span class="stat-value text-green" id="mockup-payment">1 240 €</span>
+                                    <span class="stat-label">MRO</span>
+                                    <span class="stat-value text-green" id="mockup-payment">2.40%</span>
                                 </div>
                                 <div class="stat-box">
-                                    <span class="stat-label">Общо дължима сума</span>
-                                    <span class="stat-value" id="mockup-due">284 150 €</span>
+                                    <span class="stat-label">DFR</span>
+                                    <span class="stat-value" id="mockup-due">2.25%</span>
                                 </div>
                             </div>
                             
                             <!-- Right Panel: Visual Neon Chart -->
                             <div class="mockup-chart-wrapper">
-                                <svg class="mockup-svg-chart" viewBox="0 0 240 120">
+                                <svg class="mockup-svg-chart" viewBox="0 0 240 145">
                                     <defs>
                                         <linearGradient id="neon-glow" x1="0%" y1="0%" x2="0%" y2="100%">
                                             <stop offset="0%" stop-color="rgba(0, 255, 102, 0.25)"/>
@@ -156,27 +156,35 @@
                                     <line x1="210" y1="20" x2="210" y2="110" stroke="rgba(255,255,255,0.03)" stroke-width="0.75" />
                                     <line x1="230" y1="20" x2="230" y2="110" stroke="rgba(255,255,255,0.06)" stroke-width="0.75" />
                                     
-                                    <!-- Line 1: ECB MRO (Stepped curve representing policy rate) -->
-                                    <path id="mockup-path-ecb" d="M 10 95 L 80 95 L 80 75 L 160 75 L 160 65 L 230 65" fill="none" stroke="rgba(255, 255, 255, 0.25)" stroke-width="2" stroke-dasharray="3, 3" />
+                                    <!-- Title -->
+                                    <text x="120" y="12" fill="rgba(255,255,255,0.7)" font-size="7" font-weight="600" text-anchor="middle" style="font-family: 'Inter', sans-serif; letter-spacing: 0.5px;">ЛИХВЕНИ ПРОЦЕНТИ</text>
                                     
-                                    <!-- Line 2: EURIBOR (Dynamic curve tracking slightly above ECB) -->
-                                    <path id="mockup-path-euribor" d="M 10 82 Q 35 88 50 68 T 100 48 T 150 68 T 230 60" fill="none" stroke="#00ff66" stroke-width="3" filter="url(#neon-shadow)" />
-                                    <path id="mockup-path-euribor-fill" d="M 10 82 Q 35 88 50 68 T 100 48 T 150 68 T 230 60 L 230 110 L 10 110 Z" fill="url(#neon-glow)" />
-                                    
-                                    <!-- Legend/Labels -->
-                                    <text x="10" y="12" fill="rgba(255,255,255,0.45)" font-size="6.5" font-weight="600" style="font-family: 'Inter', sans-serif; letter-spacing: 0.3px;">- - ECB (MRO) Policy Rate</text>
-                                    <text x="160" y="12" fill="#00ff66" font-size="6.5" font-weight="700" style="font-family: 'Inter', sans-serif; letter-spacing: 0.3px; text-shadow: 0 0 8px rgba(0,255,102,0.3);">— EURIBOR</text>
-                                    
-                                    <!-- Highlight nodes -->
-                                    <circle id="mockup-start-circle" cx="10" cy="82" r="3" fill="#00ff66" />
-                                    <circle id="mockup-end-circle" cx="230" cy="60" r="4" fill="#ffffff" stroke="#00ff66" stroke-width="2" />
-                                    
-                                    <!-- Scrolling Year Labels -->
-                                    <g id="mockup-years-group">
-                                        <text id="mockup-year-0" x="10" y="117" fill="rgba(255,255,255,0.18)" font-size="5" font-weight="600" style="font-family: 'Inter', sans-serif; letter-spacing: 0.2px;"></text>
-                                        <text id="mockup-year-1" x="90" y="117" fill="rgba(255,255,255,0.18)" font-size="5" font-weight="600" style="font-family: 'Inter', sans-serif; letter-spacing: 0.2px;"></text>
-                                        <text id="mockup-year-2" x="170" y="117" fill="rgba(255,255,255,0.18)" font-size="5" font-weight="600" style="font-family: 'Inter', sans-serif; letter-spacing: 0.2px;"></text>
-                                        <text id="mockup-year-3" x="250" y="117" fill="rgba(255,255,255,0.18)" font-size="5" font-weight="600" style="font-family: 'Inter', sans-serif; letter-spacing: 0.2px;"></text>
+                                    <!-- Bar Chart Elements -->
+                                    <g id="mockup-bars-group">
+                                        <!-- Bar 1: България -->
+                                        <rect id="bar-bg" x="20" y="62" width="24" height="48" fill="url(#neon-glow)" stroke="#00ff66" stroke-width="1.5" filter="url(#neon-shadow)" rx="2" />
+                                        <text id="val-bg" x="32" y="56" fill="#00ff66" font-size="6" font-weight="700" text-anchor="middle" style="font-family: 'Inter', sans-serif;">2.40%</text>
+                                        <text x="35" y="115" fill="rgba(255,255,255,0.7)" font-size="6" font-weight="700" text-anchor="end" transform="rotate(-45, 35, 115)" style="font-family: 'Inter', sans-serif; letter-spacing: 0.3px;">БЪЛГАРИЯ</text>
+                                        
+                                        <!-- Bar 2: Еврозона -->
+                                        <rect id="bar-ez" x="64" y="42" width="24" height="68" fill="url(#neon-glow)" stroke="#00ff66" stroke-width="1.5" filter="url(#neon-shadow)" rx="2" />
+                                        <text id="val-ez" x="76" y="36" fill="#00ff66" font-size="6" font-weight="700" text-anchor="middle" style="font-family: 'Inter', sans-serif;">3.40%</text>
+                                        <text x="79" y="115" fill="rgba(255,255,255,0.7)" font-size="6" font-weight="700" text-anchor="end" transform="rotate(-45, 79, 115)" style="font-family: 'Inter', sans-serif; letter-spacing: 0.3px;">ЕВРОЗОНА</text>
+                                        
+                                        <!-- Bar 3: Германия -->
+                                        <rect id="bar-de" x="108" y="38" width="24" height="72" fill="url(#neon-glow)" stroke="#00ff66" stroke-width="1.5" filter="url(#neon-shadow)" rx="2" />
+                                        <text id="val-de" x="120" y="32" fill="#00ff66" font-size="6" font-weight="700" text-anchor="middle" style="font-family: 'Inter', sans-serif;">3.60%</text>
+                                        <text x="123" y="115" fill="rgba(255,255,255,0.7)" font-size="6" font-weight="700" text-anchor="end" transform="rotate(-45, 123, 115)" style="font-family: 'Inter', sans-serif; letter-spacing: 0.3px;">ГЕРМАНИЯ</text>
+                                        
+                                        <!-- Bar 4: Франция -->
+                                        <rect id="bar-fr" x="152" y="40" width="24" height="70" fill="url(#neon-glow)" stroke="#00ff66" stroke-width="1.5" filter="url(#neon-shadow)" rx="2" />
+                                        <text id="val-fr" x="164" y="34" fill="#00ff66" font-size="6" font-weight="700" text-anchor="middle" style="font-family: 'Inter', sans-serif;">3.50%</text>
+                                        <text x="167" y="115" fill="rgba(255,255,255,0.7)" font-size="6" font-weight="700" text-anchor="end" transform="rotate(-45, 167, 115)" style="font-family: 'Inter', sans-serif; letter-spacing: 0.3px;">ФРАНЦИЯ</text>
+                                        
+                                        <!-- Bar 5: Италия -->
+                                        <rect id="bar-it" x="196" y="40" width="24" height="70" fill="url(#neon-glow)" stroke="#00ff66" stroke-width="1.5" filter="url(#neon-shadow)" rx="2" />
+                                        <text id="val-it" x="208" y="34" fill="#00ff66" font-size="6" font-weight="700" text-anchor="middle" style="font-family: 'Inter', sans-serif;">3.50%</text>
+                                        <text x="211" y="115" fill="rgba(255,255,255,0.7)" font-size="6" font-weight="700" text-anchor="end" transform="rotate(-45, 211, 115)" style="font-family: 'Inter', sans-serif; letter-spacing: 0.3px;">ИТАЛИЯ</text>
                                     </g>
                                 </svg>
                             </div>
@@ -187,7 +195,9 @@
                 <!-- Centered Bottom Actions -->
                 <div class="hero-bottom-content">
                     <div class="hero-cta-group">
-                        <!-- Guest link removed -->
+                        <button id="btn-open-hero" class="btn btn-accent" style="padding: 1rem 2rem; font-size: 1.1rem;">
+                            Влез Безплатно <span class="playful-e">Е</span> <i data-lucide="arrow-right" style="width: 20px; height: 20px; margin-left: 8px;"></i>
+                        </button>
                     </div>
                     <p class="hero-tagline">
                         Една платформа. Един профил. Данните на ЕЦБ и БНБ на едно място.
@@ -200,63 +210,17 @@
         <section class="section">
             <div class="story-section">
                 <h2 class="story-text-large">
-                    Лихвата не е просто число в офертата.
+                    Лихвата не е просто число.
                 </h2>
                 <p class="story-text-large story-text-highlight">
-                    Тя е резултат от паричната политика, пазарните очаквания и мястото на България в еврозоната.
+                    Тя е резултат от паричната политика на ЕЦБ, пазарните очаквания, инфлацията, конкуренцията между банките и мястото на България в еврозоната.
                 </p>
                 <p class="story-text-muted">
-                    Затова не е достатъчно да видиш днешната лихва — важно е да разбереш откъде идва тя, как се движи спрямо останалите европейски пазари и какво подсказва за посоката ѝ утре.
+                    Лихвен Анализатор Про я превежда за теб.
                 </p>
             </div>
         </section>
 
-        <!-- Contrast Cards Section (Calculator vs Tracker) -->
-        <section class="section">
-            <h2 style="font-size: clamp(1.5rem, 5vw, 2rem); font-weight: 800; text-transform: uppercase; text-align: center; margin-bottom: 3rem; letter-spacing: -0.5px;">
-                Къде е разликата?
-            </h2>
-            <div class="contrast-grid">
-                <!-- Calculator Card -->
-                <div class="contrast-card dull">
-                    <h3 class="card-title">Статистиката</h3>
-                    <p style="color: var(--text-secondary); font-weight: 700; text-transform: uppercase; font-size: 0.85rem; margin-bottom: 1.5rem; letter-spacing: 0.5px;">Свършва дотук...</p>
-                    <div class="card-content">
-                        <ul class="bullet-list">
-                            <li><i data-lucide="x-circle" style="color: #ff4a5a;"></i> Показва само текущата месечна вноска.</li>
-                            <li><i data-lucide="x-circle" style="color: #ff4a5a;"></i> Не отчита бъдещи промени в лихвите, доходите и инфлацията.</li>
-                            <li><i data-lucide="x-circle" style="color: #ff4a5a;"></i> Игнорира реалната дългосрочна цена на кредита.</li>
-                            <li><i data-lucide="x-circle" style="color: #ff4a5a;"></i> Не позволява стратегическа симулация на различни решения.</li>
-                        </ul>
-                        <div style="margin-top: 1.5rem; border-top: 1px solid rgba(255,255,255,0.06); padding-top: 1rem; font-size: 0.85rem; line-height: 1.4; color: var(--text-secondary);">
-                            Официалните данни отговарят на въпроса:<br>
-                            <strong style="color: #ffffff; font-size: 0.95rem; display: block; margin-top: 0.25rem;">„Каква е лихвата днес?“</strong>
-                        </div>
-                    </div>
-                </div>
-                
-                <!-- Tracker Card -->
-                <div class="contrast-card glowing">
-                    <h3 class="card-title">Лихвеният Анализатор</h3>
-                    <p style="color: var(--accent-color); font-weight: 700; text-transform: uppercase; font-size: 0.85rem; margin-bottom: 1.5rem; letter-spacing: 0.5px;">Започва оттук!</p>
-                    <div class="card-content">
-                        <ul class="bullet-list">
-                            <li><i data-lucide="check-circle2"></i> Подпомага вземането на дългосрочни финансови решения.</li>
-                            <li><i data-lucide="check-circle2"></i> Симулира ефектите от промените в лихвените проценти.</li>
-                            <li><i data-lucide="check-circle2"></i> Показва ефекта от предсрочното погасяване.</li>
-                            <li><i data-lucide="check-circle2"></i> Превръща кредита в дългосрочна стратегия за управление.</li>
-                        </ul>
-                        <div style="margin-top: 1.5rem; border-top: 1px solid rgba(0, 177, 64, 0.15); padding-top: 1rem; font-size: 0.85rem; line-height: 1.4; color: var(--text-secondary);">
-                            Затова Лихвеният Анализатор отговаря на по-важния въпрос:<br>
-                            <strong style="color: var(--accent-color); font-size: 0.95rem; display: block; margin-top: 0.25rem; text-shadow: 0 0 10px rgba(0, 177, 64, 0.2);">„Как се движат лихвите във времето, къде стои България спрямо еврозоната и какво означава това за моето решение?“</strong>
-                        </div>
-                    </div>
-                </div>
-            </div>
-            <p style="text-align: center; font-size: 1.15rem; font-weight: 700; margin-top: 3rem; color: var(--text-primary); letter-spacing: -0.2px;">
-                Там, където статистиката свършва с таблицата, Анализаторът започва с анализа.
-            </p>
-        </section>
 
         <!-- Interactive FAQ / Accordion Section -->
         <section class="section">
@@ -412,7 +376,8 @@
         // Initialize Lucide icons
         lucide.createIcons();
     </script>
-    <script src="/landing.js?v=10"></script>
+    <!-- Custom Landing Page Logic (loads after DOM) -->
+    <script src="/landing.js?v=14"></script>
 </body>
 
 </html>

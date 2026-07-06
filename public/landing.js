@@ -16,43 +16,69 @@ document.addEventListener('DOMContentLoaded', () => {
         // Floating Rates/Percentages (Clean indices only - no bank names or names)
         const itemsList = [
             '%', '€', '30г', '25г', '15г', 
-            'EURIBOR 1M', 'EURIBOR 3M', 'EURIBOR 6M', 'EURIBOR 12M',
-            'DFR: 3.25%', 'MLF: 3.75%', 'ОПТИМИЗАЦИЯ', 'ЛИХВА', 'АНАЛИЗ', 'ПОРТФЕЙЛ'
+            'EURIBOR 1M', 'EURIBOR 3M', 'EURIBOR 6M', 'EURIBOR 9M', 'EURIBOR 12M',
+            'DFR: 3.25%', 'MLF: 3.75%', 'ЛИХВА', 'АНАЛИЗ', 'ПОРТФЕЙЛ'
         ];
 
         const particles = [];
-        const particleCount = Math.min(50, Math.floor((width * height) / 25000));
+        const particleCount = Math.min(100, Math.floor((width * height) / 12000));
 
         class Particle {
-            constructor() {
+            constructor(isDot = false) {
                 this.x = Math.random() * width;
                 this.y = Math.random() * height;
-                this.vx = (Math.random() - 0.5) * 0.28; // Slower, more stable drift
-                this.vy = (Math.random() - 0.5) * 0.28;
-                this.size = Math.random() * 12 + 16; // 16px to 28px
-                this.text = itemsList[Math.floor(Math.random() * itemsList.length)];
-                // Highly readable opacity
-                this.opacity = Math.random() * 0.25 + 0.22; // 0.22 to 0.47
-                // Bright green or white
-                this.color = Math.random() > 0.5 ? '#00b140' : '#ffffff';
+                
+                // Depth (Z-axis simulation)
+                this.z = Math.random() * 0.8 + 0.2; // 0.2 (background) to 1.0 (foreground)
+                
+                this.vx = (Math.random() - 0.5) * 0.4 * this.z;
+                this.vy = (Math.random() - 0.5) * 0.4 * this.z;
+                
+                this.isDot = isDot;
+                if (this.isDot) {
+                    this.size = Math.random() * 2.5 + 0.5; // Small dots
+                    this.text = '';
+                    this.opacity = Math.random() * 0.4 + 0.1;
+                } else {
+                    this.size = (Math.random() * 10 + 14) * this.z; // Text particles
+                    this.text = itemsList[Math.floor(Math.random() * itemsList.length)];
+                    this.opacity = (Math.random() * 0.25 + 0.22) * this.z;
+                }
+                
+                // Colors: Dots are mostly green, text is mixed
+                if (this.isDot) {
+                    this.color = Math.random() > 0.3 ? '#13b15b' : '#ffffff';
+                } else {
+                    this.color = Math.random() > 0.6 ? '#13b15b' : '#ffffff';
+                }
             }
 
             update(mouseX, mouseY) {
                 this.x += this.vx;
                 this.y += this.vy;
 
-                // Bounce off boundaries
-                if (this.x < 15 || this.x > width - 15) this.vx *= -1;
-                if (this.y < 15 || this.y > height - 15) this.vy *= -1;
+                // Screen wrap instead of hard bounce for smoother constellation flow
+                if (this.x < -50) this.x = width + 50;
+                if (this.x > width + 50) this.x = -50;
+                if (this.y < -50) this.y = height + 50;
+                if (this.y > height + 50) this.y = -50;
 
-                // Mouse interaction
+                // Mouse interaction with easing (organic repulsion)
                 const dx = mouseX - this.x;
                 const dy = mouseY - this.y;
                 const dist = Math.sqrt(dx * dx + dy * dy);
-                if (dist < 180) {
-                    const force = (180 - dist) / 180;
-                    this.x -= (dx / dist) * force * 1.8;
-                    this.y -= (dy / dist) * force * 1.8;
+                if (dist > 0.001 && dist < 150) {
+                    const force = (150 - dist) / 150;
+                    this.vx -= (dx / dist) * force * 0.02;
+                    this.vy -= (dy / dist) * force * 0.02;
+                }
+                
+                // Friction / Return to base speed
+                const baseSpeed = 0.4 * this.z;
+                const currentSpeed = Math.sqrt(this.vx * this.vx + this.vy * this.vy);
+                if (currentSpeed > baseSpeed) {
+                    this.vx *= 0.98;
+                    this.vy *= 0.98;
                 }
             }
 
@@ -60,17 +86,27 @@ document.addEventListener('DOMContentLoaded', () => {
                 ctx.save();
                 ctx.globalAlpha = this.opacity;
                 ctx.fillStyle = this.color;
-                ctx.shadowColor = this.color === '#00b140' ? 'rgba(0, 177, 64, 0.4)' : 'rgba(255, 255, 255, 0.2)';
-                ctx.shadowBlur = 8;
-                ctx.font = `800 ${this.size}px 'Inter', sans-serif`;
-                ctx.fillText(this.text, this.x, this.y);
+                ctx.shadowColor = this.color === '#13b15b' ? 'rgba(19, 177, 91, 0.5)' : 'rgba(255, 255, 255, 0.3)';
+                ctx.shadowBlur = this.isDot ? 4 : 8;
+                
+                if (this.isDot) {
+                    ctx.beginPath();
+                    ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+                    ctx.fill();
+                } else {
+                    ctx.font = `800 ${this.size}px 'Inter', sans-serif`;
+                    // Adjust drawing anchor to center for better lines
+                    ctx.textAlign = "center";
+                    ctx.textBaseline = "middle";
+                    ctx.fillText(this.text, this.x, this.y);
+                }
                 ctx.restore();
             }
         }
 
-        // Initialize particles
+        // Initialize particles (70% dots, 30% text)
         for (let i = 0; i < particleCount; i++) {
-            particles.push(new Particle());
+            particles.push(new Particle(Math.random() < 0.7));
         }
 
         let mouseX = -1000;
@@ -79,6 +115,20 @@ document.addEventListener('DOMContentLoaded', () => {
             mouseX = e.clientX;
             mouseY = e.clientY;
         });
+        
+        // Scatter effect on click
+        window.addEventListener('click', (e) => {
+            particles.forEach(p => {
+                const dx = p.x - e.clientX;
+                const dy = p.y - e.clientY;
+                const dist = Math.sqrt(dx * dx + dy * dy);
+                if (dist > 0.001 && dist < 300) {
+                    const force = (300 - dist) / 300;
+                    p.vx += (dx / dist) * force * 4;
+                    p.vy += (dy / dist) * force * 4;
+                }
+            });
+        });
 
         // Animation Loop
         function animate() {
@@ -86,7 +136,7 @@ document.addEventListener('DOMContentLoaded', () => {
             ctx.fillRect(0, 0, width, height);
 
             // Subtle dark green grid
-            ctx.strokeStyle = 'rgba(0, 177, 64, 0.012)';
+            ctx.strokeStyle = 'rgba(19, 177, 91, 0.012)';
             ctx.lineWidth = 1;
             const gridSize = 100;
             for (let x = 0; x < width; x += gridSize) {
@@ -112,12 +162,15 @@ document.addEventListener('DOMContentLoaded', () => {
                     const dy = p1.y - p2.y;
                     const dist = Math.sqrt(dx * dx + dy * dy);
 
-                    if (dist < 200) {
-                        const alpha = (200 - dist) / 200 * 0.04;
-                        ctx.strokeStyle = `rgba(0, 177, 64, ${alpha})`;
+                    if (dist < 180) {
+                        // Softer premium lines
+                        const alpha = Math.pow(Math.max(0, (180 - dist) / 180), 1.5) * 0.15;
+                        // Determine line color based on depth
+                        const avgZ = (p1.z + p2.z) / 2;
+                        ctx.strokeStyle = `rgba(19, 177, 91, ${alpha * avgZ})`;
                         ctx.beginPath();
-                        ctx.moveTo(p1.x, p1.y - p1.size / 3);
-                        ctx.lineTo(p2.x, p2.y - p2.size / 3);
+                        ctx.moveTo(p1.x, p1.y);
+                        ctx.lineTo(p2.x, p2.y);
                         ctx.stroke();
                     }
                 }
@@ -467,190 +520,73 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // -------------------------------------------------------------
-    // 8. DYNAMIC MOCKUP CHART & METRICS ANIMATION (ECB & EURIBOR)
+    // 8. DYNAMIC MOCKUP CHART & METRICS ANIMATION
     // -------------------------------------------------------------
-    const ecbPath = document.getElementById('mockup-path-ecb');
-    const euriborPath = document.getElementById('mockup-path-euribor');
-    const euriborFill = document.getElementById('mockup-path-euribor-fill');
-    const startCircle = document.getElementById('mockup-start-circle');
-    const endCircle = document.getElementById('mockup-end-circle');
-    const rateValEl = document.getElementById('mockup-rate');
-    const paymentValEl = document.getElementById('mockup-payment');
-    const dueValEl = document.getElementById('mockup-due');
+    const mockupBarsGroup = document.getElementById('mockup-bars-group');
     
-    // Year label elements for the scrolling timeline
-    const year0 = document.getElementById('mockup-year-0');
-    const year1 = document.getElementById('mockup-year-1');
-    const year2 = document.getElementById('mockup-year-2');
-    const year3 = document.getElementById('mockup-year-3');
+    if (mockupBarsGroup) {
+        // Base values and IDs for the bar chart
+        const bars = [
+            { id: 'bg', baseVal: 2.40 },
+            { id: 'ez', baseVal: 3.40 },
+            { id: 'de', baseVal: 3.60 },
+            { id: 'fr', baseVal: 3.50 },
+            { id: 'it', baseVal: 3.50 }
+        ];
 
-    if (euriborPath && euriborFill) {
+        // Retrieve DOM elements
+        bars.forEach(bar => {
+            bar.rectEl = document.getElementById(`bar-${bar.id}`);
+            bar.textEl = document.getElementById(`val-${bar.id}`);
+            // Random parameters for "racing" erratic movement
+            bar.noisePhase1 = Math.random() * Math.PI * 2;
+            bar.noisePhase2 = Math.random() * Math.PI * 2;
+            bar.noiseSpeed1 = 0.5 + Math.random() * 1.5;
+            bar.noiseSpeed2 = 1.5 + Math.random() * 2.0;
+        });
+        
         let animTime = 0;
         
-        // Helper to get ECB stepped rate Y coordinate (based on absolute timeline u = x + scrollOffset)
-        function getEcbY(x, scrollOffset) {
-            const u = x + scrollOffset;
-            const stepIndex = Math.floor(u / 100);
-            
-            let baseECBY = 65; // final step (3.25%)
-            if (stepIndex % 3 === 0) {
-                baseECBY = 95; // first step (2.42%)
-            } else if (stepIndex % 3 === 1) {
-                baseECBY = 75; // second step (2.97%)
-            }
-            return baseECBY;
-        }
-
-        // Helper to get EURIBOR rate Y coordinate (tracks above ECB with jagged daily noise)
-        function getEuriborY(x, scrollOffset) {
-            const ecbY = getEcbY(x, scrollOffset);
-            const baseEuriborY = ecbY - 9; // Align exactly 9px above ECB
-            
-            const u = x + scrollOffset;
-            // High-frequency components create a sharp, jagged visual profile rather than a smooth snake
-            const jaggedRipple = -25 * (
-                0.6 * Math.sin(u * 0.015) + 
-                0.3 * Math.sin(u * 0.08) + 
-                0.1 * Math.sin(u * 0.2)
-            );
-            return baseEuriborY + jaggedRipple;
-        }
-        
         function animateMockupChart() {
-            animTime += 0.012; // Slow, smooth time increment
-            const scrollOffset = animTime * 15.0; // Scrolling speed (pixels per second)
+            animTime += 0.016; // Time increment for ~60fps
             
-            // 1. Draw ECB Stepped Line dynamically (scrolling left with step boundaries)
-            if (ecbPath) {
-                const boundaries = [];
-                const minK = Math.ceil((10 + scrollOffset) / 100);
-                const maxK = Math.floor((230 + scrollOffset) / 100);
-                for (let k = minK; k <= maxK; k++) {
-                    boundaries.push(k * 100 - scrollOffset);
-                }
+            // Global trend swings slowly from 0.0 to 1.6 (so Eurozone hits ~5.0%)
+            const globalTrend = 0.8 + Math.sin(animTime * 0.3) * 0.8;
+            
+            bars.forEach(bar => {
+                if (!bar.rectEl || !bar.textEl) return;
                 
-                let ecbD = `M 10 ${getEcbY(10, scrollOffset)}`;
-                for (const bx of boundaries) {
-                    ecbD += ` L ${bx} ${getEcbY(bx - 0.1, scrollOffset)}`;
-                    ecbD += ` L ${bx} ${getEcbY(bx + 0.1, scrollOffset)}`;
-                }
-                ecbD += ` L 230 ${getEcbY(230, scrollOffset)}`;
-                ecbPath.setAttribute('d', ecbD);
-            }
-            
-            // 2. Draw EURIBOR Jagged Line dynamically (scrolling left in sync)
-            const points = [];
-            for (let x = 10; x <= 230; x += 5) {
-                points.push({ x, y: getEuriborY(x, scrollOffset) });
-            }
-            
-            let pathD = `M ${points[0].x} ${points[0].y}`;
-            for (let i = 1; i < points.length; i++) {
-                pathD += ` L ${points[i].x} ${points[i].y}`;
-            }
-            
-            const fillD = `${pathD} L 230 110 L 10 110 Z`;
-            
-            euriborPath.setAttribute('d', pathD);
-            euriborFill.setAttribute('d', fillD);
-            
-            // 3. Update scrolling Year labels at the bottom in perfect sync
-            const baseYear = 2024;
-            const yearSpacing = 80; // 80 pixels represents 1 year
-            const firstYearIndex = Math.floor(scrollOffset / yearSpacing);
-            const firstYearX = 10 - (scrollOffset % yearSpacing);
-            
-            if (year0) {
-                year0.textContent = baseYear + firstYearIndex;
-                year0.setAttribute('x', firstYearX);
-            }
-            if (year1) {
-                year1.textContent = baseYear + firstYearIndex + 1;
-                year1.setAttribute('x', firstYearX + yearSpacing);
-            }
-            if (year2) {
-                year2.textContent = baseYear + firstYearIndex + 2;
-                year2.setAttribute('x', firstYearX + yearSpacing * 2);
-            }
-            if (year3) {
-                year3.textContent = baseYear + firstYearIndex + 3;
-                year3.setAttribute('x', firstYearX + yearSpacing * 3);
-            }
-            
-            // 4. Update start/end highlight circles
-            if (startCircle) {
-                startCircle.setAttribute('cx', points[0].x);
-                startCircle.setAttribute('cy', points[0].y);
-            }
-            if (endCircle) {
-                endCircle.setAttribute('cx', points[points.length - 1].x);
-                endCircle.setAttribute('cy', points[points.length - 1].y);
-            }
-            
-            // 5. Financial calculations based on the active (rightmost) Euribor rate
-            const activeY = points[points.length - 1].y;
-            const euriborRate = 2.0 + (110 - activeY) / 36;
-            
-            if (rateValEl) {
-                rateValEl.textContent = `${euriborRate.toFixed(2)}%`;
-            }
-            
-            // Loan math: 210,000 € loan, 240 months (20 years)
-            const L = 210000;
-            const n = 240;
-            const r = (euriborRate / 100) / 12;
-            const payment = L * (r * Math.pow(1 + r, n)) / (Math.pow(1 + r, n) - 1);
-            const totalDue = payment * n;
-            
-            if (paymentValEl) {
-                paymentValEl.textContent = `${Math.round(payment).toLocaleString('bg-BG')} €`;
-            }
-            if (dueValEl) {
-                dueValEl.textContent = `${Math.round(totalDue).toLocaleString('bg-BG')} €`;
-            }
-
-            // Dynamic color transition to red as Euribor rate rises above 3.0%
-            if (rateValEl && paymentValEl && dueValEl) {
-                if (euriborRate > 3.0) {
-                    const t = Math.min(1, (euriborRate - 3.0) / 1.2); // transition span from 3.0% to 4.2%
-                    
-                    // Interpolate green (0, 255, 102) to pure warning red (255, 10, 10)
-                    const rColor = Math.round(0 + (255 - 0) * t);
-                    const gColor = Math.round(255 + (10 - 255) * t);
-                    const bColor = Math.round(102 + (10 - 102) * t);
-                    const rgbGreenToRed = `rgb(${rColor}, ${gColor}, ${bColor})`;
-                    
-                    // Interpolate white (255, 255, 255) to pure warning red (255, 10, 10)
-                    const rWhiteColor = 255;
-                    const gWhiteColor = Math.round(255 + (10 - 255) * t);
-                    const bWhiteColor = Math.round(255 + (10 - 255) * t);
-                    const rgbWhiteToRed = `rgb(${rWhiteColor}, ${gWhiteColor}, ${bWhiteColor})`;
-                    
-                    // Apply to rate and payment
-                    rateValEl.style.color = rgbGreenToRed;
-                    rateValEl.style.textShadow = `0 0 15px rgba(${rColor}, ${gColor}, ${bColor}, 0.35)`;
-                    
-                    paymentValEl.style.color = rgbGreenToRed;
-                    paymentValEl.style.textShadow = `0 0 15px rgba(${rColor}, ${gColor}, ${bColor}, 0.35)`;
-                    
-                    // Apply to total due
-                    dueValEl.style.color = rgbWhiteToRed;
-                    dueValEl.style.textShadow = `0 0 15px rgba(${rWhiteColor}, ${gWhiteColor}, ${bWhiteColor}, 0.3)`;
-                } else {
-                    // Reset to default styling (CSS definitions)
-                    rateValEl.style.color = '';
-                    rateValEl.style.textShadow = '';
-                    paymentValEl.style.color = '';
-                    paymentValEl.style.textShadow = '';
-                    dueValEl.style.color = '';
-                    dueValEl.style.textShadow = '';
-                }
-            }
+                // Calculate proportional increase based on Eurozone (base 3.40)
+                const proportionalTrend = globalTrend * (bar.baseVal / 3.40);
+                
+                // Random walk / racing noise to make them fight each other
+                const noise = Math.sin(animTime * bar.noiseSpeed1 + bar.noisePhase1) * 0.25 +
+                              Math.sin(animTime * bar.noiseSpeed2 + bar.noisePhase2) * 0.15;
+                
+                // Prevent negative drops below base minus some buffer
+                let currentVal = bar.baseVal + proportionalTrend + noise;
+                if (currentVal < bar.baseVal - 0.5) currentVal = bar.baseVal - 0.5;
+                
+                // Scale value to pixel height (approx 15px per 1.0%)
+                const currentHeight = currentVal * 15;
+                const currentY = 110 - currentHeight; // Bottom is at y=110
+                
+                // Update rect
+                bar.rectEl.setAttribute('height', currentHeight.toFixed(1));
+                bar.rectEl.setAttribute('y', currentY.toFixed(1));
+                
+                // Update text position and value (6px above bar)
+                bar.textEl.setAttribute('y', (currentY - 6).toFixed(1));
+                bar.textEl.textContent = currentVal.toFixed(2) + '%';
+            });
             
             requestAnimationFrame(animateMockupChart);
         }
         
-        animateMockupChart();
+        // Start animation
+        if (bars[0].rectEl) {
+            animateMockupChart();
+        }
     }
     
     // --- MICRO-ANIMATIONS (FADE-IN ON SCROLL) ---
