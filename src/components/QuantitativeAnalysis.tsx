@@ -54,81 +54,7 @@ const formatMonthYearBg = (dateStr: string) => {
   return dateStr;
 };
 
-const mockDepositHistory = [
-  {
-    date: '2025-06-01',
-    composite_U2: 2.10, composite_BG: 1.20, composite_DE: 2.05, composite_FR: 2.25,
-    upTo1y_U2: 2.80, upTo1y_BG: 1.15, upTo1y_DE: 2.90, upTo1y_FR: 3.10,
-    over1y_U2: 2.65, over1y_BG: 1.30, over1y_DE: 2.55, over1y_FR: 2.70,
-    over2y_U2: 2.50, over2y_BG: 1.40, over2y_DE: 2.35, over2y_FR: 2.60,
-    growth_U2: 1.20, growth_BG: 3.50, growth_DE: 1.10, growth_FR: 1.80,
-  },
-  {
-    date: '2025-09-01',
-    composite_U2: 2.25, composite_BG: 1.25, composite_DE: 2.15, composite_FR: 2.35,
-    upTo1y_U2: 2.95, upTo1y_BG: 1.20, upTo1y_DE: 3.05, upTo1y_FR: 3.20,
-    over1y_U2: 2.75, over1y_BG: 1.35, over1y_DE: 2.65, over1y_FR: 2.85,
-    over2y_U2: 2.60, over2y_BG: 1.45, over2y_DE: 2.45, over2y_FR: 2.70,
-    growth_U2: 1.35, growth_BG: 4.10, growth_DE: 1.20, growth_FR: 2.10,
-  },
-  {
-    date: '2025-12-01',
-    composite_U2: 2.30, composite_BG: 1.28, composite_DE: 2.20, composite_FR: 2.40,
-    upTo1y_U2: 3.00, upTo1y_BG: 1.22, upTo1y_DE: 3.10, upTo1y_FR: 3.25,
-    over1y_U2: 2.80, over1y_BG: 1.38, over1y_DE: 2.70, over1y_FR: 2.90,
-    over2y_U2: 2.65, over2y_BG: 1.50, over2y_DE: 2.50, over2y_FR: 2.75,
-    growth_U2: 1.45, growth_BG: 4.80, growth_DE: 1.30, growth_FR: 2.30,
-  },
-  {
-    date: '2026-03-01',
-    composite_U2: 2.20, composite_BG: 1.35, composite_DE: 2.10, composite_FR: 2.30,
-    upTo1y_U2: 2.90, upTo1y_BG: 1.28, upTo1y_DE: 2.95, upTo1y_FR: 3.15,
-    over1y_U2: 2.70, over1y_BG: 1.42, over1y_DE: 2.60, over1y_FR: 2.80,
-    over2y_U2: 2.55, over2y_BG: 1.55, over2y_DE: 2.40, over2y_FR: 2.65,
-    growth_U2: 1.50, growth_BG: 5.20, growth_DE: 1.35, growth_FR: 2.50,
-  },
-  {
-    date: '2026-04-01',
-    composite_U2: 2.15, composite_BG: 1.30, composite_DE: 2.05, composite_FR: 2.25,
-    upTo1y_U2: 2.85, upTo1y_BG: 1.25, upTo1y_DE: 2.85, upTo1y_FR: 3.10,
-    over1y_U2: 2.65, over1y_BG: 1.40, over1y_DE: 2.55, over1y_FR: 2.75,
-    over2y_U2: 2.50, over2y_BG: 1.52, over2y_DE: 2.35, over2y_FR: 2.60,
-    growth_U2: 1.55, growth_BG: 5.50, growth_DE: 1.40, growth_FR: 2.70,
-  }
-];
 
-const mockMortgageGridData = [
-  {
-    date: '2025-06-01',
-    upTo1y_U2: 3.80, upTo1y_BG: 2.55, upTo1y_DE: 3.90, upTo1y_FR: 3.60,
-    over1y_U2: 3.65, over1y_BG: 2.70, over1y_DE: 3.75, over1y_FR: 3.45,
-    over2y_U2: 3.50, over2y_BG: 2.85, over2y_DE: 3.60, over2y_FR: 3.30,
-  },
-  {
-    date: '2025-09-01',
-    upTo1y_U2: 3.90, upTo1y_BG: 2.50, upTo1y_DE: 4.05, upTo1y_FR: 3.70,
-    over1y_U2: 3.75, over1y_BG: 2.65, over1y_DE: 3.90, over1y_FR: 3.55,
-    over2y_U2: 3.60, over2y_BG: 2.80, over2y_DE: 3.75, over2y_FR: 3.40,
-  },
-  {
-    date: '2025-12-01',
-    upTo1y_U2: 3.95, upTo1y_BG: 2.48, upTo1y_DE: 4.10, upTo1y_FR: 3.75,
-    over1y_U2: 3.80, over1y_BG: 2.60, over1y_DE: 3.95, over1y_FR: 3.60,
-    over2y_U2: 3.65, over2y_BG: 2.75, over2y_DE: 3.80, over2y_FR: 3.45,
-  },
-  {
-    date: '2026-03-01',
-    upTo1y_U2: 3.85, upTo1y_BG: 2.52, upTo1y_DE: 3.95, upTo1y_FR: 3.65,
-    over1y_U2: 3.70, over1y_BG: 2.65, over1y_DE: 3.80, over1y_FR: 3.50,
-    over2y_U2: 3.55, over2y_BG: 2.80, over2y_DE: 3.65, over2y_FR: 3.35,
-  },
-  {
-    date: '2026-04-01',
-    upTo1y_U2: 3.75, upTo1y_BG: 2.58, upTo1y_DE: 3.85, upTo1y_FR: 3.55,
-    over1y_U2: 3.60, over1y_BG: 2.68, over1y_DE: 3.70, over1y_FR: 3.40,
-    over2y_U2: 3.45, over2y_BG: 2.78, over2y_DE: 3.55, over2y_FR: 3.25,
-  }
-];
 
 interface QuantitativeAnalysisProps {
   depositRatesData: any[];
@@ -232,9 +158,7 @@ export default function QuantitativeAnalysis({
                      activeSubTab === 'mortgages' ? mortgageRatesData : 
                      activeSubTab === 'convergence' ? (convergenceDatasetType === 'deposits' ? depositRatesData : mortgageRatesData) :
                      [];
-  const activeDataset = rawDataset && rawDataset.length > 0 
-    ? rawDataset 
-    : (activeSubTab === 'deposits' || (activeSubTab === 'convergence' && convergenceDatasetType === 'deposits') ? mockDepositHistory : mockMortgageGridData);
+  const activeDataset = rawDataset && rawDataset.length > 0 ? rawDataset : [];
 
   // Extract all unique dates in active dataset, sorted descending
   const sortedDates = useMemo(() => {
@@ -2041,7 +1965,14 @@ export default function QuantitativeAnalysis({
       {renderTopControls()}
       
       <div className="flex-1 flex flex-col w-full">
-        {activeSubTab === 'convergence' ? renderConvergenceMonitor() :
+        {activeDataset.length === 0 ? (
+           <div className="glass-panel min-h-[400px] flex items-center justify-center flex-col gap-4 text-center">
+             <div className="p-4 bg-white/5 rounded-full mb-2">
+               <Activity size={48} className="text-gray-500 mb-4 opacity-50" />
+             </div>
+             <h3 className="text-xl font-bold text-white">Няма налични данни.</h3>
+           </div>
+        ) : activeSubTab === 'convergence' ? renderConvergenceMonitor() :
          activeSubTab === 'deposits' || activeSubTab === 'mortgages' ? renderDataGrid() : (
            <div className="glass-panel min-h-[400px] flex items-center justify-center flex-col gap-4 text-center">
              <div className="p-4 bg-white/5 rounded-full mb-2">
