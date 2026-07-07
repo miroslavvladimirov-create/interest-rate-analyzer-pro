@@ -964,7 +964,7 @@ export default function QuantitativeAnalysis({
     const convDataset = convergenceDatasetType === 'deposits' ? depositRatesData : mortgageRatesData;
     const activeConvDataset = convDataset && convDataset.length > 0
       ? convDataset
-      : (convergenceDatasetType === 'deposits' ? mockDepositHistory : mockMortgageGridData);
+      : [];
 
     const filteredConvDataset = !selectedDate || !activeConvDataset || activeConvDataset.length === 0
       ? activeConvDataset
