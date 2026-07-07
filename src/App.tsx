@@ -340,7 +340,7 @@ function App() {
           ) : activeTab === 'volume' ? (
             <Dashboard onAskAi={handleAskAi} />
           ) : activeTab === 'math' ? (
-            <QuantitativeAnalysis depositRatesData={depositRatesData} marketRatesData={marketRatesData} mortgageRatesData={mortgageRatesData} ecbRatesData={ecbRatesData} onAskAi={handleAskAi} />
+            <QuantitativeAnalysis depositRatesData={depositRatesData} mortgageRatesData={mortgageRatesData} />
           ) : activeTab === 'outro' ? (
             <OutroCard />
           ) : (
@@ -537,10 +537,7 @@ function App() {
           ) : activeTab === 'math' ? (
             <QuantitativeAnalysis 
               depositRatesData={depositRatesData} 
-              marketRatesData={marketRatesData} 
               mortgageRatesData={mortgageRatesData} 
-              ecbRatesData={ecbRatesData} 
-              onAskAi={handleAskAi} 
             />
           ) : activeTab === 'intro' ? (
             <IntroCard />

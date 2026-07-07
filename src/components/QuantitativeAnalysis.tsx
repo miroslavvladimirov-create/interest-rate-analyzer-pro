@@ -58,10 +58,7 @@ const formatMonthYearBg = (dateStr: string) => {
 
 interface QuantitativeAnalysisProps {
   depositRatesData: any[];
-  marketRatesData: any[];
   mortgageRatesData: any[];
-  ecbRatesData: any[];
-  onAskAi: (query: string) => void;
 }
 
 type SubTab = 'deposits' | 'consumer' | 'mortgages' | 'econometrics' | 'convergence';
@@ -69,10 +66,7 @@ type ViewMode = 'absolute' | 'premiums';
 
 export default function QuantitativeAnalysis({ 
   depositRatesData, 
-  // marketRatesData, 
-  mortgageRatesData, 
-  // ecbRatesData,
-  // onAskAi 
+  mortgageRatesData 
 }: QuantitativeAnalysisProps) {
   const [activeSubTab, setActiveSubTab] = useState<SubTab>('deposits');
   const [viewMode, setViewMode] = useState<ViewMode>('absolute');
