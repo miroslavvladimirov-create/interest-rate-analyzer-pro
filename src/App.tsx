@@ -387,7 +387,7 @@ function App() {
   }
 
   return (
-    <div className="flex flex-col min-h-screen bg-[var(--bg-dark)] font-sans">
+    <div className="flex flex-col min-h-screen bg-[var(--bg-dark)] font-sans w-full max-w-full">
       
       {activeTab === 'math' ? (
         /* Premium Paid Pro Workspace Header - Standard Header Style with Left Exit Button */
@@ -518,8 +518,8 @@ function App() {
       )}
 
       {/* Main Content Area */}
-      <main className="flex-1 p-4 md:p-8 relative">
-        <div className="w-full">
+      <main className="flex-1 px-4 py-6 md:px-8 md:py-8 relative min-w-0 w-full max-w-full box-border">
+        <div className="w-full min-w-0 max-w-full box-border">
           {isDataLoading ? (
             <div className="glass-panel min-h-[400px] flex items-center justify-center flex-col gap-4 text-center">
               <div className="p-4 bg-white/5 rounded-full mb-2">

@@ -1,6 +1,6 @@
-import { useState, useMemo, useEffect } from 'react';
-import { PiggyBank, Home, CreditCard, Activity, TrendingUp } from 'lucide-react';
-import { LineChart, Line, BarChart, Bar, Cell, ReferenceLine, LabelList, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from 'recharts';
+import { useState, useMemo, useEffect, useRef } from 'react';
+import { PiggyBank, Home, CreditCard, Activity, TrendingUp, ChevronDown, ChevronUp, ArrowUpDown, ArrowUp, ArrowDown, Download } from 'lucide-react';
+import { LineChart, Line, BarChart, Bar, Cell, ReferenceLine, ReferenceArea, LabelList, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend, ComposedChart, Scatter } from 'recharts';
 import { 
   change, movingAverage, movingStdDev, zScore, calcSpreadSeries
 } from '../utils/mathModels';
@@ -77,6 +77,12 @@ export default function QuantitativeAnalysis({
   const [convergenceTimeRange, setConvergenceTimeRange] = useState<'1y' | '3y' | '5y' | 'max'>('max');
   const [selectedMaturitySpread, setSelectedMaturitySpread] = useState<'2y_vs_upTo1y' | '1y_vs_upTo1y' | '2y_vs_over1y'>('2y_vs_upTo1y');
   const [convergenceChartType, setConvergenceChartType] = useState<'rates' | 'sigma' | 'zscores'>('rates');
+  const [dotPlotMode, setDotPlotMode] = useState<'current' | '12m' | 'both'>('current');
+  const [hoveredCountryCode, setHoveredCountryCode] = useState<string | null>(null);
+  const [isTableExpanded, setIsTableExpanded] = useState<boolean>(false);
+  const [tableSortKey, setTableSortKey] = useState<string>('proximityRank');
+  const [tableSortOrder, setTableSortOrder] = useState<'asc' | 'desc'>('asc');
+  const dot12mCoordsRef = useRef<Record<string, number>>({});
   const [selectedGridMetric, setSelectedGridMetric] = useState<string>('current');
 
   useEffect(() => {
@@ -871,7 +877,7 @@ export default function QuantitativeAnalysis({
         </div>
 
         {viewMode === 'absolute' && (
-          <div className="overflow-x-auto custom-scrollbar w-full border border-white/10 rounded-lg shadow-lg">
+          <div className="overflow-x-auto custom-scrollbar w-full min-w-0 max-w-full border border-white/10 rounded-lg shadow-lg">
             <table className="w-full text-left text-xs md:text-sm whitespace-nowrap min-w-full bg-[#0d131f]">
               <thead className="bg-[#081d3f]">
                 <tr>
@@ -933,7 +939,7 @@ export default function QuantitativeAnalysis({
         )}
 
         {viewMode === 'premiums' && (
-          <div className="overflow-x-auto custom-scrollbar w-full border border-white/10 rounded-lg shadow-lg">
+          <div className="overflow-x-auto custom-scrollbar w-full min-w-0 max-w-full border border-white/10 rounded-lg shadow-lg">
             <table className="w-full text-left text-xs md:text-sm whitespace-nowrap min-w-full bg-[#0d131f]">
               <thead className="bg-[#081d3f]">
                 <tr>
@@ -1108,11 +1114,10 @@ export default function QuantitativeAnalysis({
 
       // 1 year: every month is a tick
       if (range === '1y') {
-        return data.map(d => d.displayDate);
+        return data.map(d => d.date);
       }
 
       const ticks: string[] = [];
-      const tickDates: string[] = [];
 
       for (let i = 0; i < data.length; i++) {
         const d = data[i].date;
@@ -1132,27 +1137,24 @@ export default function QuantitativeAnalysis({
         }
 
         if (match) {
-          ticks.push(data[i].displayDate);
-          tickDates.push(d);
+          ticks.push(d);
         }
       }
 
       const lastItem = data[data.length - 1];
       const lastDate = lastItem.date;
-      const lastTick = lastItem.displayDate;
 
       if (ticks.length === 0) {
-        return [lastTick];
+        return [lastDate];
       }
 
-      if (ticks[ticks.length - 1] !== lastTick) {
-        const prevDate = tickDates[tickDates.length - 1];
+      if (ticks[ticks.length - 1] !== lastDate) {
+        const prevDate = ticks[ticks.length - 1];
         const diffMonths = parseMonthIndex(lastDate) - parseMonthIndex(prevDate);
         if (diffMonths < 3) {
           ticks.pop();
-          tickDates.pop();
         }
-        ticks.push(lastTick);
+        ticks.push(lastDate);
       }
 
       return ticks;
@@ -1160,11 +1162,26 @@ export default function QuantitativeAnalysis({
 
     const chart1Ticks = getCalendarTicks(finalChartData, convergenceTimeRange);
 
+    const xAxisDateFormatter = (d: any) => {
+      const parts = String(d).split('-');
+      return parts.length >= 2 ? `${parts[1]}.${parts[0]}` : d;
+    };
+
     const tooltipLabelFormatter = (label: any) => {
-      const parts = String(label).split('.');
-      if (parts.length === 2) {
-        const m = parseInt(parts[0], 10);
-        const y = parts[1];
+      const parts = String(label).split('-');
+      if (parts.length >= 2) {
+        const y = parts[0];
+        const m = parseInt(parts[1], 10);
+        const monthsBg = [
+          'Януари', 'Февруари', 'Март', 'Април', 'Май', 'Юни',
+          'Юли', 'Август', 'Септември', 'Октомври', 'Ноември', 'Декември'
+        ];
+        if (m >= 1 && m <= 12) return `${monthsBg[m - 1]} ${y} г.`;
+      }
+      const dotParts = String(label).split('.');
+      if (dotParts.length === 2) {
+        const m = parseInt(dotParts[0], 10);
+        const y = dotParts[1];
         const monthsBg = [
           'Януари', 'Февруари', 'Март', 'Април', 'Май', 'Юни',
           'Юли', 'Август', 'Септември', 'Октомври', 'Ноември', 'Декември'
@@ -1347,6 +1364,7 @@ export default function QuantitativeAnalysis({
                                validSigmaHistory;
 
     const sigmaTicks = getCalendarTicks(finalSigmaHistory, convergenceTimeRange);
+    const sigma24mSparkline = validSigmaHistory.slice(-24);
 
     // 12-month average cross-sectional sigma (σ̄12) over the same 12 months as MA12
     const last12Sigmas = sigmaHistory.slice(-12).map(h => h.sigma).filter((s): s is number => s !== null && s > 0);
@@ -1360,14 +1378,14 @@ export default function QuantitativeAnalysis({
     let spreadLevelBadgeColor = 'bg-gray-800/50 text-gray-300 border border-gray-700/40';
 
     if (spreadRatio !== null) {
-      if (spreadRatio < 0.5) {
-        spreadLevelCategory = 'В рамките на ЕЗ';
+      if (spreadRatio < 1.0) {
+        spreadLevelCategory = 'Близо до центъра';
         spreadLevelBadgeColor = 'bg-emerald-950/50 text-emerald-400 border border-emerald-800/40';
-      } else if (spreadRatio <= 1.0) {
-        spreadLevelCategory = 'В периферията';
+      } else if (spreadRatio < 2.0) {
+        spreadLevelCategory = 'Умерено отклонение';
         spreadLevelBadgeColor = 'bg-amber-950/50 text-amber-400 border border-amber-800/40';
       } else {
-        spreadLevelCategory = 'Извън ЕЗ';
+        spreadLevelCategory = 'Силно отклонение';
         spreadLevelBadgeColor = 'bg-rose-950/50 text-rose-400 border border-rose-800/40';
       }
     }
@@ -1395,6 +1413,8 @@ export default function QuantitativeAnalysis({
     let zChange = 0;
     let minZ = 0;
     let maxZ = 0;
+    let maxZItem: any = null;
+    let has12mZ = false;
     if (sigmaHistory.length > 0) {
       const validHistoryWithZ = sigmaHistory.filter(h => h.bgZ !== null);
       if (validHistoryWithZ.length > 0) {
@@ -1402,6 +1422,7 @@ export default function QuantitativeAnalysis({
         currentZ = latest.bgZ as number;
         
         if (validHistoryWithZ.length >= 13) {
+          has12mZ = true;
           z12Ago = validHistoryWithZ[validHistoryWithZ.length - 13].bgZ as number;
           zChange = currentZ - z12Ago;
         }
@@ -1409,8 +1430,12 @@ export default function QuantitativeAnalysis({
         const allZValues = validHistoryWithZ.map(h => h.bgZ as number);
         minZ = Math.min(...allZValues);
         maxZ = Math.max(...allZValues);
+        maxZItem = validHistoryWithZ.find(h => h.bgZ === maxZ) || null;
       }
     }
+
+    const maxZRow = maxZItem ? activeConvDataset.find((r: any) => r.date === maxZItem.date) : null;
+    const maxZBgVol = maxZRow?.[`${convergenceMaturity}_volume_${bgCode}`] ?? maxZRow?.[`${convergenceMaturity}_vol_${bgCode}`] ?? null;
 
     // 1. Eurozone Panel Countries ONLY (without BG/non-EZ)
     const ezCountryDataList = rawEzCountryCodes.map(code => {
@@ -1484,14 +1509,160 @@ export default function QuantitativeAnalysis({
       };
     }
 
-    // maxAbsZ is strictly evaluated over the 18 EZ panel countries
+    // maxAbsZ is strictly evaluated over the EZ panel countries
     const maxAbsZ = ezCountryAnalysisList.length > 0 ? Math.max(...ezCountryAnalysisList.map(c => c.absZ)) : 0;
     const maxAbsZItem = ezCountryAnalysisList.length > 0 
       ? [...ezCountryAnalysisList].sort((a, b) => b.absZ - a.absZ)[0] 
       : null;
 
+    const deltaAbsZ = (has12mZ && bgAnalysisItem) ? Math.abs(currentZ) - Math.abs(z12Ago) : null;
+    const totalPanelCountriesCount = ezCountryDataList.length + (bgAnalysisItem ? 1 : 0);
+
+    // 12 Months Ago baseline for ALL countries (for Dot Plot & 12M comparison)
+    const period12AgoRow = filteredConvDataset.length >= 13 ? filteredConvDataset[filteredConvDataset.length - 13] : null;
+    const sigma12AgoItem = validSigmaHistory.length >= 13 ? validSigmaHistory[validSigmaHistory.length - 13] : null;
+    const mean12Ago = sigma12AgoItem?.mean ?? null;
+    const sigma12Ago = (sigma12AgoItem && sigma12AgoItem.sigma !== null && sigma12AgoItem.sigma > 0) ? (sigma12AgoItem.sigma as number) : null;
+
+    // Build complete dot plot dataset
+    const ezCountriesWith12m = ezCountryAnalysisList.map(item => {
+      let z12: number | null = null;
+      let rate12: number | null = null;
+      if (period12AgoRow && mean12Ago !== null && sigma12Ago !== null) {
+        const rawRate12 = period12AgoRow[`${convergenceMaturity}_${item.code}`];
+        rate12 = (rawRate12 !== undefined && rawRate12 !== null && rawRate12 !== '' && !isNaN(Number(rawRate12))) ? Number(rawRate12) : null;
+        if (rate12 !== null) {
+          z12 = (rate12 - mean12Ago) / sigma12Ago;
+        }
+      }
+      const deltaAbsZ = z12 !== null ? item.absZ - Math.abs(z12) : null;
+      return {
+        ...item,
+        name: getCountryNameBg(item.code),
+        rate12,
+        z12Ago: z12,
+        deltaAbsZ
+      };
+    });
+
+    let bgCountryWith12m: any = null;
+    if (bgAnalysisItem) {
+      let bgRate12: number | null = null;
+      let bgZ12: number | null = null;
+      if (period12AgoRow && mean12Ago !== null && sigma12Ago !== null) {
+        const rawRate12 = period12AgoRow[`${convergenceMaturity}_${bgCode}`];
+        bgRate12 = (rawRate12 !== undefined && rawRate12 !== null && rawRate12 !== '' && !isNaN(Number(rawRate12))) ? Number(rawRate12) : null;
+        if (bgRate12 !== null) {
+          bgZ12 = (bgRate12 - mean12Ago) / sigma12Ago;
+        }
+      } else if (has12mZ) {
+        bgZ12 = z12Ago;
+      }
+      const bgDeltaAbsZ = bgZ12 !== null ? bgAnalysisItem.absZ - Math.abs(bgZ12) : null;
+      bgCountryWith12m = {
+        ...bgAnalysisItem,
+        name: getCountryNameBg(bgCode),
+        rate12: bgRate12,
+        z12Ago: bgZ12,
+        deltaAbsZ: bgDeltaAbsZ,
+        weight: 0
+      };
+    }
+
+    const allDotPlotCountries = bgCountryWith12m ? [...ezCountriesWith12m, bgCountryWith12m] : [...ezCountriesWith12m];
+
+    // Sorted for the Dot Plot: ascending by Z-score (lowest/negative at top or bottom)
+    const sortedDotPlotData = [...allDotPlotCountries].sort((a, b) => {
+      if (dotPlotMode === '12m') {
+        const aZ = a.z12Ago ?? a.zScore;
+        const bZ = b.z12Ago ?? b.zScore;
+        return aZ - bZ;
+      }
+      return a.zScore - b.zScore;
+    });
+
+    // Compute dynamic domain bounds for Dot Plot
+    const allPlotZValues = allDotPlotCountries.flatMap(c => [c.zScore, c.z12Ago]).filter((z): z is number => z !== null && !isNaN(z));
+    const rawMinZ = allPlotZValues.length > 0 ? Math.min(...allPlotZValues) : -3;
+    const rawMaxZ = allPlotZValues.length > 0 ? Math.max(...allPlotZValues) : 3;
+    const dotPlotDomainMin = Math.min(-3, Math.floor(rawMinZ - 0.2));
+    const dotPlotDomainMax = Math.max(3, Math.ceil(rawMaxZ + 0.2));
+    const dotPlotTicks: number[] = [];
+    for (let t = dotPlotDomainMin; t <= dotPlotDomainMax; t++) {
+      dotPlotTicks.push(t);
+    }
+
+    // Variance Decomposition: All countries aligned with Dot Plot
+    const maxVarianceWeight = Math.max(...sortedDotPlotData.map(d => d.weight || 0), 10);
+    const varianceDomainMax = Math.ceil(maxVarianceWeight / 5) * 5 + 5;
+    const plotHeight = Math.max(520, sortedDotPlotData.length * 28 + 60);
+
+    const handleTableSort = (key: string) => {
+      if (tableSortKey === key) {
+        setTableSortOrder(prev => prev === 'asc' ? 'desc' : 'asc');
+      } else {
+        setTableSortKey(key);
+        setTableSortOrder((key === 'rate' || key === 'weight') ? 'desc' : 'asc');
+      }
+    };
+
+    const sortedTableData = [...allDotPlotCountries].sort((a, b) => {
+      let valA = (a as any)[tableSortKey];
+      let valB = (b as any)[tableSortKey];
+      
+      if (valA === null || valA === undefined) return 1;
+      if (valB === null || valB === undefined) return -1;
+      
+      if (typeof valA === 'string') {
+        return tableSortOrder === 'asc' 
+          ? valA.localeCompare(valB, 'bg')
+          : valB.localeCompare(valA, 'bg');
+      }
+      return tableSortOrder === 'asc' ? valA - valB : valB - valA;
+    });
+
+    const handleExportCsv = () => {
+      const headers = [
+        'Държава',
+        'Код',
+        'Лихва (%)',
+        'Спред спрямо средното (пр.п.)',
+        'Z-score',
+        '|Z|',
+        'Принос към дисперсията (%)',
+        'Ранг (Лихва)',
+        'Ранг (|Z|)',
+        'Z-score преди 12м',
+        'Промяна на |Z|'
+      ];
+      
+      const rows = sortedTableData.map(item => [
+        `"${item.name}"`,
+        item.code,
+        item.rate.toFixed(2),
+        item.spread.toFixed(2),
+        item.zScore.toFixed(2),
+        item.absZ.toFixed(2),
+        item.isComparison ? '0.00' : item.weight.toFixed(2),
+        item.rateRank,
+        item.proximityRank,
+        item.z12Ago !== null ? item.z12Ago.toFixed(2) : '',
+        item.deltaAbsZ !== null ? item.deltaAbsZ.toFixed(2) : ''
+      ]);
+      
+      const csvContent = '\uFEFF' + [headers.join(','), ...rows.map(r => r.join(','))].join('\r\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.setAttribute('href', url);
+      link.setAttribute('download', `sigma_convergence_${convergenceMaturity}_${selectedDate || 'latest'}.csv`);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    };
+
     return (
-      <div className="space-y-6 w-full animate-fade-in">
+      <div className="space-y-6 w-full min-w-0 max-w-full animate-fade-in">
         {/* Unified Header & Controls Panel */}
         <div className="glass-panel p-4 md:p-6 space-y-4">
           {/* Top Row: Title & Description */}
@@ -1716,9 +1887,9 @@ export default function QuantitativeAnalysis({
             </p>
           </div>
         ) : (
-          <div className="w-full space-y-6">
+          <div className="w-full min-w-0 flex flex-col gap-6">
             {/* Chart Type Selector Tabs */}
-            <div className="flex bg-[#0d131f]/60 rounded-xl p-1 border border-white/5 shadow-md gap-1 w-max">
+            <div className="flex flex-wrap bg-[#0d131f]/60 rounded-xl p-1.5 border border-white/5 shadow-md gap-1.5 w-full min-w-0">
               <button 
                 onClick={() => setConvergenceChartType('rates')}
                 className={`px-4 py-2 text-xs font-bold uppercase tracking-wider rounded-lg transition-all cursor-pointer ${
@@ -1806,9 +1977,9 @@ export default function QuantitativeAnalysis({
                   </div>
                   <div className="h-[300px] w-full">
                     <ResponsiveContainer width="100%" height="100%">
-                      <LineChart data={finalChartData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+                      <LineChart data={finalChartData} margin={{ top: 10, right: 10, left: 10, bottom: 0 }}>
                         <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" />
-                        <XAxis dataKey="displayDate" stroke="#ffffff" tick={{ fill: '#ffffff', fontSize: 10, fontWeight: 'bold' }} ticks={chart1Ticks} />
+                        <XAxis dataKey="date" stroke="#ffffff" tick={{ fill: '#ffffff', fontSize: 10, fontWeight: 'bold' }} ticks={chart1Ticks} tickFormatter={xAxisDateFormatter} />
                         <YAxis stroke="#ffffff" tick={{ fill: '#ffffff', fontSize: 10, fontWeight: 'bold' }} unit="%" />
                         <Tooltip 
                           contentStyle={{ backgroundColor: '#0d131f', borderColor: 'rgba(255,255,255,0.1)', color: '#fff' }}
@@ -1882,9 +2053,9 @@ export default function QuantitativeAnalysis({
                   </div>
                   <div className="h-[300px] w-full">
                     <ResponsiveContainer width="100%" height="100%">
-                      <LineChart data={finalChartData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+                      <LineChart data={finalChartData} margin={{ top: 10, right: 10, left: 10, bottom: 0 }}>
                         <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" />
-                        <XAxis dataKey="displayDate" stroke="#ffffff" tick={{ fill: '#ffffff', fontSize: 10, fontWeight: 'bold' }} ticks={chart1Ticks} />
+                        <XAxis dataKey="date" stroke="#ffffff" tick={{ fill: '#ffffff', fontSize: 10, fontWeight: 'bold' }} ticks={chart1Ticks} tickFormatter={xAxisDateFormatter} />
                         <YAxis stroke="#ffffff" tick={{ fill: '#ffffff', fontSize: 10, fontWeight: 'bold' }} unit="%" />
                         <Tooltip 
                           contentStyle={{ backgroundColor: '#0d131f', borderColor: 'rgba(255,255,255,0.1)', color: '#fff' }}
@@ -1973,9 +2144,9 @@ export default function QuantitativeAnalysis({
                 </div>
                 <div className="h-[300px] w-full">
                   <ResponsiveContainer width="100%" height="100%">
-                    <LineChart data={finalSigmaHistory} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+                    <LineChart data={finalSigmaHistory} margin={{ top: 10, right: 10, left: 10, bottom: 0 }}>
                       <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" />
-                      <XAxis dataKey="displayDate" stroke="#ffffff" tick={{ fill: '#ffffff', fontSize: 10, fontWeight: 'bold' }} ticks={sigmaTicks} />
+                      <XAxis dataKey="date" stroke="#ffffff" tick={{ fill: '#ffffff', fontSize: 10, fontWeight: 'bold' }} ticks={sigmaTicks} tickFormatter={xAxisDateFormatter} />
                       <YAxis stroke="#ffffff" tick={{ fill: '#ffffff', fontSize: 10, fontWeight: 'bold' }} unit=" пр.п." />
                       <Tooltip 
                         contentStyle={{ backgroundColor: '#0d131f', borderColor: 'rgba(255,255,255,0.1)', color: '#fff' }}
@@ -2015,11 +2186,11 @@ export default function QuantitativeAnalysis({
                     <BarChart 
                       layout="vertical" 
                       data={(bgAnalysisItem ? [...ezCountryAnalysisList, bgAnalysisItem] : [...ezCountryAnalysisList]).sort((a, b) => b.zScore - a.zScore)} 
-                      margin={{ top: 10, right: 30, left: 20, bottom: 5 }}
+                      margin={{ top: 10, right: 30, left: 10, bottom: 5 }}
                     >
                       <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" horizontal={false} />
                       <XAxis type="number" stroke="#ffffff" tick={{ fill: '#ffffff', fontSize: 10, fontWeight: 'bold' }} domain={['dataMin - 0.5', 'dataMax + 0.5']} />
-                      <YAxis dataKey="code" type="category" stroke="#ffffff" tickFormatter={(tick) => getCountryNameBg(tick)} tick={{ fill: '#ffffff', fontSize: 10, fontWeight: 'bold' }} />
+                      <YAxis width={110} dataKey="code" type="category" stroke="#ffffff" tickFormatter={(tick) => getCountryNameBg(tick)} tick={{ fill: '#ffffff', fontSize: 10, fontWeight: 'bold' }} />
                       <Tooltip 
                         cursor={false}
                         contentStyle={{ backgroundColor: '#0d131f', borderColor: 'rgba(255,255,255,0.1)', color: '#fff' }}
@@ -2053,11 +2224,11 @@ export default function QuantitativeAnalysis({
             )}
 
             {/* Historical Z-score Position of Selected Country (e.g. BG) */}
-            <div className="bg-[#0d131f]/60 border border-white/5 rounded-xl p-4 md:p-6 space-y-4">
-              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
+            <div className="bg-[#0d131f]/60 border border-white/5 rounded-xl p-4 md:p-6 flex flex-col gap-4 w-full min-w-0">
+              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 pb-3 border-b border-white/10">
                 <div className="flex items-center gap-2">
                   <span className="w-2 h-4 bg-[var(--primary)] rounded-full"></span>
-                  <h4 className="text-xs font-bold uppercase tracking-wider text-white m-0">
+                  <h4 className="text-xs font-bold uppercase tracking-wider !text-white m-0" style={{ color: '#ffffff' }}>
                     Историческа Z-позиция на {bgCode === 'BG' ? 'България (BG)' : bgCode} спрямо разпределението
                   </h4>
                 </div>
@@ -2065,7 +2236,7 @@ export default function QuantitativeAnalysis({
                   Z спрямо разпределението на останалите държави от ЕЗ (BG не участва в μ и σ)
                 </p>
               </div>
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-4 w-full">
                 <div className="bg-[#0d131f] border border-[#13b15b]/20 hover:border-[#13b15b]/45 rounded-xl p-4 shadow-[0_4px_15px_-2px_rgba(19,177,91,0.03)] transition-all duration-300 flex flex-col items-center justify-center text-center">
                   <span className="text-xs text-gray-300 font-bold uppercase tracking-wider block mb-2 w-full text-center">Текущ Z-score</span>
                   <span className={`text-xl font-extrabold text-center block w-full ${currentZ >= 2 || currentZ <= -2 ? 'text-rose-400' : Math.abs(currentZ) < 1 ? 'text-emerald-400' : 'text-amber-400'}`}>
@@ -2080,7 +2251,11 @@ export default function QuantitativeAnalysis({
                 </div>
                 <div className="bg-[#0d131f] border border-[#13b15b]/20 hover:border-[#13b15b]/45 rounded-xl p-4 shadow-[0_4px_15px_-2px_rgba(19,177,91,0.03)] transition-all duration-300 flex flex-col items-center justify-center text-center">
                   <span className="text-xs text-gray-300 font-bold uppercase tracking-wider block mb-2 text-center w-full">Годишна промяна (ΔZ)</span>
-                  <span className={`text-xl font-extrabold text-center block w-full ${zChange < 0 ? 'text-emerald-400' : zChange > 0 ? 'text-rose-400' : 'text-gray-400'}`}>
+                  <span className={`text-xl font-extrabold text-center block w-full ${
+                    Math.abs(currentZ) < Math.abs(z12Ago) - 0.005 ? 'text-emerald-400' :
+                    Math.abs(currentZ) > Math.abs(z12Ago) + 0.005 ? 'text-rose-400' :
+                    'text-gray-400'
+                  }`}>
                     {zChange > 0 ? `+${zChange.toFixed(2)}` : zChange.toFixed(2)}
                   </span>
                 </div>
@@ -2091,8 +2266,12 @@ export default function QuantitativeAnalysis({
                   </span>
                 </div>
               </div>
-              <p className="text-[10px] text-gray-400 italic m-0">
-                * Забележка: Историческият максимум от +{maxZ.toFixed(2)} (Октомври 2021 г.) е реализиран при нисък обем на нов бизнес за България от 62.89 млн. € спрямо 2 646.00 млн. € (2.65 млрд. €) за Германия (серия „Договорен матуритет на депозитите / Deposits Volume Agreed Maturity“).
+              <p className="text-[10px] text-gray-400 italic m-0 pt-2 break-words">
+                {maxZBgVol !== null && maxZBgVol !== undefined && !isNaN(Number(maxZBgVol)) ? (
+                  `* Забележка: Историческият максимум от +${maxZ.toFixed(2)} (${formatMonthYearBg(maxZItem?.date)}) е реализиран при обем на нов бизнес за ${getCountryNameBg(bgCode)} от ${Number(maxZBgVol).toFixed(2)} млн. €.`
+                ) : (
+                  `* Забележка: Историческият максимум на Z-score за ${getCountryNameBg(bgCode)} е +${maxZ.toFixed(2)}, регистриран през ${formatMonthYearBg(maxZItem?.date)}.`
+                )}
               </p>
             </div>
           </div>
@@ -2114,226 +2293,814 @@ export default function QuantitativeAnalysis({
             </div>
           </div>
 
-          {/* Sigma Summary stats horizontal panel */}
-          <div className="bg-[#0d131f]/80 border border-[#13b15b]/20 rounded-xl p-4 shadow-[0_4px_20px_-2px_rgba(8,29,63,0.05)] w-full flex flex-col sm:flex-row items-center justify-between gap-4 divide-y sm:divide-y-0 sm:divide-x divide-white/10">
+          {/* Step 1: 4 Cards in a row (on mobile 1 col in same order) */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 w-full">
             {/* Sector 1: Mean */}
-            <div className="flex-1 w-full text-center py-2 sm:py-0 px-2 flex flex-col items-center justify-center">
+            <div className="bg-[#0d131f] border border-[#13b15b]/20 hover:border-[#13b15b]/45 rounded-xl p-4 shadow-[0_4px_15px_-2px_rgba(19,177,91,0.03)] transition-all duration-300 flex flex-col items-center justify-center text-center">
               <span className="text-[10px] md:text-xs text-gray-300 font-bold uppercase tracking-wider block mb-1">Средна лихва на ЕЗ (Mean)</span>
               <span className="text-xl font-extrabold text-white">{ezMean.toFixed(2)}%</span>
               <p className="text-[10px] text-gray-500 mt-1">Средна стойност за Еврозоната</p>
             </div>
-            {/* Sector 2: Sigma */}
-            <div className="flex-1 w-full text-center py-2 sm:py-0 px-2 flex flex-col items-center justify-center">
+            {/* Sector 2: Sigma with sparkline */}
+            <div className="bg-[#0d131f] border border-[#13b15b]/20 hover:border-[#13b15b]/45 rounded-xl p-4 shadow-[0_4px_15px_-2px_rgba(19,177,91,0.03)] transition-all duration-300 flex flex-col items-center justify-center text-center">
               <span className="text-[10px] md:text-xs text-gray-300 font-bold uppercase tracking-wider block mb-1">Междудържавно ст. отклонение (Sigma)</span>
               <span className="text-xl font-extrabold text-[#13b15b]">{ezSigma.toFixed(2)} пр.п.</span>
-              <p className="text-[10px] text-gray-500 mt-1">Непретеглена дисперсия</p>
+              {sigma24mSparkline.length > 0 && (
+                <div className="w-full h-8 mt-1.5 pointer-events-none">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <LineChart data={sigma24mSparkline} margin={{ top: 2, right: 2, left: 2, bottom: 2 }}>
+                      <YAxis domain={['dataMin - 0.02', 'dataMax + 0.02']} hide />
+                      <Line type="monotone" dataKey="sigma" stroke="#13b15b" strokeWidth={2} dot={false} isAnimationActive={false} />
+                    </LineChart>
+                  </ResponsiveContainer>
+                </div>
+              )}
+              <p className="text-[10px] text-gray-400 mt-1">Непретеглена дисперсия (24м)</p>
             </div>
             {/* Sector 3: CV */}
-            <div className="flex-1 w-full text-center py-2 sm:py-0 px-2 flex flex-col items-center justify-center">
+            <div className="bg-[#0d131f] border border-[#13b15b]/20 hover:border-[#13b15b]/45 rounded-xl p-4 shadow-[0_4px_15px_-2px_rgba(19,177,91,0.03)] transition-all duration-300 flex flex-col items-center justify-center text-center">
               <span className="text-[10px] md:text-xs text-gray-300 font-bold uppercase tracking-wider block mb-1">Коефициент на вариация (CV)</span>
               <span className="text-xl font-extrabold text-amber-400">{ezCV.toFixed(1)}%</span>
-              <p className="text-[10px] text-gray-500 mt-1">Относителна дисперсия (σ/μ)</p>
+              <p className="text-[10px] text-gray-400 mt-1">Относителна дисперсия (σ/μ)</p>
             </div>
             {/* Sector 4: Max Z */}
-            <div className="flex-1 w-full text-center py-2 sm:py-0 px-2 flex flex-col items-center justify-center">
+            <div className="bg-[#0d131f] border border-[#13b15b]/20 hover:border-[#13b15b]/45 rounded-xl p-4 shadow-[0_4px_15px_-2px_rgba(19,177,91,0.03)] transition-all duration-300 flex flex-col items-center justify-center text-center">
               <span className="text-[10px] md:text-xs text-gray-300 font-bold uppercase tracking-wider block mb-1">Макс. стандартизирано откл. (Max |Z|)</span>
               <span className="text-xl font-extrabold text-rose-400">
                 {maxAbsZItem ? `${getCountryNameBg(maxAbsZItem.code)}: ${maxAbsZ.toFixed(2)}` : maxAbsZ.toFixed(2)}
               </span>
-              <p className="text-[10px] text-gray-500 mt-1">
+              <p className="text-[10px] text-gray-400 mt-1">
                 {maxAbsZItem ? `Максимално отклонение (${maxAbsZItem.zScore > 0 ? '+' : ''}${maxAbsZItem.zScore.toFixed(2)})` : 'Максимална аномалия в извадката'}
               </p>
             </div>
           </div>
 
-          {/* Comparison country callout banner (e.g. BG) */}
+          {/* Step 2: Selected reference country ribbon (full width, purple accent) */}
           {bgAnalysisItem && (
-            <div className="bg-[#13b15b]/10 border border-[#13b15b]/30 rounded-xl p-4 flex flex-wrap items-center justify-between gap-4 shadow-sm">
-              <div className="flex items-center gap-3">
-                <span className="w-3 h-3 bg-[#00d8d6] rounded-full animate-pulse shadow-[0_0_8px_rgba(0,216,214,0.6)]"></span>
-                <div>
-                  <h4 className="text-xs font-bold text-white uppercase tracking-wider m-0">
-                    Референтна държава: <span className="text-[#00d8d6]">{getCountryNameBg(bgCode)} ({bgCode})</span>
-                  </h4>
-                  <p className="text-[11px] text-gray-400 m-0 mt-0.5">
-                    Оценява се чрез Leave-one-out съпоставка спрямо панела от 18-те страни от Еврозоната
-                  </p>
+            <div className="bg-[#8b5cf6]/10 border border-[#8b5cf6]/30 rounded-xl p-4 md:p-5 shadow-[0_4px_20px_-2px_rgba(139,92,246,0.08)] w-full min-w-0 transition-all duration-300">
+              <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
+                {/* Left: Country Title & Subtitle */}
+                <div className="flex items-center gap-3">
+                  <span className="w-3 h-3 bg-[#a855f7] rounded-full animate-pulse shadow-[0_0_10px_rgba(168,85,247,0.7)] flex-shrink-0"></span>
+                  <div>
+                    <h4 className="text-xs md:text-sm font-extrabold text-white uppercase tracking-wider m-0 flex items-center gap-2">
+                      Позиция на <span className="text-[#c084fc] font-black">{getCountryNameBg(bgCode)} ({bgCode})</span>
+                    </h4>
+                    <p className="text-[11px] text-gray-400 m-0 mt-0.5">
+                      Leave-one-out съпоставка спрямо панела от {ezCountryDataList.length}-те държави от Еврозоната
+                    </p>
+                  </div>
                 </div>
-              </div>
-              <div className="flex flex-wrap items-center gap-6 text-xs">
-                <div>
-                  <span className="text-gray-400 block text-[10px] uppercase font-semibold">Национална лихва</span>
-                  <strong className="text-white text-sm">{bgAnalysisItem.rate.toFixed(2)}%</strong>
-                </div>
-                <div>
-                  <span className="text-gray-400 block text-[10px] uppercase font-semibold">Спред спрямо панела</span>
-                  <strong className={`text-sm ${bgAnalysisItem.spread > 0 ? 'text-[#13b15b]' : 'text-rose-400'}`}>
-                    {bgAnalysisItem.spread > 0 ? `+${bgAnalysisItem.spread.toFixed(2)}` : bgAnalysisItem.spread.toFixed(2)} пр.п.
-                  </strong>
-                </div>
-                <div>
-                  <span className="text-gray-400 block text-[10px] uppercase font-semibold">Z-score (отклонение)</span>
-                  <strong className="text-[#00d8d6] text-sm">
-                    {bgAnalysisItem.zScore > 0 ? `+${bgAnalysisItem.zScore.toFixed(2)}` : bgAnalysisItem.zScore.toFixed(2)}
-                  </strong>
-                </div>
-                <div>
-                  <span className="text-gray-400 block text-[10px] uppercase font-semibold">Позиция при съпоставка</span>
-                  <span className="text-gray-300 font-bold">
-                    {bgAnalysisItem.rateRank}-то място по лихва | {bgAnalysisItem.proximityRank}-то по близост
-                  </span>
+
+                {/* Right: Metrics row */}
+                <div className="flex flex-wrap items-center gap-4 sm:gap-6 text-xs w-full lg:w-auto justify-between lg:justify-end border-t lg:border-t-0 border-[#8b5cf6]/20 pt-3 lg:pt-0">
+                  <div className="flex flex-col">
+                    <span className="text-gray-400 block text-[10px] uppercase font-bold tracking-wider">Лихва</span>
+                    <strong className="text-white text-sm font-extrabold">{bgAnalysisItem.rate.toFixed(2)}%</strong>
+                  </div>
+                  <div className="flex flex-col">
+                    <span className="text-gray-400 block text-[10px] uppercase font-bold tracking-wider">Спред vs средно</span>
+                    <strong className={`text-sm font-extrabold ${bgAnalysisItem.spread > 0 ? 'text-[#13b15b]' : 'text-rose-400'}`}>
+                      {bgAnalysisItem.spread > 0 ? `+${bgAnalysisItem.spread.toFixed(2)}` : bgAnalysisItem.spread.toFixed(2)} пр.п.
+                    </strong>
+                  </div>
+                  <div className="flex flex-col">
+                    <span className="text-gray-400 block text-[10px] uppercase font-bold tracking-wider">Z-score</span>
+                    <strong className="text-[#c084fc] text-sm font-extrabold">
+                      {bgAnalysisItem.zScore > 0 ? `+${bgAnalysisItem.zScore.toFixed(2)}` : bgAnalysisItem.zScore.toFixed(2)}
+                    </strong>
+                  </div>
+                  <div className="flex flex-col">
+                    <span className="text-gray-400 block text-[10px] uppercase font-bold tracking-wider">Ранг по лихва</span>
+                    <strong className="text-white text-sm font-extrabold">
+                      {bgAnalysisItem.rateRank} <span className="text-gray-400 text-xs font-normal">от {totalPanelCountriesCount}</span>
+                    </strong>
+                  </div>
+                  <div className="flex flex-col">
+                    <span className="text-gray-400 block text-[10px] uppercase font-bold tracking-wider">Ранг по близост</span>
+                    <strong className="text-white text-sm font-extrabold">
+                      {bgAnalysisItem.proximityRank} <span className="text-gray-400 text-xs font-normal">от {totalPanelCountriesCount}</span>
+                    </strong>
+                  </div>
+                  <div className="flex flex-col">
+                    <span className="text-gray-400 block text-[10px] uppercase font-bold tracking-wider">12М промяна на |Z|</span>
+                    {deltaAbsZ !== null ? (
+                      <span className={`text-sm font-extrabold flex items-center gap-1 ${
+                        deltaAbsZ < -0.005 ? 'text-emerald-400' :
+                        deltaAbsZ > 0.005 ? 'text-rose-400' :
+                        'text-gray-400'
+                      }`}>
+                        {deltaAbsZ < -0.005 ? (
+                          <>↓ {deltaAbsZ.toFixed(2)} <span className="text-[10px] font-medium text-emerald-400/80">(към центъра)</span></>
+                        ) : deltaAbsZ > 0.005 ? (
+                          <>↑ +{deltaAbsZ.toFixed(2)} <span className="text-[10px] font-medium text-rose-400/80">(навън)</span></>
+                        ) : (
+                          <>0.00 <span className="text-[10px] font-medium text-gray-400">(без промяна)</span></>
+                        )}
+                      </span>
+                    ) : (
+                      <span className="text-sm font-extrabold text-gray-400">—</span>
+                    )}
+                  </div>
                 </div>
               </div>
             </div>
           )}
 
-          {/* Traffic-light bucket columns (Eurozone panel countries only) */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            {/* Green bucket: Close to Center */}
-            <div className="bg-[#13b15b]/5 border border-[#13b15b]/20 rounded-xl p-4">
-              <div className="flex items-center gap-2 mb-3 border-b border-[#13b15b]/10 pb-2">
-                <span className="w-2.5 h-2.5 bg-emerald-500 rounded-full"></span>
-                <span className="text-xs font-bold text-emerald-400 uppercase tracking-wider">Близо до центъра (|Z| &lt; 1)</span>
+          {/* Step 3: Main Zone - 2 Panels in a row (2/3 Dot Plot + 1/3 Variance Decomposition) */}
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 w-full min-w-0">
+            {/* Left Panel: 2/3 Dot Plot by Z */}
+            <div className="lg:col-span-2 bg-[#0d131f]/70 border border-white/5 rounded-xl p-4 md:p-6 flex flex-col justify-between gap-4 w-full min-w-0">
+              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-3 border-b border-white/5 min-h-[52px]">
+                <div>
+                  <h4 className="text-sm font-extrabold uppercase tracking-wider text-white m-0 flex items-center gap-2" style={{ color: '#ffffff' }}>
+                    <span className="w-2 h-4 bg-[var(--primary)] rounded-full"></span>
+                    Разпределение по стандартизирано отклонение (Z-score)
+                  </h4>
+                  <p className="text-[11px] text-gray-400 m-0 mt-1">
+                    Сравнение спрямо средната на ЕЗ (μ = 0, пунктир) в единици σ
+                  </p>
+                </div>
+                {/* Switcher: Текущ Z / Z преди 12м / И двете */}
+                <div className="flex bg-[#0d131f] rounded-lg p-1 border border-white/10 shadow-inner gap-1 flex-shrink-0">
+                  <button
+                    onClick={() => setDotPlotMode('current')}
+                    className={`px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider rounded transition-all cursor-pointer ${
+                      dotPlotMode === 'current'
+                        ? 'bg-[var(--primary)] text-[#0a0e17] font-extrabold shadow-[0_0_8px_rgba(19,177,91,0.3)]'
+                        : 'text-gray-400 hover:text-white'
+                    }`}
+                  >
+                    Текущ Z
+                  </button>
+                  <button
+                    onClick={() => setDotPlotMode('12m')}
+                    className={`px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider rounded transition-all cursor-pointer ${
+                      dotPlotMode === '12m'
+                        ? 'bg-[var(--primary)] text-[#0a0e17] font-extrabold shadow-[0_0_8px_rgba(19,177,91,0.3)]'
+                        : 'text-gray-400 hover:text-white'
+                    }`}
+                  >
+                    Z преди 12м
+                  </button>
+                  <button
+                    onClick={() => setDotPlotMode('both')}
+                    className={`px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider rounded transition-all cursor-pointer ${
+                      dotPlotMode === 'both'
+                        ? 'bg-[var(--primary)] text-[#0a0e17] font-extrabold shadow-[0_0_8px_rgba(19,177,91,0.3)]'
+                        : 'text-gray-400 hover:text-white'
+                    }`}
+                  >
+                    И двете (спрямо 12м)
+                  </button>
+                </div>
               </div>
-              <div className="space-y-2">
-                {ezCountryAnalysisList.filter(c => c.classification === 'green').map(c => (
-                  <div key={c.code} className="flex justify-between items-center bg-[#0d131f]/50 p-2 rounded-lg text-xs">
-                    <span className="font-semibold text-white">{getCountryNameBg(c.code)}</span>
-                    <span className="text-emerald-400 font-bold">{c.rate.toFixed(2)}% (Z: {c.zScore > 0 ? `+${c.zScore.toFixed(2)}` : c.zScore.toFixed(2)})</span>
-                  </div>
-                ))}
-                {ezCountryAnalysisList.filter(c => c.classification === 'green').length === 0 && (
-                  <p className="text-[10px] text-gray-500 italic text-center py-2">Няма държави в тази група</p>
-                )}
+
+              {/* Dot Plot Chart with Recharts */}
+              <div className="w-full" style={{ height: `${plotHeight}px` }}>
+                <ResponsiveContainer width="100%" height="100%">
+                  <ComposedChart
+                    layout="vertical"
+                    data={sortedDotPlotData}
+                    margin={{ top: 25, right: 35, left: 15, bottom: 25 }}
+                    onMouseMove={(state: any) => {
+                      if (state && state.activePayload && state.activePayload[0]?.payload?.code) {
+                        setHoveredCountryCode(state.activePayload[0].payload.code);
+                      }
+                    }}
+                    onMouseLeave={() => setHoveredCountryCode(null)}
+                  >
+                    {/* Background bands (ReferenceAreas) */}
+                    <ReferenceArea
+                      x1={-1}
+                      x2={1}
+                      fill="#10b981"
+                      fillOpacity={0.07}
+                      label={{ value: 'Близо (|Z| < 1)', position: 'top', fill: '#10b981', fontSize: 10, fontWeight: 'bold' }}
+                    />
+                    <ReferenceArea
+                      x1={-2}
+                      x2={-1}
+                      fill="#f59e0b"
+                      fillOpacity={0.07}
+                      label={{ value: 'Умерено', position: 'top', fill: '#f59e0b', fontSize: 10, fontWeight: 'bold' }}
+                    />
+                    <ReferenceArea
+                      x1={1}
+                      x2={2}
+                      fill="#f59e0b"
+                      fillOpacity={0.07}
+                      label={{ value: 'Умерено', position: 'top', fill: '#f59e0b', fontSize: 10, fontWeight: 'bold' }}
+                    />
+                    <ReferenceArea
+                      x1={dotPlotDomainMin}
+                      x2={-2}
+                      fill="#f43f5e"
+                      fillOpacity={0.07}
+                      label={{ value: 'Силно (|Z| ≥ 2)', position: 'top', fill: '#f43f5e', fontSize: 10, fontWeight: 'bold' }}
+                    />
+                    <ReferenceArea
+                      x1={2}
+                      x2={dotPlotDomainMax}
+                      fill="#f43f5e"
+                      fillOpacity={0.07}
+                      label={{ value: 'Силно (|Z| ≥ 2)', position: 'top', fill: '#f43f5e', fontSize: 10, fontWeight: 'bold' }}
+                    />
+
+                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.04)" horizontal={true} vertical={false} />
+                    <XAxis
+                      type="number"
+                      domain={[dotPlotDomainMin, dotPlotDomainMax]}
+                      ticks={dotPlotTicks}
+                      stroke="#ffffff"
+                      tick={{ fill: '#ffffff', fontSize: 10, fontWeight: 'bold' }}
+                    />
+                    <YAxis
+                      type="category"
+                      dataKey="name"
+                      width={110}
+                      stroke="#ffffff"
+                      tick={(props: any) => {
+                        const { x, y, payload } = props;
+                        const country = sortedDotPlotData.find(c => c.name === payload.value);
+                        const isBg = country?.isComparison;
+                        const isHovered = country && hoveredCountryCode === country.code;
+                        return (
+                          <text
+                            x={x - 8}
+                            y={y + 3.5}
+                            fill={isBg ? '#c084fc' : isHovered ? '#ffffff' : '#cbd5e1'}
+                            fontSize={10}
+                            fontWeight={isBg || isHovered ? 'bold' : 'normal'}
+                            textAnchor="end"
+                          >
+                            {payload.value}
+                          </text>
+                        );
+                      }}
+                    />
+                    <ReferenceLine x={0} stroke="rgba(255,255,255,0.4)" strokeDasharray="3 3" strokeWidth={1.5} />
+
+                    <Tooltip
+                      cursor={{ stroke: 'rgba(255,255,255,0.1)', strokeWidth: 1 }}
+                      content={(props: any) => {
+                        if (!props.active || !props.payload || props.payload.length === 0) return null;
+                        const data = props.payload[0]?.payload;
+                        if (!data) return null;
+                        const isBg = data.isComparison;
+                        return (
+                          <div className="bg-[#0d131f] border border-white/10 rounded-xl p-3 shadow-2xl text-xs space-y-1.5 min-w-[200px]">
+                            <div className="flex items-center justify-between border-b border-white/10 pb-1">
+                              <strong className={isBg ? 'text-[#c084fc] font-black' : 'text-white font-bold'}>
+                                {data.name} ({data.code})
+                              </strong>
+                              {isBg && <span className="text-[9px] bg-[#8b5cf6]/20 text-[#c084fc] px-1.5 py-0.5 rounded font-bold">Референтна</span>}
+                            </div>
+                            <div className="flex justify-between text-gray-300">
+                              <span>Лихва:</span>
+                              <strong className="text-white">{data.rate.toFixed(2)}%</strong>
+                            </div>
+                            <div className="flex justify-between text-gray-300">
+                              <span>Спред vs ЕЗ (μ):</span>
+                              <strong className={data.spread > 0 ? 'text-[#13b15b]' : 'text-rose-400'}>
+                                {data.spread > 0 ? `+${data.spread.toFixed(2)}` : data.spread.toFixed(2)} пр.п.
+                              </strong>
+                            </div>
+                            <div className="flex justify-between text-gray-300">
+                              <span>Текущ Z:</span>
+                              <strong className={data.zScore > 0 ? 'text-[#13b15b]' : 'text-rose-400'}>
+                                {data.zScore > 0 ? `+${data.zScore.toFixed(2)}` : data.zScore.toFixed(2)}
+                              </strong>
+                            </div>
+                            {data.z12Ago !== null && (
+                              <>
+                                <div className="flex justify-between text-gray-400">
+                                  <span>Z преди 12м:</span>
+                                  <span className="text-gray-200">
+                                    {data.z12Ago > 0 ? `+${data.z12Ago.toFixed(2)}` : data.z12Ago.toFixed(2)}
+                                  </span>
+                                </div>
+                                <div className="flex justify-between text-gray-400">
+                                  <span>Промяна (Δ|Z|):</span>
+                                  <span className={Math.abs(data.zScore) < Math.abs(data.z12Ago) - 0.01 ? 'text-emerald-400 font-bold' : Math.abs(data.zScore) > Math.abs(data.z12Ago) + 0.01 ? 'text-rose-400 font-bold' : 'text-gray-400'}>
+                                    {(Math.abs(data.zScore) - Math.abs(data.z12Ago)).toFixed(2)} ({Math.abs(data.zScore) < Math.abs(data.z12Ago) - 0.01 ? 'към центъра' : 'навън'})
+                                  </span>
+                                </div>
+                              </>
+                            )}
+                          </div>
+                        );
+                      }}
+                    />
+
+                    {/* Render dots according to dotPlotMode */}
+                    {dotPlotMode === 'both' ? (
+                      <>
+                        <Scatter
+                          dataKey="z12Ago"
+                          isAnimationActive={false}
+                          shape={(props: any) => {
+                            const { cx, cy, payload } = props;
+                            if (cx === undefined || isNaN(cx) || payload.z12Ago === null) return null;
+                            dot12mCoordsRef.current[payload.code] = cx;
+                            const isHovered = hoveredCountryCode === payload.code;
+                            const isAnyHovered = hoveredCountryCode !== null;
+                            const opacity = isAnyHovered ? (isHovered ? 1.0 : 0.25) : 0.7;
+                            const stroke = payload.isComparison ? '#a855f7' : (Math.abs(payload.z12Ago) < 1 ? '#10b981' : Math.abs(payload.z12Ago) < 2 ? '#f59e0b' : '#f43f5e');
+                            return (
+                              <g>
+                                <circle cx={cx} cy={cy} r={4.5} fill="transparent" stroke={stroke} strokeWidth={1.5} strokeDasharray="2 2" opacity={opacity} />
+                              </g>
+                            );
+                          }}
+                        />
+                        <Scatter
+                          dataKey="zScore"
+                          isAnimationActive={false}
+                          shape={(props: any) => {
+                            const { cx, cy, payload } = props;
+                            if (cx === undefined || isNaN(cx)) return null;
+                            const cx12 = dot12mCoordsRef.current[payload.code];
+                            const hasVector = cx12 !== undefined && !isNaN(cx12) && payload.z12Ago !== null;
+                            const isConverging = hasVector && Math.abs(payload.zScore) < Math.abs(payload.z12Ago) - 0.01;
+                            const isDiverging = hasVector && Math.abs(payload.zScore) > Math.abs(payload.z12Ago) + 0.01;
+                            const vectorColor = isConverging ? '#10b981' : isDiverging ? '#f43f5e' : '#94a3b8';
+                            const isBg = payload.isComparison;
+                            const isHovered = hoveredCountryCode === payload.code;
+                            const isAnyHovered = hoveredCountryCode !== null;
+                            const opacity = isAnyHovered ? (isHovered ? 1.0 : 0.3) : 1.0;
+                            const fill = isBg ? '#a855f7' : (Math.abs(payload.zScore) < 1 ? '#10b981' : Math.abs(payload.zScore) < 2 ? '#f59e0b' : '#f43f5e');
+                            return (
+                              <g opacity={opacity}>
+                                {hasVector && (
+                                  <>
+                                    <line x1={cx12} y1={cy} x2={cx} y2={cy} stroke={vectorColor} strokeWidth={2} strokeOpacity={0.8} />
+                                    {/* Arrowhead */}
+                                    <polygon
+                                      points={`${cx},${cy} ${cx > cx12 ? cx - 6 : cx + 6},${cy - 3} ${cx > cx12 ? cx - 6 : cx + 6},${cy + 3}`}
+                                      fill={vectorColor}
+                                    />
+                                  </>
+                                )}
+                                {isBg && (
+                                  <circle cx={cx} cy={cy} r={10} fill="none" stroke="#a855f7" strokeWidth={1.5} strokeOpacity={0.6} className="animate-pulse" />
+                                )}
+                                {isHovered && !isBg && (
+                                  <circle cx={cx} cy={cy} r={8} fill="none" stroke="#ffffff" strokeWidth={1.5} strokeOpacity={0.8} />
+                                )}
+                                <circle cx={cx} cy={cy} r={isBg ? 7 : 5} fill={fill} stroke="#ffffff" strokeWidth={isBg ? 2 : 1} />
+                                <text x={cx + (cx >= 0 ? 10 : -10)} y={cy + 3.5} fill={isBg ? '#c084fc' : '#ffffff'} fontSize={9} fontWeight="bold" textAnchor={cx >= 0 ? 'start' : 'end'}>
+                                  {payload.zScore > 0 ? `+${payload.zScore.toFixed(2)}` : payload.zScore.toFixed(2)}
+                                </text>
+                              </g>
+                            );
+                          }}
+                        />
+                      </>
+                    ) : dotPlotMode === '12m' ? (
+                      <Scatter
+                        dataKey="z12Ago"
+                        isAnimationActive={false}
+                        shape={(props: any) => {
+                          const { cx, cy, payload } = props;
+                          if (cx === undefined || isNaN(cx) || payload.z12Ago === null) return null;
+                          const isBg = payload.isComparison;
+                          const isHovered = hoveredCountryCode === payload.code;
+                          const isAnyHovered = hoveredCountryCode !== null;
+                          const opacity = isAnyHovered ? (isHovered ? 1.0 : 0.3) : 1.0;
+                          const fill = isBg ? '#a855f7' : (Math.abs(payload.z12Ago) < 1 ? '#10b981' : Math.abs(payload.z12Ago) < 2 ? '#f59e0b' : '#f43f5e');
+                          return (
+                            <g opacity={opacity}>
+                              {isBg && (
+                                <circle cx={cx} cy={cy} r={10} fill="none" stroke="#a855f7" strokeWidth={1.5} strokeOpacity={0.6} className="animate-pulse" />
+                              )}
+                              {isHovered && !isBg && (
+                                <circle cx={cx} cy={cy} r={8} fill="none" stroke="#ffffff" strokeWidth={1.5} strokeOpacity={0.8} />
+                              )}
+                              <circle cx={cx} cy={cy} r={isBg ? 7 : 5} fill={fill} stroke="#ffffff" strokeWidth={isBg ? 2 : 1} />
+                              <text x={cx + (cx >= 0 ? 10 : -10)} y={cy + 3.5} fill={isBg ? '#c084fc' : '#ffffff'} fontSize={9} fontWeight="bold" textAnchor={cx >= 0 ? 'start' : 'end'}>
+                                {payload.z12Ago > 0 ? `+${payload.z12Ago.toFixed(2)}` : payload.z12Ago.toFixed(2)}
+                              </text>
+                            </g>
+                          );
+                        }}
+                      />
+                    ) : (
+                      <Scatter
+                        dataKey="zScore"
+                        isAnimationActive={false}
+                        shape={(props: any) => {
+                          const { cx, cy, payload } = props;
+                          if (cx === undefined || isNaN(cx)) return null;
+                          const isBg = payload.isComparison;
+                          const isHovered = hoveredCountryCode === payload.code;
+                          const isAnyHovered = hoveredCountryCode !== null;
+                          const opacity = isAnyHovered ? (isHovered ? 1.0 : 0.3) : 1.0;
+                          const fill = isBg ? '#a855f7' : (Math.abs(payload.zScore) < 1 ? '#10b981' : Math.abs(payload.zScore) < 2 ? '#f59e0b' : '#f43f5e');
+                          return (
+                            <g opacity={opacity}>
+                              {isBg && (
+                                <circle cx={cx} cy={cy} r={10} fill="none" stroke="#a855f7" strokeWidth={1.5} strokeOpacity={0.6} className="animate-pulse" />
+                              )}
+                              {isHovered && !isBg && (
+                                <circle cx={cx} cy={cy} r={8} fill="none" stroke="#ffffff" strokeWidth={1.5} strokeOpacity={0.8} />
+                              )}
+                              <circle cx={cx} cy={cy} r={isBg ? 7 : 5} fill={fill} stroke="#ffffff" strokeWidth={isBg ? 2 : 1} />
+                              <text x={cx + (cx >= 0 ? 10 : -10)} y={cy + 3.5} fill={isBg ? '#c084fc' : '#ffffff'} fontSize={9} fontWeight="bold" textAnchor={cx >= 0 ? 'start' : 'end'}>
+                                {payload.zScore > 0 ? `+${payload.zScore.toFixed(2)}` : payload.zScore.toFixed(2)}
+                              </text>
+                            </g>
+                          );
+                        }}
+                      />
+                    )}
+                  </ComposedChart>
+                </ResponsiveContainer>
               </div>
             </div>
 
-            {/* Yellow bucket: Moderate Deviation */}
-            <div className="bg-amber-500/5 border border-amber-500/20 rounded-xl p-4">
-              <div className="flex items-center gap-2 mb-3 border-b border-[#13b15b]/10 pb-2">
-                <span className="w-2.5 h-2.5 bg-amber-500 rounded-full"></span>
-                <span className="text-xs font-bold text-amber-400 uppercase tracking-wider">Умерено отклонение (1 ≤ |Z| &lt; 2)</span>
+            {/* Right Panel: 1/3 Variance Decomposition (Aligned row-by-row with Dot Plot) */}
+            <div className="lg:col-span-1 bg-[#0d131f]/70 border border-white/5 rounded-xl p-4 md:p-6 flex flex-col justify-between gap-4 w-full min-w-0">
+              <div className="pb-3 border-b border-white/5 min-h-[52px] flex flex-col justify-center">
+                <h4 className="text-sm font-extrabold uppercase tracking-wider text-white m-0 flex items-center gap-2" style={{ color: '#ffffff' }}>
+                  <span className="w-2 h-4 bg-[#13b15b] rounded-full"></span>
+                  Принос към дисперсията (σ²)
+                </h4>
+                <p className="text-[11px] text-gray-400 m-0 mt-1">
+                  Дял от общата вариация на панела (сума = 100.0%)
+                </p>
               </div>
-              <div className="space-y-2">
-                {ezCountryAnalysisList.filter(c => c.classification === 'yellow').map(c => (
-                  <div key={c.code} className="flex justify-between items-center bg-[#0d131f]/50 p-2 rounded-lg text-xs">
-                    <span className="font-semibold text-white">{getCountryNameBg(c.code)}</span>
-                    <span className="text-amber-400 font-bold">{c.rate.toFixed(2)}% (Z: {c.zScore > 0 ? `+${c.zScore.toFixed(2)}` : c.zScore.toFixed(2)})</span>
-                  </div>
-                ))}
-                {ezCountryAnalysisList.filter(c => c.classification === 'yellow').length === 0 && (
-                  <p className="text-[10px] text-gray-500 italic text-center py-2">Няма държави в тази група</p>
-                )}
-              </div>
-            </div>
 
-            {/* Red bucket: Strong Statistical Deviation */}
-            <div className="bg-rose-500/5 border border-rose-500/20 rounded-xl p-4">
-              <div className="flex items-center gap-2 mb-3 border-b border-[#13b15b]/10 pb-2">
-                <span className="w-2.5 h-2.5 bg-rose-500 rounded-full"></span>
-                <span className="text-xs font-bold text-rose-400 uppercase tracking-wider">Силно отклонение (|Z| ≥ 2)</span>
+              <div className="w-full" style={{ height: `${plotHeight}px` }}>
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart
+                    layout="vertical"
+                    data={sortedDotPlotData}
+                    margin={{ top: 25, right: 65, left: 10, bottom: 25 }}
+                    onMouseMove={(state: any) => {
+                      if (state && state.activePayload && state.activePayload[0]?.payload?.code) {
+                        setHoveredCountryCode(state.activePayload[0].payload.code);
+                      }
+                    }}
+                    onMouseLeave={() => setHoveredCountryCode(null)}
+                  >
+                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.04)" horizontal={true} vertical={false} />
+                    <XAxis
+                      type="number"
+                      domain={[0, varianceDomainMax]}
+                      stroke="#ffffff"
+                      tick={{ fill: '#ffffff', fontSize: 10, fontWeight: 'bold' }}
+                      unit="%"
+                    />
+                    <YAxis
+                      type="category"
+                      dataKey="name"
+                      hide={true}
+                    />
+                    <Tooltip
+                      cursor={{ fill: 'rgba(255,255,255,0.04)' }}
+                      content={({ active, payload }: any) => {
+                        if (!active || !payload || payload.length === 0) return null;
+                        const d = payload[0]?.payload;
+                        if (!d) return null;
+                        const isBg = d.isComparison;
+                        return (
+                          <div className="bg-[#0d131f] border border-white/10 rounded-xl p-3 shadow-2xl text-xs space-y-1.5 min-w-[180px]">
+                            <strong className={isBg ? 'text-[#c084fc] font-black' : 'text-white font-bold'}>
+                              {d.name} ({d.code})
+                            </strong>
+                            {isBg ? (
+                              <div className="text-gray-400 italic text-[11px] pt-1">
+                                Извън извадката (не участва в σ²)
+                              </div>
+                            ) : (
+                              <>
+                                <div className="flex justify-between text-gray-300 gap-3">
+                                  <span>Дял от вариацията:</span>
+                                  <strong className="text-[#13b15b] font-bold">{d.weight.toFixed(1)}%</strong>
+                                </div>
+                                <div className="flex justify-between text-gray-300 gap-3">
+                                  <span>Квадратично откл. (sqDev):</span>
+                                  <span className="text-white">{d.sqDev.toFixed(4)}</span>
+                                </div>
+                                <div className="flex justify-between text-gray-400 gap-3">
+                                  <span>|Z|:</span>
+                                  <span className="text-white">{d.absZ.toFixed(2)}</span>
+                                </div>
+                              </>
+                            )}
+                          </div>
+                        );
+                      }}
+                    />
+                    <Bar dataKey="weight" radius={[0, 4, 4, 0]}>
+                      {sortedDotPlotData.map((entry, index) => {
+                        const isHovered = hoveredCountryCode === entry.code;
+                        const isAnyHovered = hoveredCountryCode !== null;
+                        const opacity = isAnyHovered ? (isHovered ? 1.0 : 0.3) : 1.0;
+                        const fill = entry.isComparison ? 'transparent' :
+                                     entry.classification === 'green' ? '#10b981' :
+                                     entry.classification === 'yellow' ? '#f59e0b' : '#f43f5e';
+                        return <Cell key={`cell-${index}`} fill={fill} opacity={opacity} />;
+                      })}
+                      <LabelList
+                        dataKey="weight"
+                        position="right"
+                        content={(props: any) => {
+                          const { x, y, width, height, value, index } = props;
+                          const entry = sortedDotPlotData[index];
+                          if (!entry) return null;
+                          const isHovered = hoveredCountryCode === entry.code;
+                          const isAnyHovered = hoveredCountryCode !== null;
+                          const opacity = isAnyHovered ? (isHovered ? 1.0 : 0.35) : 1.0;
+
+                          if (entry.isComparison) {
+                            return (
+                              <text
+                                x={x + 6}
+                                y={y + height / 2 + 3.5}
+                                fill="#94a3b8"
+                                fontSize={10}
+                                fontStyle="italic"
+                                opacity={opacity}
+                              >
+                                извън панела
+                              </text>
+                            );
+                          }
+
+                          if (value === null || value === undefined || isNaN(value)) return null;
+
+                          return (
+                            <text
+                              x={x + width + 6}
+                              y={y + height / 2 + 3.5}
+                              fill={isHovered ? '#ffffff' : '#cbd5e1'}
+                              fontSize={10}
+                              fontWeight="bold"
+                              opacity={opacity}
+                            >
+                              {Number(value).toFixed(1)}%
+                            </text>
+                          );
+                        }}
+                      />
+                    </Bar>
+                  </BarChart>
+                </ResponsiveContainer>
               </div>
-              <div className="space-y-2">
-                {ezCountryAnalysisList.filter(c => c.classification === 'red').map(c => (
-                  <div key={c.code} className="flex justify-between items-center bg-[#0d131f]/50 p-2 rounded-lg text-xs">
-                    <span className="font-semibold text-white">{getCountryNameBg(c.code)}</span>
-                    <span className="text-rose-400 font-bold">{c.rate.toFixed(2)}% (Z: {c.zScore > 0 ? `+${c.zScore.toFixed(2)}` : c.zScore.toFixed(2)})</span>
-                  </div>
-                ))}
-                {ezCountryAnalysisList.filter(c => c.classification === 'red').length === 0 && (
-                  <p className="text-[10px] text-gray-500 italic text-center py-2">Няма държави в тази група</p>
-                )}
-              </div>
-              <p className="text-[9px] text-gray-500 italic mt-3 text-center border-t border-rose-500/10 pt-2">
-                * Праг за силно статистическо отклонение — 2σ. Авторски диагностичен праг, а не официална граница на ЕЦБ.
-              </p>
             </div>
           </div>
 
-          {/* Matrix table of contributions */}
-          <div className="overflow-x-auto custom-scrollbar w-full border border-white/5 rounded-xl">
-            <table className="w-full text-left text-xs whitespace-nowrap bg-[#0d131f]/40">
-              <thead className="bg-[#081d3f] text-white">
-                <tr>
-                  <th className="p-3 font-bold border-b border-white/10 w-[15%]">Държава</th>
-                  <th className="p-3 font-bold border-b border-white/10 text-center w-[12%]">Национална лихва (%)</th>
-                  <th className="p-3 font-bold border-b border-white/10 text-center w-[15%]">Спред спрямо средно за панела (непретеглено, Dᵢ,ₜ, пр.п.)</th>
-                  <th className="p-3 font-bold border-b border-white/10 text-center w-[10%]">Z-score</th>
-                  <th className="p-3 font-bold border-b border-white/10 text-center w-[10%]">|Z|</th>
-                  <th className="p-3 font-bold border-b border-white/10 text-center w-[21%]">Принос към дисперсията (Cᵢ,ₜ %)</th>
-                  <th className="p-3 font-bold border-b border-white/10 text-center border-l border-white/10 w-[10%]">Ранг (Лихва)</th>
-                  <th className="p-3 font-bold border-b border-white/10 text-center border-l border-white/10 w-[10%]">Ранг (|Z|)</th>
-                </tr>
-              </thead>
-              <tbody>
-                {/* 1. Comparison country row (e.g. BG) placed at the top with distinct highlighted styling */}
-                {bgAnalysisItem && (
-                  <tr className="bg-[#13b15b]/15 border-b-2 border-[#13b15b]/40 font-bold hover:bg-[#13b15b]/25 transition-colors">
-                    <td className="p-3 font-bold text-white flex items-center gap-2">
-                      <span className="w-2.5 h-2.5 rounded-full bg-[#00d8d6] shadow-[0_0_6px_rgba(0,216,214,0.6)]"></span>
-                      {getCountryNameBg(bgAnalysisItem.code)} ({bgAnalysisItem.code})
-                      <span className="text-[10px] text-[#00d8d6] bg-[#00d8d6]/10 px-1.5 py-0.5 rounded border border-[#00d8d6]/30 uppercase font-semibold">
-                        Референтна (извън панела)
-                      </span>
-                    </td>
-                    <td className="p-3 text-center text-white font-bold">{bgAnalysisItem.rate.toFixed(2)}%</td>
-                    <td className="p-3 text-center font-bold text-[#13b15b]">
-                      {bgAnalysisItem.spread > 0 ? `+${bgAnalysisItem.spread.toFixed(2)}` : bgAnalysisItem.spread.toFixed(2)}
-                    </td>
-                    <td className="p-3 text-center font-bold text-[#00d8d6]">{bgAnalysisItem.zScore > 0 ? `+${bgAnalysisItem.zScore.toFixed(2)}` : bgAnalysisItem.zScore.toFixed(2)}</td>
-                    <td className="p-3 text-center font-bold text-[#00d8d6]">{bgAnalysisItem.absZ.toFixed(2)}</td>
-                    <td className="p-3 text-center text-gray-400 italic font-semibold">
-                      — (извън извадката)
-                    </td>
-                    <td className="p-3 text-center text-gray-300 font-bold border-l border-white/10">({bgAnalysisItem.rateRank}-то място)</td>
-                    <td className="p-3 text-center text-gray-300 font-bold border-l border-white/10">({bgAnalysisItem.proximityRank}-то място)</td>
-                  </tr>
-                )}
+          {/* Out-of-sample comparison note */}
+          <div className="p-3 bg-white/5 rounded-lg border border-white/5 text-[10px] text-gray-400 leading-relaxed">
+            ℹ️ <strong>Бележка:</strong> Референтната държава ({getCountryNameBg(bgCode)}) е извън извадката (leave-one-out съпоставка) и не участва в общата дисперсия на панела от държавите в Еврозоната.
+          </div>
 
-                {/* 2. Eurozone Panel Countries (strictly summing to 100% variance contribution) */}
-                {[...ezCountryAnalysisList].sort((a, b) => a.proximityRank - b.proximityRank).map((item, idx) => {
-                  const isEven = idx % 2 === 0;
-                  const rowBg = isEven ? 'bg-[#0d131f]/20' : 'bg-transparent';
-                  
-                  // Color classes based on classification
-                  const colorClass = item.classification === 'green' ? 'text-emerald-400' :
-                                     item.classification === 'yellow' ? 'text-amber-400' : 'text-rose-400';
-                                     
-                  const barBgClass = item.classification === 'green' ? 'bg-emerald-500' :
-                                    item.classification === 'yellow' ? 'bg-amber-500' : 'bg-rose-500';
+          {/* Collapsible Numerical Table Section with CSV Export */}
+          <div className="w-full flex flex-col gap-3 pt-2">
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+              <button
+                onClick={() => setIsTableExpanded(!isTableExpanded)}
+                className="flex items-center justify-between sm:justify-start gap-2.5 px-4 py-2.5 bg-[#0d131f] hover:bg-[#13b15b]/10 border border-[#13b15b]/30 hover:border-[#13b15b] rounded-xl text-white text-xs font-bold transition-all cursor-pointer shadow-md select-none"
+              >
+                <span>Подробна таблица ({totalPanelCountriesCount} държави)</span>
+                {isTableExpanded ? <ChevronUp size={16} className="text-[var(--primary)]" /> : <ChevronDown size={16} className="text-[var(--primary)]" />}
+              </button>
+              
+              {isTableExpanded && (
+                <button
+                  onClick={handleExportCsv}
+                  className="flex items-center justify-center gap-2 px-4 py-2 bg-white/5 hover:bg-white/10 border border-white/10 hover:border-white/20 rounded-xl text-xs text-gray-200 font-semibold transition-all cursor-pointer shadow-sm"
+                  title="Изтегляне на данните в CSV формат за Excel"
+                >
+                  <Download size={14} className="text-[var(--primary)]" />
+                  <span>Експорт CSV</span>
+                </button>
+              )}
+            </div>
 
-                  return (
-                    <tr key={item.code} className={`border-b border-white/5 hover:bg-white/5 ${rowBg} transition-colors`}>
-                      <td className="p-3 font-semibold text-white flex items-center gap-2">
-                        <span className={`w-2 h-2 rounded-full ${
-                          item.classification === 'green' ? 'bg-emerald-500' :
-                          item.classification === 'yellow' ? 'bg-amber-500' : 'bg-rose-500'
-                        }`}></span>
-                        {getCountryNameBg(item.code)}
-                      </td>
-                      <td className="p-3 text-center text-white">{item.rate.toFixed(2)}%</td>
-                      <td className={`p-3 text-center font-bold ${colorClass}`}>
-                        {item.spread > 0 ? `+${item.spread.toFixed(2)}` : item.spread.toFixed(2)}
-                      </td>
-                      <td className={`p-3 text-center font-semibold ${colorClass}`}>
-                        {item.zScore > 0 ? `+${item.zScore.toFixed(2)}` : item.zScore.toFixed(2)}
-                      </td>
-                      <td className={`p-3 text-center font-semibold ${colorClass}`}>{item.absZ.toFixed(2)}</td>
-                      <td className="p-3 text-center">
-                        <div className="flex items-center justify-center gap-2">
-                          <span className={`font-extrabold min-w-[50px] ${colorClass}`}>{item.weight.toFixed(1)}%</span>
-                          <div className="w-24 bg-white/5 rounded-full h-1.5 overflow-hidden">
-                            <div className={`${barBgClass} h-full`} style={{ width: `${item.weight}%` }}></div>
-                          </div>
+            {isTableExpanded && (
+              <div className="overflow-x-auto custom-scrollbar w-full min-w-0 max-w-full border border-white/5 rounded-xl shadow-lg animate-fade-in">
+                <table className="w-full text-left text-xs bg-[#0d131f]/60 min-w-[850px]">
+                  <thead className="bg-[#081d3f] text-white">
+                    <tr>
+                      <th
+                        onClick={() => handleTableSort('name')}
+                        className="p-3 font-bold border-b border-white/10 cursor-pointer select-none hover:bg-white/5 transition-colors"
+                      >
+                        <div className="flex items-center gap-1.5">
+                          <span>Държава</span>
+                          {tableSortKey === 'name' ? (
+                            tableSortOrder === 'asc' ? <ArrowUp size={13} className="text-[var(--primary)]" /> : <ArrowDown size={13} className="text-[var(--primary)]" />
+                          ) : (
+                            <ArrowUpDown size={12} className="text-gray-500 opacity-60" />
+                          )}
                         </div>
-                      </td>
-                      <td className="p-3 text-center text-gray-400 font-bold border-l border-white/5">{item.rateRank}</td>
-                      <td className="p-3 text-center text-gray-400 font-bold border-l border-white/5">{item.proximityRank}</td>
+                      </th>
+                      <th
+                        onClick={() => handleTableSort('rate')}
+                        className="p-3 font-bold border-b border-white/10 text-center cursor-pointer select-none hover:bg-white/5 transition-colors"
+                      >
+                        <div className="flex items-center justify-center gap-1.5">
+                          <span>Лихва</span>
+                          {tableSortKey === 'rate' ? (
+                            tableSortOrder === 'asc' ? <ArrowUp size={13} className="text-[var(--primary)]" /> : <ArrowDown size={13} className="text-[var(--primary)]" />
+                          ) : (
+                            <ArrowUpDown size={12} className="text-gray-500 opacity-60" />
+                          )}
+                        </div>
+                      </th>
+                      <th
+                        onClick={() => handleTableSort('spread')}
+                        className="p-3 font-bold border-b border-white/10 text-center cursor-pointer select-none hover:bg-white/5 transition-colors"
+                      >
+                        <div className="flex items-center justify-center gap-1.5">
+                          <span>Спред спрямо средното</span>
+                          {tableSortKey === 'spread' ? (
+                            tableSortOrder === 'asc' ? <ArrowUp size={13} className="text-[var(--primary)]" /> : <ArrowDown size={13} className="text-[var(--primary)]" />
+                          ) : (
+                            <ArrowUpDown size={12} className="text-gray-500 opacity-60" />
+                          )}
+                        </div>
+                      </th>
+                      <th
+                        onClick={() => handleTableSort('zScore')}
+                        className="p-3 font-bold border-b border-white/10 text-center cursor-pointer select-none hover:bg-white/5 transition-colors"
+                      >
+                        <div className="flex items-center justify-center gap-1.5">
+                          <span>Z</span>
+                          {tableSortKey === 'zScore' ? (
+                            tableSortOrder === 'asc' ? <ArrowUp size={13} className="text-[var(--primary)]" /> : <ArrowDown size={13} className="text-[var(--primary)]" />
+                          ) : (
+                            <ArrowUpDown size={12} className="text-gray-500 opacity-60" />
+                          )}
+                        </div>
+                      </th>
+                      <th
+                        onClick={() => handleTableSort('absZ')}
+                        className="p-3 font-bold border-b border-white/10 text-center cursor-pointer select-none hover:bg-white/5 transition-colors"
+                      >
+                        <div className="flex items-center justify-center gap-1.5">
+                          <span>|Z|</span>
+                          {tableSortKey === 'absZ' ? (
+                            tableSortOrder === 'asc' ? <ArrowUp size={13} className="text-[var(--primary)]" /> : <ArrowDown size={13} className="text-[var(--primary)]" />
+                          ) : (
+                            <ArrowUpDown size={12} className="text-gray-500 opacity-60" />
+                          )}
+                        </div>
+                      </th>
+                      <th
+                        onClick={() => handleTableSort('weight')}
+                        className="p-3 font-bold border-b border-white/10 text-center cursor-pointer select-none hover:bg-white/5 transition-colors"
+                      >
+                        <div className="flex items-center justify-center gap-1.5">
+                          <span>Принос</span>
+                          {tableSortKey === 'weight' ? (
+                            tableSortOrder === 'asc' ? <ArrowUp size={13} className="text-[var(--primary)]" /> : <ArrowDown size={13} className="text-[var(--primary)]" />
+                          ) : (
+                            <ArrowUpDown size={12} className="text-gray-500 opacity-60" />
+                          )}
+                        </div>
+                      </th>
+                      <th
+                        onClick={() => handleTableSort('rateRank')}
+                        className="p-3 font-bold border-b border-white/10 text-center cursor-pointer select-none hover:bg-white/5 transition-colors"
+                      >
+                        <div className="flex items-center justify-center gap-1.5">
+                          <span>Ранг (лихва)</span>
+                          {tableSortKey === 'rateRank' ? (
+                            tableSortOrder === 'asc' ? <ArrowUp size={13} className="text-[var(--primary)]" /> : <ArrowDown size={13} className="text-[var(--primary)]" />
+                          ) : (
+                            <ArrowUpDown size={12} className="text-gray-500 opacity-60" />
+                          )}
+                        </div>
+                      </th>
+                      <th
+                        onClick={() => handleTableSort('proximityRank')}
+                        className="p-3 font-bold border-b border-white/10 text-center cursor-pointer select-none hover:bg-white/5 transition-colors"
+                      >
+                        <div className="flex items-center justify-center gap-1.5">
+                          <span>Ранг (|Z|)</span>
+                          {tableSortKey === 'proximityRank' ? (
+                            tableSortOrder === 'asc' ? <ArrowUp size={13} className="text-[var(--primary)]" /> : <ArrowDown size={13} className="text-[var(--primary)]" />
+                          ) : (
+                            <ArrowUpDown size={12} className="text-gray-500 opacity-60" />
+                          )}
+                        </div>
+                      </th>
+                      <th
+                        onClick={() => handleTableSort('z12Ago')}
+                        className="p-3 font-bold border-b border-white/10 text-center cursor-pointer select-none hover:bg-white/5 transition-colors"
+                      >
+                        <div className="flex items-center justify-center gap-1.5">
+                          <span>Z преди 12 м.</span>
+                          {tableSortKey === 'z12Ago' ? (
+                            tableSortOrder === 'asc' ? <ArrowUp size={13} className="text-[var(--primary)]" /> : <ArrowDown size={13} className="text-[var(--primary)]" />
+                          ) : (
+                            <ArrowUpDown size={12} className="text-gray-500 opacity-60" />
+                          )}
+                        </div>
+                      </th>
+                      <th
+                        onClick={() => handleTableSort('deltaAbsZ')}
+                        className="p-3 font-bold border-b border-white/10 text-center cursor-pointer select-none hover:bg-white/5 transition-colors"
+                      >
+                        <div className="flex items-center justify-center gap-1.5">
+                          <span>Δ|Z|</span>
+                          {tableSortKey === 'deltaAbsZ' ? (
+                            tableSortOrder === 'asc' ? <ArrowUp size={13} className="text-[var(--primary)]" /> : <ArrowDown size={13} className="text-[var(--primary)]" />
+                          ) : (
+                            <ArrowUpDown size={12} className="text-gray-500 opacity-60" />
+                          )}
+                        </div>
+                      </th>
                     </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                  </thead>
+                  <tbody>
+                    {sortedTableData.map((item, idx) => {
+                      const isBg = item.isComparison;
+                      const isHovered = hoveredCountryCode === item.code;
+                      const isEven = idx % 2 === 0;
+                      
+                      const rowBg = isBg
+                        ? 'bg-[#8b5cf6]/10 hover:bg-[#8b5cf6]/20 border-b border-[#8b5cf6]/30'
+                        : isHovered
+                          ? 'bg-white/10 border-b border-white/10'
+                          : isEven
+                            ? 'bg-[#0d131f]/20 hover:bg-white/5 border-b border-white/5'
+                            : 'bg-transparent hover:bg-white/5 border-b border-white/5';
+                      
+                      const colorClass = isBg ? 'text-[#c084fc]' :
+                                         item.classification === 'green' ? 'text-emerald-400' :
+                                         item.classification === 'yellow' ? 'text-amber-400' : 'text-rose-400';
+
+                      return (
+                        <tr
+                          key={item.code}
+                          className={`${rowBg} transition-colors cursor-pointer`}
+                          onMouseEnter={() => setHoveredCountryCode(item.code)}
+                          onMouseLeave={() => setHoveredCountryCode(null)}
+                        >
+                          <td className="p-3 font-semibold text-white flex items-center gap-2">
+                            <span className={`w-2.5 h-2.5 rounded-full ${
+                              isBg ? 'bg-[#a855f7] shadow-[0_0_6px_rgba(168,85,247,0.7)]' :
+                              item.classification === 'green' ? 'bg-emerald-500' :
+                              item.classification === 'yellow' ? 'bg-amber-500' : 'bg-rose-500'
+                            }`}></span>
+                            <span className={isBg ? 'font-black text-[#c084fc]' : ''}>
+                              {item.name} ({item.code})
+                            </span>
+                            {isBg && (
+                              <span className="text-[10px] text-[#c084fc] bg-[#8b5cf6]/20 px-1.5 py-0.5 rounded font-bold uppercase ml-1">
+                                Референтна
+                              </span>
+                            )}
+                          </td>
+                          <td className="p-3 text-center text-white font-medium">{item.rate.toFixed(2)}%</td>
+                          <td className={`p-3 text-center font-bold ${colorClass}`}>
+                            {item.spread > 0 ? `+${item.spread.toFixed(2)}` : item.spread.toFixed(2)}
+                          </td>
+                          <td className={`p-3 text-center font-semibold ${colorClass}`}>
+                            {item.zScore > 0 ? `+${item.zScore.toFixed(2)}` : item.zScore.toFixed(2)}
+                          </td>
+                          <td className={`p-3 text-center font-semibold ${colorClass}`}>{item.absZ.toFixed(2)}</td>
+                          <td className="p-3 text-center font-medium">
+                            {isBg ? (
+                              <span className="text-gray-400 italic">извън панела</span>
+                            ) : (
+                              <span className={`font-bold ${colorClass}`}>{item.weight.toFixed(1)}%</span>
+                            )}
+                          </td>
+                          <td className="p-3 text-center text-gray-300 font-medium">
+                            {item.rateRank} <span className="text-gray-400 text-[11px]">от {totalPanelCountriesCount}</span>
+                          </td>
+                          <td className="p-3 text-center text-gray-300 font-medium">
+                            {item.proximityRank} <span className="text-gray-400 text-[11px]">от {totalPanelCountriesCount}</span>
+                          </td>
+                          <td className="p-3 text-center text-gray-300">
+                            {item.z12Ago !== null ? (item.z12Ago > 0 ? `+${item.z12Ago.toFixed(2)}` : item.z12Ago.toFixed(2)) : '—'}
+                          </td>
+                          <td className="p-3 text-center font-medium">
+                            {item.deltaAbsZ !== null ? (
+                              <span className={
+                                item.deltaAbsZ < -0.01 ? 'text-emerald-400 font-bold' :
+                                item.deltaAbsZ > 0.01 ? 'text-rose-400 font-bold' :
+                                'text-gray-400'
+                              }>
+                                {item.deltaAbsZ > 0 ? `+${item.deltaAbsZ.toFixed(2)}` : item.deltaAbsZ.toFixed(2)}
+                              </span>
+                            ) : (
+                              <span className="text-gray-400">—</span>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
 
           <div className="p-4 bg-white/5 rounded-xl border border-white/5">
@@ -2347,7 +3114,7 @@ export default function QuantitativeAnalysis({
   };
 
   return (
-    <div className="space-y-6 animate-fade-in pb-10 min-h-[600px] flex flex-col w-full">
+    <div className="space-y-6 animate-fade-in pb-10 min-h-[600px] flex flex-col w-full min-w-0 max-w-full">
       {renderTopControls()}
       
       <div className="flex-1 flex flex-col w-full">
