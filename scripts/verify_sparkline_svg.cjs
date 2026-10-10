@@ -7,7 +7,7 @@ const fs = require('fs');
  * Usage: node scripts/verify_sparkline_svg.cjs [targetUrl]
  */
 async function main() {
-  const targetUrl = process.argv[2] || 'https://ir-analysis-pro.web.app';
+  const targetUrl = process.argv[2] || 'https://ir-analysis-pro.web.app/app/?sequence=math';
   console.log(`Verifying sparkline SVG on: ${targetUrl}`);
 
   const CHROME_PATH = process.env.CHROME_PATH || 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
