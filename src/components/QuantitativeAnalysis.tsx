@@ -1364,7 +1364,15 @@ export default function QuantitativeAnalysis({
                                validSigmaHistory;
 
     const sigmaTicks = getCalendarTicks(finalSigmaHistory, convergenceTimeRange);
-    const sigma24mSparkline = validSigmaHistory.slice(-24);
+
+    // Historical dispersion metrics for the Sigma KPI card
+    const cardSigma12Ago = validSigmaHistory.length >= 13 ? (validSigmaHistory[validSigmaHistory.length - 13].sigma as number) : null;
+    const cardDelta12Sigma = (cardSigma12Ago !== null && ezSigma !== null) ? (ezSigma - cardSigma12Ago) : null;
+    const higherSigmaMonthsCount = validSigmaHistory.filter(h => h.sigma !== null && h.sigma > ezSigma).length;
+    const pctLowerThanHistorical = validSigmaHistory.length > 0
+      ? Math.round((higherSigmaMonthsCount / validSigmaHistory.length) * 100)
+      : null;
+    const firstSigmaDate = validSigmaHistory.length > 0 ? validSigmaHistory[0].date : null;
 
     // 12-month average cross-sectional sigma (σ̄12) over the same 12 months as MA12
     const last12Sigmas = sigmaHistory.slice(-12).map(h => h.sigma).filter((s): s is number => s !== null && s > 0);
@@ -1565,11 +1573,15 @@ export default function QuantitativeAnalysis({
         rate12: bgRate12,
         z12Ago: bgZ12,
         deltaAbsZ: bgDeltaAbsZ,
-        weight: 0
+        weight: null,
+        dummy: 0
       };
     }
 
-    const allDotPlotCountries = bgCountryWith12m ? [...ezCountriesWith12m, bgCountryWith12m] : [...ezCountriesWith12m];
+    const allDotPlotCountries = (bgCountryWith12m ? [...ezCountriesWith12m, bgCountryWith12m] : [...ezCountriesWith12m]).map(c => ({
+      ...c,
+      dummy: 0
+    }));
 
     // Sorted for the Dot Plot: ascending by Z-score (lowest/negative at top or bottom)
     const sortedDotPlotData = [...allDotPlotCountries].sort((a, b) => {
@@ -2301,21 +2313,37 @@ export default function QuantitativeAnalysis({
               <span className="text-xl font-extrabold text-white">{ezMean.toFixed(2)}%</span>
               <p className="text-[10px] text-gray-500 mt-1">Средна стойност за Еврозоната</p>
             </div>
-            {/* Sector 2: Sigma with sparkline */}
-            <div className="bg-[#0d131f] border border-[#13b15b]/20 hover:border-[#13b15b]/45 rounded-xl p-4 shadow-[0_4px_15px_-2px_rgba(19,177,91,0.03)] transition-all duration-300 flex flex-col items-center justify-center text-center">
-              <span className="text-[10px] md:text-xs text-gray-300 font-bold uppercase tracking-wider block mb-1">Междудържавно ст. отклонение (Sigma)</span>
-              <span className="text-xl font-extrabold text-[#13b15b]">{ezSigma.toFixed(2)} пр.п.</span>
-              {sigma24mSparkline.length > 0 && (
-                <div className="w-full h-8 mt-1.5 pointer-events-none">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <LineChart data={sigma24mSparkline} margin={{ top: 2, right: 2, left: 2, bottom: 2 }}>
-                      <YAxis domain={['dataMin - 0.02', 'dataMax + 0.02']} hide />
-                      <Line type="monotone" dataKey="sigma" stroke="#13b15b" strokeWidth={2} dot={false} isAnimationActive={false} />
-                    </LineChart>
-                  </ResponsiveContainer>
-                </div>
-              )}
-              <p className="text-[10px] text-gray-400 mt-1">Непретеглена дисперсия (24м)</p>
+            {/* Sector 2: Sigma with 12M change, historical percentile, and click handler */}
+            <div 
+              onClick={() => setConvergenceChartType('sigma')}
+              className="bg-[#0d131f] border border-[#13b15b]/20 hover:border-[#13b15b] rounded-xl p-4 shadow-[0_4px_15px_-2px_rgba(19,177,91,0.03)] hover:shadow-[0_0_15px_rgba(19,177,91,0.2)] transition-all duration-300 flex flex-col items-center justify-center text-center cursor-pointer group select-none"
+              title="Кликнете за преглед на динамиката на дисперсията"
+            >
+              <span className="text-[10px] md:text-xs text-gray-300 group-hover:text-white font-bold uppercase tracking-wider block mb-1">
+                Междудържавно ст. отклонение (Sigma)
+              </span>
+              <span className="text-xl md:text-2xl font-black text-[#13b15b] tracking-tight">{ezSigma.toFixed(2)} пр.п.</span>
+              
+              <div className="mt-1.5 flex flex-col items-center gap-1 w-full">
+                {cardSigma12Ago !== null ? (
+                  <span className="text-xs font-semibold text-gray-300 flex items-center justify-center gap-1">
+                    <span>преди 12 м.: {cardSigma12Ago.toFixed(2)}</span>
+                    {cardDelta12Sigma !== null && (
+                      <span className={`font-bold ml-1 ${cardDelta12Sigma < -0.005 ? 'text-emerald-400' : cardDelta12Sigma > 0.005 ? 'text-rose-400' : 'text-gray-400'}`}>
+                        {cardDelta12Sigma < -0.005 ? `↓ ${cardDelta12Sigma.toFixed(2)}` : cardDelta12Sigma > 0.005 ? `↑ +${cardDelta12Sigma.toFixed(2)}` : '0.00'}
+                      </span>
+                    )}
+                  </span>
+                ) : (
+                  <span className="text-xs text-gray-400">преди 12 м.: —</span>
+                )}
+
+                {pctLowerThanHistorical !== null && firstSigmaDate && (
+                  <p className="text-[10px] text-gray-400 mt-0.5 leading-snug">
+                    Историческа позиция: по-ниско от <strong className="text-gray-200">{pctLowerThanHistorical}%</strong> от месеците от {formatMonthYearBg(firstSigmaDate)}
+                  </p>
+                )}
+              </div>
             </div>
             {/* Sector 3: CV */}
             <div className="bg-[#0d131f] border border-[#13b15b]/20 hover:border-[#13b15b]/45 rounded-xl p-4 shadow-[0_4px_15px_-2px_rgba(19,177,91,0.03)] transition-all duration-300 flex flex-col items-center justify-center text-center">
@@ -2463,6 +2491,7 @@ export default function QuantitativeAnalysis({
                     layout="vertical"
                     data={sortedDotPlotData}
                     margin={{ top: 25, right: 35, left: 15, bottom: 25 }}
+                    barCategoryGap="10%"
                     onMouseMove={(state: any) => {
                       if (state && state.activePayload && state.activePayload[0]?.payload?.code) {
                         setHoveredCountryCode(state.activePayload[0].payload.code);
@@ -2518,7 +2547,9 @@ export default function QuantitativeAnalysis({
                     <YAxis
                       type="category"
                       dataKey="name"
-                      width={110}
+                      interval={0}
+                      scale="band"
+                      width={115}
                       stroke="#ffffff"
                       tick={(props: any) => {
                         const { x, y, payload } = props;
@@ -2540,6 +2571,9 @@ export default function QuantitativeAnalysis({
                       }}
                     />
                     <ReferenceLine x={0} stroke="rgba(255,255,255,0.4)" strokeDasharray="3 3" strokeWidth={1.5} />
+
+                    {/* Dummy transparent bar to enforce identical band scale calculation */}
+                    <Bar dataKey="dummy" fill="transparent" barSize={0} isAnimationActive={false} />
 
                     <Tooltip
                       cursor={{ stroke: 'rgba(255,255,255,0.1)', strokeWidth: 1 }}
@@ -2737,6 +2771,7 @@ export default function QuantitativeAnalysis({
                     layout="vertical"
                     data={sortedDotPlotData}
                     margin={{ top: 25, right: 65, left: 10, bottom: 25 }}
+                    barCategoryGap="10%"
                     onMouseMove={(state: any) => {
                       if (state && state.activePayload && state.activePayload[0]?.payload?.code) {
                         setHoveredCountryCode(state.activePayload[0].payload.code);
@@ -2756,6 +2791,7 @@ export default function QuantitativeAnalysis({
                       type="category"
                       dataKey="name"
                       hide={true}
+                      scale="band"
                     />
                     <Tooltip
                       cursor={{ fill: 'rgba(255,255,255,0.04)' }}
@@ -2793,15 +2829,36 @@ export default function QuantitativeAnalysis({
                         );
                       }}
                     />
-                    <Bar dataKey="weight" radius={[0, 4, 4, 0]}>
-                      {sortedDotPlotData.map((entry, index) => {
-                        const isHovered = hoveredCountryCode === entry.code;
+                    <Bar
+                      dataKey="weight"
+                      radius={[0, 4, 4, 0]}
+                      shape={(props: any) => {
+                        const { payload, x, y, width, height, fill } = props;
+                        if (!payload || payload.isComparison || payload.weight === null || payload.weight === undefined || payload.weight <= 0) {
+                          return null;
+                        }
+                        const isHovered = hoveredCountryCode === payload.code;
                         const isAnyHovered = hoveredCountryCode !== null;
                         const opacity = isAnyHovered ? (isHovered ? 1.0 : 0.3) : 1.0;
+                        return (
+                          <rect
+                            x={x}
+                            y={y}
+                            width={Math.max(0, width)}
+                            height={height}
+                            rx={4}
+                            ry={4}
+                            fill={fill}
+                            opacity={opacity}
+                          />
+                        );
+                      }}
+                    >
+                      {sortedDotPlotData.map((entry, index) => {
                         const fill = entry.isComparison ? 'transparent' :
                                      entry.classification === 'green' ? '#10b981' :
                                      entry.classification === 'yellow' ? '#f59e0b' : '#f43f5e';
-                        return <Cell key={`cell-${index}`} fill={fill} opacity={opacity} />;
+                        return <Cell key={`cell-${index}`} fill={fill} />;
                       })}
                       <LabelList
                         dataKey="weight"
