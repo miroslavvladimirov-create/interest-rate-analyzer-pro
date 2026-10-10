@@ -1,6 +1,6 @@
-import { useState, useMemo, useEffect, useRef } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { PiggyBank, Home, CreditCard, Activity, TrendingUp, ChevronDown, ChevronUp, ArrowUpDown, ArrowUp, ArrowDown, Download } from 'lucide-react';
-import { LineChart, Line, BarChart, Bar, Cell, ReferenceLine, ReferenceArea, LabelList, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend, ComposedChart, Scatter } from 'recharts';
+import { LineChart, Line, BarChart, Bar, Cell, ReferenceLine, LabelList, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from 'recharts';
 import { 
   change, movingAverage, movingStdDev, zScore, calcSpreadSeries
 } from '../utils/mathModels';
@@ -82,7 +82,6 @@ export default function QuantitativeAnalysis({
   const [isTableExpanded, setIsTableExpanded] = useState<boolean>(false);
   const [tableSortKey, setTableSortKey] = useState<string>('proximityRank');
   const [tableSortOrder, setTableSortOrder] = useState<'asc' | 'desc'>('asc');
-  const dot12mCoordsRef = useRef<Record<string, number>>({});
   const [selectedGridMetric, setSelectedGridMetric] = useState<string>('current');
 
   useEffect(() => {
@@ -1593,21 +1592,38 @@ export default function QuantitativeAnalysis({
       return a.zScore - b.zScore;
     });
 
-    // Compute dynamic domain bounds for Dot Plot
+    // Dynamic domain bounds and percentage calculations for Variant B (Z-track and variance bars)
     const allPlotZValues = allDotPlotCountries.flatMap(c => [c.zScore, c.z12Ago]).filter((z): z is number => z !== null && !isNaN(z));
-    const rawMinZ = allPlotZValues.length > 0 ? Math.min(...allPlotZValues) : -3;
-    const rawMaxZ = allPlotZValues.length > 0 ? Math.max(...allPlotZValues) : 3;
-    const dotPlotDomainMin = Math.min(-3, Math.floor(rawMinZ - 0.2));
-    const dotPlotDomainMax = Math.max(3, Math.ceil(rawMaxZ + 0.2));
-    const dotPlotTicks: number[] = [];
-    for (let t = dotPlotDomainMin; t <= dotPlotDomainMax; t++) {
-      dotPlotTicks.push(t);
+    const maxObservedAbsZ = Math.max(3, ...allPlotZValues.map(z => Math.abs(z)));
+    const zBound = Math.max(3, Math.ceil(maxObservedAbsZ + 0.1));
+
+    const getZPercent = (z: number) => {
+      const clamped = Math.max(-zBound, Math.min(zBound, z));
+      return ((clamped + zBound) / (2 * zBound)) * 100;
+    };
+
+    const pMinus2 = getZPercent(-2);
+    const pMinus1 = getZPercent(-1);
+    const pPlus1 = getZPercent(1);
+    const pPlus2 = getZPercent(2);
+
+    const zTrackBackground = `linear-gradient(to right,
+      rgba(244, 63, 94, 0.09) 0%, rgba(244, 63, 94, 0.09) ${pMinus2}%,
+      rgba(245, 158, 11, 0.07) ${pMinus2}%, rgba(245, 158, 11, 0.07) ${pMinus1}%,
+      rgba(16, 185, 129, 0.07) ${pMinus1}%, rgba(16, 185, 129, 0.07) ${pPlus1}%,
+      rgba(245, 158, 11, 0.07) ${pPlus1}%, rgba(245, 158, 11, 0.07) ${pPlus2}%,
+      rgba(244, 63, 94, 0.09) ${pPlus2}%, rgba(244, 63, 94, 0.09) 100%
+    )`;
+
+    const zTicks: number[] = [];
+    for (let t = -zBound; t <= zBound; t++) {
+      zTicks.push(t);
     }
 
-    // Variance Decomposition: All countries aligned with Dot Plot
     const maxVarianceWeight = Math.max(...sortedDotPlotData.map(d => d.weight || 0), 10);
-    const varianceDomainMax = Math.ceil(maxVarianceWeight / 5) * 5 + 5;
-    const plotHeight = Math.max(520, sortedDotPlotData.length * 28 + 60);
+    const maxVarRounded = Math.ceil(maxVarianceWeight / 10) * 10;
+    const varianceTicks = [0, 10, 20, 30, 40].filter(t => t <= maxVarRounded);
+    if (!varianceTicks.includes(0)) varianceTicks.unshift(0);
 
     const handleTableSort = (key: string) => {
       if (tableSortKey === key) {
@@ -2435,483 +2451,395 @@ export default function QuantitativeAnalysis({
             </div>
           )}
 
-          {/* Step 3: Main Zone - 2 Panels in a row (2/3 Dot Plot + 1/3 Variance Decomposition) */}
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 w-full min-w-0">
-            {/* Left Panel: 2/3 Dot Plot by Z */}
-            <div className="lg:col-span-2 bg-[#0d131f]/70 border border-white/5 rounded-xl p-4 md:p-6 flex flex-col justify-between gap-4 w-full min-w-0">
-              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-3 border-b border-white/5 min-h-[52px]">
-                <div>
-                  <h4 className="text-sm font-extrabold uppercase tracking-wider text-white m-0 flex items-center gap-2" style={{ color: '#ffffff' }}>
-                    <span className="w-2 h-4 bg-[var(--primary)] rounded-full"></span>
-                    Разпределение по стандартизирано отклонение (Z-score)
-                  </h4>
-                  <p className="text-[11px] text-gray-400 m-0 mt-1">
-                    Сравнение спрямо средната на ЕЗ (μ = 0, пунктир) в единици σ
-                  </p>
-                </div>
-                {/* Switcher: Текущ Z / Z преди 12м / И двете */}
-                <div className="flex bg-[#0d131f] rounded-lg p-1 border border-white/10 shadow-inner gap-1 flex-shrink-0">
-                  <button
-                    onClick={() => setDotPlotMode('current')}
-                    className={`px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider rounded transition-all cursor-pointer ${
-                      dotPlotMode === 'current'
-                        ? 'bg-[var(--primary)] text-[#0a0e17] font-extrabold shadow-[0_0_8px_rgba(19,177,91,0.3)]'
-                        : 'text-gray-400 hover:text-white'
-                    }`}
-                  >
-                    Текущ Z
-                  </button>
-                  <button
-                    onClick={() => setDotPlotMode('12m')}
-                    className={`px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider rounded transition-all cursor-pointer ${
-                      dotPlotMode === '12m'
-                        ? 'bg-[var(--primary)] text-[#0a0e17] font-extrabold shadow-[0_0_8px_rgba(19,177,91,0.3)]'
-                        : 'text-gray-400 hover:text-white'
-                    }`}
-                  >
-                    Z преди 12м
-                  </button>
-                  <button
-                    onClick={() => setDotPlotMode('both')}
-                    className={`px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider rounded transition-all cursor-pointer ${
-                      dotPlotMode === 'both'
-                        ? 'bg-[var(--primary)] text-[#0a0e17] font-extrabold shadow-[0_0_8px_rgba(19,177,91,0.3)]'
-                        : 'text-gray-400 hover:text-white'
-                    }`}
-                  >
-                    И двете (спрямо 12м)
-                  </button>
-                </div>
-              </div>
-
-              {/* Dot Plot Chart with Recharts */}
-              <div className="w-full" style={{ height: `${plotHeight}px` }}>
-                <ResponsiveContainer width="100%" height="100%">
-                  <ComposedChart
-                    layout="vertical"
-                    data={sortedDotPlotData}
-                    margin={{ top: 25, right: 35, left: 15, bottom: 25 }}
-                    barCategoryGap="10%"
-                    onMouseMove={(state: any) => {
-                      if (state && state.activePayload && state.activePayload[0]?.payload?.code) {
-                        setHoveredCountryCode(state.activePayload[0].payload.code);
-                      }
-                    }}
-                    onMouseLeave={() => setHoveredCountryCode(null)}
-                  >
-                    {/* Background bands (ReferenceAreas) */}
-                    <ReferenceArea
-                      x1={-1}
-                      x2={1}
-                      fill="#10b981"
-                      fillOpacity={0.07}
-                      label={{ value: 'Близо (|Z| < 1)', position: 'top', fill: '#10b981', fontSize: 10, fontWeight: 'bold' }}
-                    />
-                    <ReferenceArea
-                      x1={-2}
-                      x2={-1}
-                      fill="#f59e0b"
-                      fillOpacity={0.07}
-                      label={{ value: 'Умерено', position: 'top', fill: '#f59e0b', fontSize: 10, fontWeight: 'bold' }}
-                    />
-                    <ReferenceArea
-                      x1={1}
-                      x2={2}
-                      fill="#f59e0b"
-                      fillOpacity={0.07}
-                      label={{ value: 'Умерено', position: 'top', fill: '#f59e0b', fontSize: 10, fontWeight: 'bold' }}
-                    />
-                    <ReferenceArea
-                      x1={dotPlotDomainMin}
-                      x2={-2}
-                      fill="#f43f5e"
-                      fillOpacity={0.07}
-                      label={{ value: 'Силно (|Z| ≥ 2)', position: 'top', fill: '#f43f5e', fontSize: 10, fontWeight: 'bold' }}
-                    />
-                    <ReferenceArea
-                      x1={2}
-                      x2={dotPlotDomainMax}
-                      fill="#f43f5e"
-                      fillOpacity={0.07}
-                      label={{ value: 'Силно (|Z| ≥ 2)', position: 'top', fill: '#f43f5e', fontSize: 10, fontWeight: 'bold' }}
-                    />
-
-                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.04)" horizontal={true} vertical={false} />
-                    <XAxis
-                      type="number"
-                      domain={[dotPlotDomainMin, dotPlotDomainMax]}
-                      ticks={dotPlotTicks}
-                      stroke="#ffffff"
-                      tick={{ fill: '#ffffff', fontSize: 10, fontWeight: 'bold' }}
-                    />
-                    <YAxis
-                      type="category"
-                      dataKey="name"
-                      interval={0}
-                      scale="band"
-                      width={115}
-                      stroke="#ffffff"
-                      tick={(props: any) => {
-                        const { x, y, payload } = props;
-                        const country = sortedDotPlotData.find(c => c.name === payload.value);
-                        const isBg = country?.isComparison;
-                        const isHovered = country && hoveredCountryCode === country.code;
-                        return (
-                          <text
-                            x={x - 8}
-                            y={y + 3.5}
-                            fill={isBg ? '#c084fc' : isHovered ? '#ffffff' : '#cbd5e1'}
-                            fontSize={10}
-                            fontWeight={isBg || isHovered ? 'bold' : 'normal'}
-                            textAnchor="end"
-                          >
-                            {payload.value}
-                          </text>
-                        );
-                      }}
-                    />
-                    <ReferenceLine x={0} stroke="rgba(255,255,255,0.4)" strokeDasharray="3 3" strokeWidth={1.5} />
-
-                    {/* Dummy transparent bar to enforce identical band scale calculation */}
-                    <Bar dataKey="dummy" fill="transparent" barSize={0} isAnimationActive={false} />
-
-                    <Tooltip
-                      cursor={{ stroke: 'rgba(255,255,255,0.1)', strokeWidth: 1 }}
-                      content={(props: any) => {
-                        if (!props.active || !props.payload || props.payload.length === 0) return null;
-                        const data = props.payload[0]?.payload;
-                        if (!data) return null;
-                        const isBg = data.isComparison;
-                        return (
-                          <div className="bg-[#0d131f] border border-white/10 rounded-xl p-3 shadow-2xl text-xs space-y-1.5 min-w-[200px]">
-                            <div className="flex items-center justify-between border-b border-white/10 pb-1">
-                              <strong className={isBg ? 'text-[#c084fc] font-black' : 'text-white font-bold'}>
-                                {data.name} ({data.code})
-                              </strong>
-                              {isBg && <span className="text-[9px] bg-[#8b5cf6]/20 text-[#c084fc] px-1.5 py-0.5 rounded font-bold">Референтна</span>}
-                            </div>
-                            <div className="flex justify-between text-gray-300">
-                              <span>Лихва:</span>
-                              <strong className="text-white">{data.rate.toFixed(2)}%</strong>
-                            </div>
-                            <div className="flex justify-between text-gray-300">
-                              <span>Спред vs ЕЗ (μ):</span>
-                              <strong className={data.spread > 0 ? 'text-[#13b15b]' : 'text-rose-400'}>
-                                {data.spread > 0 ? `+${data.spread.toFixed(2)}` : data.spread.toFixed(2)} пр.п.
-                              </strong>
-                            </div>
-                            <div className="flex justify-between text-gray-300">
-                              <span>Текущ Z:</span>
-                              <strong className={data.zScore > 0 ? 'text-[#13b15b]' : 'text-rose-400'}>
-                                {data.zScore > 0 ? `+${data.zScore.toFixed(2)}` : data.zScore.toFixed(2)}
-                              </strong>
-                            </div>
-                            {data.z12Ago !== null && (
-                              <>
-                                <div className="flex justify-between text-gray-400">
-                                  <span>Z преди 12м:</span>
-                                  <span className="text-gray-200">
-                                    {data.z12Ago > 0 ? `+${data.z12Ago.toFixed(2)}` : data.z12Ago.toFixed(2)}
-                                  </span>
-                                </div>
-                                <div className="flex justify-between text-gray-400">
-                                  <span>Промяна (Δ|Z|):</span>
-                                  <span className={Math.abs(data.zScore) < Math.abs(data.z12Ago) - 0.01 ? 'text-emerald-400 font-bold' : Math.abs(data.zScore) > Math.abs(data.z12Ago) + 0.01 ? 'text-rose-400 font-bold' : 'text-gray-400'}>
-                                    {(Math.abs(data.zScore) - Math.abs(data.z12Ago)).toFixed(2)} ({Math.abs(data.zScore) < Math.abs(data.z12Ago) - 0.01 ? 'към центъра' : 'навън'})
-                                  </span>
-                                </div>
-                              </>
-                            )}
-                          </div>
-                        );
-                      }}
-                    />
-
-                    {/* Render dots according to dotPlotMode */}
-                    {dotPlotMode === 'both' ? (
-                      <>
-                        <Scatter
-                          dataKey="z12Ago"
-                          isAnimationActive={false}
-                          shape={(props: any) => {
-                            const { cx, cy, payload } = props;
-                            if (cx === undefined || isNaN(cx) || payload.z12Ago === null) return null;
-                            dot12mCoordsRef.current[payload.code] = cx;
-                            const isHovered = hoveredCountryCode === payload.code;
-                            const isAnyHovered = hoveredCountryCode !== null;
-                            const opacity = isAnyHovered ? (isHovered ? 1.0 : 0.25) : 0.7;
-                            const stroke = payload.isComparison ? '#a855f7' : (Math.abs(payload.z12Ago) < 1 ? '#10b981' : Math.abs(payload.z12Ago) < 2 ? '#f59e0b' : '#f43f5e');
-                            return (
-                              <g>
-                                <circle cx={cx} cy={cy} r={4.5} fill="transparent" stroke={stroke} strokeWidth={1.5} strokeDasharray="2 2" opacity={opacity} />
-                              </g>
-                            );
-                          }}
-                        />
-                        <Scatter
-                          dataKey="zScore"
-                          isAnimationActive={false}
-                          shape={(props: any) => {
-                            const { cx, cy, payload } = props;
-                            if (cx === undefined || isNaN(cx)) return null;
-                            const cx12 = dot12mCoordsRef.current[payload.code];
-                            const hasVector = cx12 !== undefined && !isNaN(cx12) && payload.z12Ago !== null;
-                            const isConverging = hasVector && Math.abs(payload.zScore) < Math.abs(payload.z12Ago) - 0.01;
-                            const isDiverging = hasVector && Math.abs(payload.zScore) > Math.abs(payload.z12Ago) + 0.01;
-                            const vectorColor = isConverging ? '#10b981' : isDiverging ? '#f43f5e' : '#94a3b8';
-                            const isBg = payload.isComparison;
-                            const isHovered = hoveredCountryCode === payload.code;
-                            const isAnyHovered = hoveredCountryCode !== null;
-                            const opacity = isAnyHovered ? (isHovered ? 1.0 : 0.3) : 1.0;
-                            const fill = isBg ? '#a855f7' : (Math.abs(payload.zScore) < 1 ? '#10b981' : Math.abs(payload.zScore) < 2 ? '#f59e0b' : '#f43f5e');
-                            return (
-                              <g opacity={opacity}>
-                                {hasVector && (
-                                  <>
-                                    <line x1={cx12} y1={cy} x2={cx} y2={cy} stroke={vectorColor} strokeWidth={2} strokeOpacity={0.8} />
-                                    {/* Arrowhead */}
-                                    <polygon
-                                      points={`${cx},${cy} ${cx > cx12 ? cx - 6 : cx + 6},${cy - 3} ${cx > cx12 ? cx - 6 : cx + 6},${cy + 3}`}
-                                      fill={vectorColor}
-                                    />
-                                  </>
-                                )}
-                                {isBg && (
-                                  <circle cx={cx} cy={cy} r={10} fill="none" stroke="#a855f7" strokeWidth={1.5} strokeOpacity={0.6} className="animate-pulse" />
-                                )}
-                                {isHovered && !isBg && (
-                                  <circle cx={cx} cy={cy} r={8} fill="none" stroke="#ffffff" strokeWidth={1.5} strokeOpacity={0.8} />
-                                )}
-                                <circle cx={cx} cy={cy} r={isBg ? 7 : 5} fill={fill} stroke="#ffffff" strokeWidth={isBg ? 2 : 1} />
-                                <text x={cx + (cx >= 0 ? 10 : -10)} y={cy + 3.5} fill={isBg ? '#c084fc' : '#ffffff'} fontSize={9} fontWeight="bold" textAnchor={cx >= 0 ? 'start' : 'end'}>
-                                  {payload.zScore > 0 ? `+${payload.zScore.toFixed(2)}` : payload.zScore.toFixed(2)}
-                                </text>
-                              </g>
-                            );
-                          }}
-                        />
-                      </>
-                    ) : dotPlotMode === '12m' ? (
-                      <Scatter
-                        dataKey="z12Ago"
-                        isAnimationActive={false}
-                        shape={(props: any) => {
-                          const { cx, cy, payload } = props;
-                          if (cx === undefined || isNaN(cx) || payload.z12Ago === null) return null;
-                          const isBg = payload.isComparison;
-                          const isHovered = hoveredCountryCode === payload.code;
-                          const isAnyHovered = hoveredCountryCode !== null;
-                          const opacity = isAnyHovered ? (isHovered ? 1.0 : 0.3) : 1.0;
-                          const fill = isBg ? '#a855f7' : (Math.abs(payload.z12Ago) < 1 ? '#10b981' : Math.abs(payload.z12Ago) < 2 ? '#f59e0b' : '#f43f5e');
-                          return (
-                            <g opacity={opacity}>
-                              {isBg && (
-                                <circle cx={cx} cy={cy} r={10} fill="none" stroke="#a855f7" strokeWidth={1.5} strokeOpacity={0.6} className="animate-pulse" />
-                              )}
-                              {isHovered && !isBg && (
-                                <circle cx={cx} cy={cy} r={8} fill="none" stroke="#ffffff" strokeWidth={1.5} strokeOpacity={0.8} />
-                              )}
-                              <circle cx={cx} cy={cy} r={isBg ? 7 : 5} fill={fill} stroke="#ffffff" strokeWidth={isBg ? 2 : 1} />
-                              <text x={cx + (cx >= 0 ? 10 : -10)} y={cy + 3.5} fill={isBg ? '#c084fc' : '#ffffff'} fontSize={9} fontWeight="bold" textAnchor={cx >= 0 ? 'start' : 'end'}>
-                                {payload.z12Ago > 0 ? `+${payload.z12Ago.toFixed(2)}` : payload.z12Ago.toFixed(2)}
-                              </text>
-                            </g>
-                          );
-                        }}
-                      />
-                    ) : (
-                      <Scatter
-                        dataKey="zScore"
-                        isAnimationActive={false}
-                        shape={(props: any) => {
-                          const { cx, cy, payload } = props;
-                          if (cx === undefined || isNaN(cx)) return null;
-                          const isBg = payload.isComparison;
-                          const isHovered = hoveredCountryCode === payload.code;
-                          const isAnyHovered = hoveredCountryCode !== null;
-                          const opacity = isAnyHovered ? (isHovered ? 1.0 : 0.3) : 1.0;
-                          const fill = isBg ? '#a855f7' : (Math.abs(payload.zScore) < 1 ? '#10b981' : Math.abs(payload.zScore) < 2 ? '#f59e0b' : '#f43f5e');
-                          return (
-                            <g opacity={opacity}>
-                              {isBg && (
-                                <circle cx={cx} cy={cy} r={10} fill="none" stroke="#a855f7" strokeWidth={1.5} strokeOpacity={0.6} className="animate-pulse" />
-                              )}
-                              {isHovered && !isBg && (
-                                <circle cx={cx} cy={cy} r={8} fill="none" stroke="#ffffff" strokeWidth={1.5} strokeOpacity={0.8} />
-                              )}
-                              <circle cx={cx} cy={cy} r={isBg ? 7 : 5} fill={fill} stroke="#ffffff" strokeWidth={isBg ? 2 : 1} />
-                              <text x={cx + (cx >= 0 ? 10 : -10)} y={cy + 3.5} fill={isBg ? '#c084fc' : '#ffffff'} fontSize={9} fontWeight="bold" textAnchor={cx >= 0 ? 'start' : 'end'}>
-                                {payload.zScore > 0 ? `+${payload.zScore.toFixed(2)}` : payload.zScore.toFixed(2)}
-                              </text>
-                            </g>
-                          );
-                        }}
-                      />
-                    )}
-                  </ComposedChart>
-                </ResponsiveContainer>
-              </div>
-            </div>
-
-            {/* Right Panel: 1/3 Variance Decomposition (Aligned row-by-row with Dot Plot) */}
-            <div className="lg:col-span-1 bg-[#0d131f]/70 border border-white/5 rounded-xl p-4 md:p-6 flex flex-col justify-between gap-4 w-full min-w-0">
-              <div className="pb-3 border-b border-white/5 min-h-[52px] flex flex-col justify-center">
-                <h4 className="text-sm font-extrabold uppercase tracking-wider text-white m-0 flex items-center gap-2" style={{ color: '#ffffff' }}>
-                  <span className="w-2 h-4 bg-[#13b15b] rounded-full"></span>
-                  Принос към дисперсията (σ²)
+          {/* Step 3: Variant B - Three-panel layout with country names in the center */}
+          <div className="bg-[#0d131f]/70 border border-white/5 rounded-xl p-4 md:p-6 space-y-4 w-full min-w-0 shadow-xl">
+            {/* Header: Title, Subtitle and Mode Switcher */}
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-3 border-b border-white/10">
+              <div>
+                <h4 className="text-sm font-extrabold uppercase tracking-wider text-white m-0 flex items-center gap-2">
+                  <span className="w-2 h-4 bg-[var(--primary)] rounded-full"></span>
+                  Разпределение по Z-score и принос към дисперсията
                 </h4>
                 <p className="text-[11px] text-gray-400 m-0 mt-1">
-                  Дял от общата вариация на панела (сума = 100.0%)
+                  Сравнение спрямо средната на ЕЗ (μ = 0, пунктир) и относителен дял във вариацията (σ²)
                 </p>
               </div>
-
-              <div className="w-full" style={{ height: `${plotHeight}px` }}>
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart
-                    layout="vertical"
-                    data={sortedDotPlotData}
-                    margin={{ top: 25, right: 65, left: 10, bottom: 25 }}
-                    barCategoryGap="10%"
-                    onMouseMove={(state: any) => {
-                      if (state && state.activePayload && state.activePayload[0]?.payload?.code) {
-                        setHoveredCountryCode(state.activePayload[0].payload.code);
-                      }
-                    }}
-                    onMouseLeave={() => setHoveredCountryCode(null)}
-                  >
-                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.04)" horizontal={true} vertical={false} />
-                    <XAxis
-                      type="number"
-                      domain={[0, varianceDomainMax]}
-                      stroke="#ffffff"
-                      tick={{ fill: '#ffffff', fontSize: 10, fontWeight: 'bold' }}
-                      unit="%"
-                    />
-                    <YAxis
-                      type="category"
-                      dataKey="name"
-                      hide={true}
-                      scale="band"
-                    />
-                    <Tooltip
-                      cursor={{ fill: 'rgba(255,255,255,0.04)' }}
-                      content={({ active, payload }: any) => {
-                        if (!active || !payload || payload.length === 0) return null;
-                        const d = payload[0]?.payload;
-                        if (!d) return null;
-                        const isBg = d.isComparison;
-                        return (
-                          <div className="bg-[#0d131f] border border-white/10 rounded-xl p-3 shadow-2xl text-xs space-y-1.5 min-w-[180px]">
-                            <strong className={isBg ? 'text-[#c084fc] font-black' : 'text-white font-bold'}>
-                              {d.name} ({d.code})
-                            </strong>
-                            {isBg ? (
-                              <div className="text-gray-400 italic text-[11px] pt-1">
-                                Извън извадката (не участва в σ²)
-                              </div>
-                            ) : (
-                              <>
-                                <div className="flex justify-between text-gray-300 gap-3">
-                                  <span>Дял от вариацията:</span>
-                                  <strong className="text-[#13b15b] font-bold">{d.weight.toFixed(1)}%</strong>
-                                </div>
-                                <div className="flex justify-between text-gray-300 gap-3">
-                                  <span>Квадратично откл. (sqDev):</span>
-                                  <span className="text-white">{d.sqDev.toFixed(4)}</span>
-                                </div>
-                                <div className="flex justify-between text-gray-400 gap-3">
-                                  <span>|Z|:</span>
-                                  <span className="text-white">{d.absZ.toFixed(2)}</span>
-                                </div>
-                              </>
-                            )}
-                          </div>
-                        );
-                      }}
-                    />
-                    <Bar
-                      dataKey="weight"
-                      radius={[0, 4, 4, 0]}
-                      shape={(props: any) => {
-                        const { payload, x, y, width, height, fill } = props;
-                        if (!payload || payload.isComparison || payload.weight === null || payload.weight === undefined || payload.weight <= 0) {
-                          return null;
-                        }
-                        const isHovered = hoveredCountryCode === payload.code;
-                        const isAnyHovered = hoveredCountryCode !== null;
-                        const opacity = isAnyHovered ? (isHovered ? 1.0 : 0.3) : 1.0;
-                        return (
-                          <rect
-                            x={x}
-                            y={y}
-                            width={Math.max(0, width)}
-                            height={height}
-                            rx={4}
-                            ry={4}
-                            fill={fill}
-                            opacity={opacity}
-                          />
-                        );
-                      }}
-                    >
-                      {sortedDotPlotData.map((entry, index) => {
-                        const fill = entry.isComparison ? 'transparent' :
-                                     entry.classification === 'green' ? '#10b981' :
-                                     entry.classification === 'yellow' ? '#f59e0b' : '#f43f5e';
-                        return <Cell key={`cell-${index}`} fill={fill} />;
-                      })}
-                      <LabelList
-                        dataKey="weight"
-                        position="right"
-                        content={(props: any) => {
-                          const { x, y, width, height, value, index } = props;
-                          const entry = sortedDotPlotData[index];
-                          if (!entry) return null;
-                          const isHovered = hoveredCountryCode === entry.code;
-                          const isAnyHovered = hoveredCountryCode !== null;
-                          const opacity = isAnyHovered ? (isHovered ? 1.0 : 0.35) : 1.0;
-
-                          if (entry.isComparison) {
-                            return (
-                              <text
-                                x={x + 6}
-                                y={y + height / 2 + 3.5}
-                                fill="#94a3b8"
-                                fontSize={10}
-                                fontStyle="italic"
-                                opacity={opacity}
-                              >
-                                извън панела
-                              </text>
-                            );
-                          }
-
-                          if (value === null || value === undefined || isNaN(value)) return null;
-
-                          return (
-                            <text
-                              x={x + width + 6}
-                              y={y + height / 2 + 3.5}
-                              fill={isHovered ? '#ffffff' : '#cbd5e1'}
-                              fontSize={10}
-                              fontWeight="bold"
-                              opacity={opacity}
-                            >
-                              {Number(value).toFixed(1)}%
-                            </text>
-                          );
-                        }}
-                      />
-                    </Bar>
-                  </BarChart>
-                </ResponsiveContainer>
+              {/* Switcher: Текущ Z / Z преди 12м / И двете */}
+              <div className="flex bg-[#0d131f] rounded-lg p-1 border border-white/10 shadow-inner gap-1 flex-shrink-0">
+                <button
+                  onClick={() => setDotPlotMode('current')}
+                  className={`px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider rounded transition-all cursor-pointer ${
+                    dotPlotMode === 'current'
+                      ? 'bg-[var(--primary)] text-[#0a0e17] font-extrabold shadow-[0_0_8px_rgba(19,177,91,0.3)]'
+                      : 'text-gray-400 hover:text-white'
+                  }`}
+                >
+                  Текущ Z
+                </button>
+                <button
+                  onClick={() => setDotPlotMode('12m')}
+                  className={`px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider rounded transition-all cursor-pointer ${
+                    dotPlotMode === '12m'
+                      ? 'bg-[var(--primary)] text-[#0a0e17] font-extrabold shadow-[0_0_8px_rgba(19,177,91,0.3)]'
+                      : 'text-gray-400 hover:text-white'
+                  }`}
+                >
+                  Z преди 12м
+                </button>
+                <button
+                  onClick={() => setDotPlotMode('both')}
+                  className={`px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider rounded transition-all cursor-pointer ${
+                    dotPlotMode === 'both'
+                      ? 'bg-[var(--primary)] text-[#0a0e17] font-extrabold shadow-[0_0_8px_rgba(19,177,91,0.3)]'
+                      : 'text-gray-400 hover:text-white'
+                  }`}
+                >
+                  И двете (спрямо 12м)
+                </button>
               </div>
             </div>
-          </div>
 
-          {/* Out-of-sample comparison note */}
-          <div className="p-3 bg-white/5 rounded-lg border border-white/5 text-[10px] text-gray-400 leading-relaxed">
-            ℹ️ <strong>Бележка:</strong> Референтната държава ({getCountryNameBg(bgCode)}) е извън извадката (leave-one-out съпоставка) и не участва в общата дисперсия на панела от държавите в Еврозоната.
+            {/* Desktop Zone Labels Header (above Z Column) */}
+            <div className="hidden sm:grid grid-cols-[minmax(0,1.35fr)_130px_minmax(0,1fr)] gap-0 text-[10px] font-bold uppercase select-none">
+              <div className="relative h-5">
+                <span className="absolute left-1 top-0 text-rose-400/80">Силно (|Z| ≥ 2)</span>
+                <span className="absolute top-0 -translate-x-1/2 text-amber-400/80" style={{ left: `${(pMinus2 + pMinus1) / 2}%` }}>Умерено</span>
+                <span className="absolute top-0 -translate-x-1/2 text-emerald-400 font-extrabold" style={{ left: '50%' }}>Близо (|Z| &lt; 1)</span>
+                <span className="absolute top-0 -translate-x-1/2 text-amber-400/80" style={{ left: `${(pPlus1 + pPlus2) / 2}%` }}>Умерено</span>
+                <span className="absolute right-1 top-0 text-rose-400/80 text-right">Силно (|Z| ≥ 2)</span>
+              </div>
+              <div className="text-center text-gray-500 font-semibold"></div>
+              <div className="text-right text-gray-500 pr-2"></div>
+            </div>
+
+            {/* Desktop Column Names Header */}
+            <div className="hidden sm:grid grid-cols-[minmax(0,1.35fr)_130px_minmax(0,1fr)] gap-0 text-[11px] font-bold uppercase tracking-wider text-gray-400 border-b border-white/10 pb-2 select-none">
+              <div className="px-2">Позиция (Z)</div>
+              <div className="text-center">Държава</div>
+              <div className="px-2">Принос към σ (%)</div>
+            </div>
+
+            {/* Interactive Grid Rows */}
+            <div className="flex flex-col w-full divide-y divide-white/5 border border-white/5 rounded-lg overflow-hidden">
+              {sortedDotPlotData.map((item, idx) => {
+                const isBg = item.isComparison;
+                const isHovered = hoveredCountryCode === item.code;
+                const isEven = idx % 2 === 0;
+
+                const activeZ = dotPlotMode === '12m' && item.z12Ago !== null ? item.z12Ago : item.zScore;
+                const xCurr = getZPercent(item.zScore);
+                const x12m = item.z12Ago !== null ? getZPercent(item.z12Ago) : null;
+                const has12m = x12m !== null;
+
+                const isConverging = has12m && Math.abs(item.zScore) < Math.abs(item.z12Ago!) - 0.01;
+                const isDiverging = has12m && Math.abs(item.zScore) > Math.abs(item.z12Ago!) + 0.01;
+                const vectorColor = isConverging ? '#10b981' : isDiverging ? '#f43f5e' : '#94a3b8';
+
+                const dotColor = isBg ? '#a855f7' :
+                                 item.classification === 'green' ? '#10b981' :
+                                 item.classification === 'yellow' ? '#f59e0b' : '#f43f5e';
+
+                const barWidthPercent = (item.weight !== null && maxVarianceWeight > 0)
+                  ? (item.weight / maxVarianceWeight) * 85
+                  : 0;
+
+                const rowBg = isBg
+                  ? 'bg-[#8b5cf6]/15 hover:bg-[#8b5cf6]/25 border-y border-[#8b5cf6]/40'
+                  : isHovered
+                    ? 'bg-white/10'
+                    : isEven
+                      ? 'bg-white/[0.02] hover:bg-white/5'
+                      : 'bg-transparent hover:bg-white/5';
+
+                const activeDotX = dotPlotMode === '12m' && has12m ? x12m : xCurr;
+
+                return (
+                  <div
+                    key={item.code}
+                    onClick={() => setConvergenceCountry(item.code)}
+                    onMouseEnter={() => setHoveredCountryCode(item.code)}
+                    onMouseLeave={() => setHoveredCountryCode(null)}
+                    className={`relative group cursor-pointer transition-colors duration-150 ${rowBg}`}
+                    title="Кликнете за избор на държавата"
+                  >
+                    {/* Desktop Row: 3 columns */}
+                    <div className="hidden sm:grid grid-cols-[minmax(0,1.35fr)_130px_minmax(0,1fr)] items-center h-[26px]">
+                      {/* 1. Z Track Cell */}
+                      <div 
+                        className="relative h-full flex items-center px-1 overflow-hidden"
+                        style={{ background: zTrackBackground }}
+                      >
+                        {/* Center dashed line at Z = 0 */}
+                        <div className="absolute top-0 bottom-0 left-1/2 w-px border-l border-dashed border-white/20 pointer-events-none" />
+
+                        {/* In "both" mode: render vector and 12m pale marker */}
+                        {dotPlotMode === 'both' && has12m && (
+                          <>
+                            {/* Connecting Line */}
+                            <div 
+                              className="absolute h-[2px] pointer-events-none rounded-full"
+                              style={{
+                                left: `${Math.min(x12m, xCurr)}%`,
+                                width: `${Math.abs(xCurr - x12m)}%`,
+                                backgroundColor: vectorColor,
+                                top: 'calc(50% - 1px)',
+                                opacity: 0.85
+                              }}
+                            />
+                            {/* Arrowhead */}
+                            <div 
+                              className="absolute w-0 h-0 pointer-events-none -translate-y-1/2"
+                              style={{
+                                left: `${xCurr}%`,
+                                top: '50%',
+                                borderTop: '3px solid transparent',
+                                borderBottom: '3px solid transparent',
+                                borderLeft: xCurr >= x12m ? `5px solid ${vectorColor}` : 'none',
+                                borderRight: xCurr < x12m ? `5px solid ${vectorColor}` : 'none',
+                                transform: `translate(${xCurr >= x12m ? '-100%' : '0%'}, -50%)`
+                              }}
+                            />
+                            {/* 12m pale dot */}
+                            {isBg ? (
+                              <div 
+                                className="absolute w-2.5 h-2.5 border border-dashed border-[#c084fc] rotate-45 pointer-events-none -translate-x-1/2 -translate-y-1/2 opacity-60"
+                                style={{ left: `${x12m}%`, top: '50%' }}
+                              />
+                            ) : (
+                              <div 
+                                className="absolute w-2.5 h-2.5 rounded-full border border-dashed pointer-events-none -translate-x-1/2 -translate-y-1/2 opacity-60"
+                                style={{ left: `${x12m}%`, top: '50%', borderColor: dotColor }}
+                              />
+                            )}
+                          </>
+                        )}
+
+                        {/* Active dot or diamond */}
+                        {isBg ? (
+                          <div 
+                            className="absolute w-3 h-3 bg-[#a855f7] border border-white rotate-45 -translate-x-1/2 -translate-y-1/2 shadow-[0_0_8px_rgba(168,85,247,0.8)] z-10"
+                            style={{ left: `${activeDotX}%`, top: '50%' }}
+                          />
+                        ) : (
+                          <div 
+                            className="absolute w-2.5 h-2.5 rounded-full border border-white -translate-x-1/2 -translate-y-1/2 shadow-sm z-10"
+                            style={{ 
+                              left: `${activeDotX}%`, 
+                              top: '50%',
+                              backgroundColor: dotColor 
+                            }}
+                          />
+                        )}
+
+                        {/* Numerical Z-score label */}
+                        <span 
+                          className="absolute text-[9px] font-bold pointer-events-none z-10 select-none"
+                          style={{
+                            left: activeDotX >= 50 ? `calc(${activeDotX}% + 8px)` : 'auto',
+                            right: activeDotX < 50 ? `calc(${100 - activeDotX}% + 8px)` : 'auto',
+                            top: '50%',
+                            transform: 'translateY(-50%)',
+                            color: isBg ? '#c084fc' : '#ffffff'
+                          }}
+                        >
+                          {activeZ > 0 ? `+${activeZ.toFixed(2)}` : activeZ.toFixed(2)}
+                        </span>
+                      </div>
+
+                      {/* 2. Country Name Cell */}
+                      <div className="h-full flex items-center justify-center px-2 text-center select-none border-x border-white/5">
+                        {isBg ? (
+                          <span className="text-xs font-black text-[#c084fc] flex items-center gap-1.5 truncate">
+                            <span className="w-2 h-2 bg-[#a855f7] rotate-45 inline-block flex-shrink-0"></span>
+                            {item.name}
+                          </span>
+                        ) : (
+                          <span className={`text-xs truncate ${isHovered ? 'text-white font-bold' : 'text-gray-300 font-semibold'}`}>
+                            {item.name}
+                          </span>
+                        )}
+                      </div>
+
+                      {/* 3. Variance Contribution Bar Cell */}
+                      <div className="relative h-full flex items-center px-2 overflow-hidden">
+                        {isBg ? (
+                          <span className="text-[10px] text-gray-400 italic">извън панела</span>
+                        ) : (
+                          <div className="flex items-center w-full">
+                            <div 
+                              className="h-3 rounded-r transition-all duration-300 flex items-center flex-shrink-0"
+                              style={{ 
+                                width: `${Math.max(2, barWidthPercent)}%`, 
+                                backgroundColor: dotColor,
+                                opacity: isHovered ? 1.0 : 0.8
+                              }}
+                            />
+                            <span className="ml-2 text-[10px] font-bold text-gray-200 select-none whitespace-nowrap">
+                              {item.weight.toFixed(1)}%
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Mobile Row: compact layout (< 640px) */}
+                    <div className="sm:hidden flex flex-col p-2 gap-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="w-[110px] flex items-center gap-1.5 flex-shrink-0">
+                          {isBg && <span className="w-2 h-2 bg-[#a855f7] rotate-45 inline-block"></span>}
+                          <span className={`text-xs truncate ${isBg ? 'text-[#c084fc] font-black' : 'text-white font-semibold'}`}>
+                            {item.name}
+                          </span>
+                        </div>
+                        <div 
+                          className="relative flex-1 h-6 rounded overflow-hidden flex items-center px-1"
+                          style={{ background: zTrackBackground }}
+                        >
+                          <div className="absolute top-0 bottom-0 left-1/2 w-px border-l border-dashed border-white/20 pointer-events-none" />
+                          {isBg ? (
+                            <div 
+                              className="absolute w-3 h-3 bg-[#a855f7] border border-white rotate-45 -translate-x-1/2 -translate-y-1/2 shadow"
+                              style={{ left: `${xCurr}%`, top: '50%' }}
+                            />
+                          ) : (
+                            <div 
+                              className="absolute w-2.5 h-2.5 rounded-full border border-white -translate-x-1/2 -translate-y-1/2 shadow"
+                              style={{ left: `${xCurr}%`, top: '50%', backgroundColor: dotColor }}
+                            />
+                          )}
+                          <span 
+                            className="absolute text-[9px] font-bold pointer-events-none"
+                            style={{
+                              left: xCurr >= 50 ? `calc(${xCurr}% + 8px)` : 'auto',
+                              right: xCurr < 50 ? `calc(${100 - xCurr}% + 8px)` : 'auto',
+                              top: '50%',
+                              transform: 'translateY(-50%)',
+                              color: isBg ? '#c084fc' : '#ffffff'
+                            }}
+                          >
+                            {activeZ > 0 ? `+${activeZ.toFixed(2)}` : activeZ.toFixed(2)}
+                          </span>
+                        </div>
+                      </div>
+                      {/* Mobile variance sub-bar */}
+                      <div className="flex items-center pl-[110px] gap-2">
+                        <span className="text-[10px] text-gray-400">Принос:</span>
+                        {isBg ? (
+                          <span className="text-[10px] text-gray-400 italic">извън панела</span>
+                        ) : (
+                          <div className="flex items-center flex-1">
+                            <div 
+                              className="h-2 rounded-r"
+                              style={{ width: `${Math.max(3, barWidthPercent)}%`, backgroundColor: dotColor }}
+                            />
+                            <span className="ml-2 text-[10px] font-bold text-gray-300">
+                              {item.weight.toFixed(1)}%
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Floating Tooltip on Row Hover */}
+                    {isHovered && (
+                      <div className="hidden sm:block absolute left-1/2 -translate-x-1/2 bottom-full mb-1 z-50 pointer-events-none animate-fade-in shadow-2xl">
+                        <div className="bg-[#0d131f] border border-white/15 rounded-xl p-3 text-xs space-y-1 min-w-[220px] shadow-[0_10px_25px_-5px_rgba(0,0,0,0.8)] backdrop-blur-md">
+                          <div className="flex items-center justify-between border-b border-white/10 pb-1">
+                            <strong className={isBg ? 'text-[#c084fc] font-black' : 'text-white font-bold'}>
+                              {item.name} ({item.code})
+                            </strong>
+                            {isBg && <span className="text-[9px] bg-[#8b5cf6]/20 text-[#c084fc] px-1.5 py-0.5 rounded font-bold">Референтна</span>}
+                          </div>
+                          <div className="flex justify-between text-gray-300">
+                            <span>Лихва:</span>
+                            <strong className="text-white">{item.rate.toFixed(2)}%</strong>
+                          </div>
+                          <div className="flex justify-between text-gray-300">
+                            <span>Спред vs ЕЗ (μ):</span>
+                            <strong className={item.spread > 0 ? 'text-[#13b15b]' : 'text-rose-400'}>
+                              {item.spread > 0 ? `+${item.spread.toFixed(2)}` : item.spread.toFixed(2)} пр.п.
+                            </strong>
+                          </div>
+                          <div className="flex justify-between text-gray-300">
+                            <span>Текущ Z:</span>
+                            <strong className={item.zScore > 0 ? 'text-[#13b15b]' : 'text-rose-400'}>
+                              {item.zScore > 0 ? `+${item.zScore.toFixed(2)}` : item.zScore.toFixed(2)}
+                            </strong>
+                          </div>
+                          {item.z12Ago !== null && (
+                            <>
+                              <div className="flex justify-between text-gray-400">
+                                <span>Z преди 12м:</span>
+                                <span className="text-gray-200">
+                                  {item.z12Ago > 0 ? `+${item.z12Ago.toFixed(2)}` : item.z12Ago.toFixed(2)}
+                                </span>
+                              </div>
+                              <div className="flex justify-between text-gray-400">
+                                <span>Промяна (Δ|Z|):</span>
+                                <span className={item.deltaAbsZ !== null && item.deltaAbsZ < -0.01 ? 'text-emerald-400 font-bold' : item.deltaAbsZ !== null && item.deltaAbsZ > 0.01 ? 'text-rose-400 font-bold' : 'text-gray-400'}>
+                                  {item.deltaAbsZ !== null ? (item.deltaAbsZ > 0 ? `+${item.deltaAbsZ.toFixed(2)}` : item.deltaAbsZ.toFixed(2)) : '—'}
+                                </span>
+                              </div>
+                            </>
+                          )}
+                          <div className="flex justify-between text-gray-300 border-t border-white/5 pt-1">
+                            <span>Принос към σ²:</span>
+                            <strong className={isBg ? 'text-gray-400 italic' : 'text-[#13b15b] font-bold'}>
+                              {isBg ? 'извън панела' : `${item.weight.toFixed(1)}%`}
+                            </strong>
+                          </div>
+                          <div className="flex justify-between text-gray-400">
+                            <span>Ранг (Лихва / |Z|):</span>
+                            <span className="text-gray-200">#{item.rateRank} / #{item.proximityRank}</span>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Desktop Axes under Columns */}
+            <div className="hidden sm:grid grid-cols-[minmax(0,1.35fr)_130px_minmax(0,1fr)] gap-0 pt-2 border-t border-white/10 text-[10px] text-gray-400 font-semibold select-none">
+              {/* Z Axis with Tick Marks */}
+              <div className="relative h-6">
+                {zTicks.map(t => (
+                  <div 
+                    key={t}
+                    className="absolute -translate-x-1/2 flex flex-col items-center"
+                    style={{ left: `${getZPercent(t)}%` }}
+                  >
+                    <div className="w-px h-1.5 bg-white/30 mb-0.5" />
+                    <span>{t > 0 ? `+${t}` : t}</span>
+                  </div>
+                ))}
+              </div>
+              <div className="text-center text-[10px] text-gray-500 font-bold tracking-wider">
+                ДЪРЖАВА
+              </div>
+              {/* Variance Axis with Tick Marks */}
+              <div className="relative h-6">
+                {varianceTicks.map(t => {
+                  const tickPos = maxVarianceWeight > 0 ? (t / maxVarianceWeight) * 85 : 0;
+                  return (
+                    <div 
+                      key={t}
+                      className="absolute -translate-x-1/2 flex flex-col items-center"
+                      style={{ left: `${tickPos}%` }}
+                    >
+                      <div className="w-px h-1.5 bg-white/30 mb-0.5" />
+                      <span>{t}%</span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Out-of-sample comparison note */}
+            <div className="p-3 bg-white/5 rounded-lg border border-white/5 text-[10px] text-gray-400 leading-relaxed mt-2">
+              ℹ️ <strong>Бележка:</strong> Референтната държава ({getCountryNameBg(bgCode)}) е извън извадката (leave-one-out съпоставка) и не участва в общата дисперсия на панела от държавите в Еврозоната. Клик върху който и да е ред задава съответната държава за сравнение.
+            </div>
           </div>
 
           {/* Collapsible Numerical Table Section with CSV Export */}
