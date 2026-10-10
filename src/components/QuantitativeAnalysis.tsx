@@ -1467,6 +1467,7 @@ export default function QuantitativeAnalysis({
     }).filter((item): item is NonNullable<typeof item> => item !== null);
 
     const totalEzSqDev = ezCountryDataList.reduce((sum, item) => sum + item.sqDev, 0);
+    const negTpCount = ezCountryDataList.filter(item => item.rate < 0).length;
 
     // Two separate ranks for Eurozone: Rate Rank (descending) & Proximity Rank (absZ ascending)
     const sortedEzByRate = [...ezCountryDataList].sort((a, b) => b.rate - a.rate);
@@ -1600,9 +1601,31 @@ export default function QuantitativeAnalysis({
     });
 
     // Dynamic domain bounds and percentage calculations for Variant B (Z-track and variance bars)
-    const allPlotZValues = allDotPlotCountries.flatMap(c => [c.zScore, c.z12Ago]).filter((z): z is number => z !== null && !isNaN(z));
-    const maxObservedAbsZ = Math.max(3, ...allPlotZValues.map(z => Math.abs(z)));
-    const zBound = Math.max(3, Math.ceil(maxObservedAbsZ + 0.1));
+    // Mode-dependent domain:
+    // - "Текущ Z": ±max(3, ceil(max|Z_t|))
+    // - "Z преди 12м": ±max(3, ceil(max|Z_{t-12}|))
+    // - "И двете": ±max(3, ceil(max(|Z_t|, |Z_{t-12}|)))
+    let relevantAbsZValues: number[] = [];
+    if (dotPlotMode === 'current') {
+      relevantAbsZValues = allDotPlotCountries
+        .map(c => Math.abs(c.zScore))
+        .filter(z => z !== null && !isNaN(z));
+    } else if (dotPlotMode === '12m') {
+      relevantAbsZValues = allDotPlotCountries
+        .map(c => c.z12Ago !== null ? Math.abs(c.z12Ago) : null)
+        .filter((z): z is number => z !== null && !isNaN(z));
+    } else {
+      // 'both'
+      relevantAbsZValues = allDotPlotCountries
+        .flatMap(c => [
+          Math.abs(c.zScore),
+          c.z12Ago !== null ? Math.abs(c.z12Ago) : null
+        ])
+        .filter((z): z is number => z !== null && !isNaN(z));
+    }
+
+    const maxObservedAbsZ = relevantAbsZValues.length > 0 ? Math.max(...relevantAbsZValues) : 3;
+    const zBound = Math.max(3, Math.ceil(maxObservedAbsZ));
 
     const getZPercent = (z: number) => {
       const clamped = Math.max(-zBound, Math.min(zBound, z));
@@ -2380,11 +2403,19 @@ export default function QuantitativeAnalysis({
                 </span>
               </div>
             </div>
-            {/* Sector 3: CV */}
+            {/* Sector 3: CV / Negative Premium Share */}
             <div className="bg-[#0d131f] border border-[#13b15b]/20 hover:border-[#13b15b]/45 rounded-xl p-4 shadow-[0_4px_15px_-2px_rgba(19,177,91,0.03)] transition-all duration-300 flex flex-col items-center justify-center text-center">
-              <span className="text-[10px] md:text-xs text-gray-300 font-bold uppercase tracking-wider block mb-1">Коефициент на вариация (CV)</span>
-              <span className="text-xl font-extrabold text-amber-400">{ezCV.toFixed(1)}%</span>
-              <p className="text-[10px] text-gray-400 mt-1">Относителна дисперсия (σ/|μ|)</p>
+              <span className="text-[10px] md:text-xs text-gray-300 font-bold uppercase tracking-wider block mb-1">
+                {viewMode === 'absolute' ? 'Коефициент на вариация (CV)' : 'Дял с отрицателна премия'}
+              </span>
+              <span className="text-xl font-extrabold text-amber-400">
+                {viewMode === 'absolute' ? `${ezCV.toFixed(1)}%` : `${negTpCount} от ${ezCount}`}
+              </span>
+              <p className="text-[10px] text-gray-400 mt-1">
+                {viewMode === 'absolute' 
+                  ? 'Относителна дисперсия (σ/|μ|)' 
+                  : 'не е приложим CV при средна около нула и смяна на знака'}
+              </p>
             </div>
             {/* Sector 4: Max Z */}
             <div className="bg-[#0d131f] border border-[#13b15b]/20 hover:border-[#13b15b]/45 rounded-xl p-4 shadow-[0_4px_15px_-2px_rgba(19,177,91,0.03)] transition-all duration-300 flex flex-col items-center justify-center text-center">
@@ -2528,12 +2559,42 @@ export default function QuantitativeAnalysis({
 
             {/* Desktop Zone Labels Header (above Z Column) */}
             <div className="hidden sm:grid grid-cols-[minmax(0,1.35fr)_130px_minmax(0,1fr)] gap-0 text-[10px] font-bold uppercase select-none">
-              <div className="relative h-5">
-                <span className="absolute left-1 top-0 text-rose-400/80">Силно (|Z| ≥ 2)</span>
-                <span className="absolute top-0 -translate-x-1/2 text-amber-400/80" style={{ left: `${(pMinus2 + pMinus1) / 2}%` }}>Умерено</span>
-                <span className="absolute top-0 -translate-x-1/2 text-emerald-400 font-extrabold" style={{ left: '50%' }}>Близо (|Z| &lt; 1)</span>
-                <span className="absolute top-0 -translate-x-1/2 text-amber-400/80" style={{ left: `${(pPlus1 + pPlus2) / 2}%` }}>Умерено</span>
-                <span className="absolute right-1 top-0 text-rose-400/80 text-right">Силно (|Z| ≥ 2)</span>
+              <div className="relative h-5 overflow-hidden">
+                {/* Zone 1: Strong Negative */}
+                <div 
+                  className="absolute top-0 bottom-0 left-0 flex items-center justify-start pl-1 text-rose-400/80 overflow-hidden whitespace-nowrap"
+                  style={{ width: `${pMinus2}%` }}
+                >
+                  <span className="truncate">{pMinus2 >= 15 ? 'Силно (|Z| ≥ 2)' : pMinus2 >= 8 ? 'Силно' : ''}</span>
+                </div>
+                {/* Zone 2: Moderate Negative */}
+                <div 
+                  className="absolute top-0 bottom-0 flex items-center justify-center text-amber-400/80 overflow-hidden whitespace-nowrap px-0.5"
+                  style={{ left: `${pMinus2}%`, width: `${pMinus1 - pMinus2}%` }}
+                >
+                  <span className="truncate">{(pMinus1 - pMinus2) >= 12 ? 'Умерено' : (pMinus1 - pMinus2) >= 7 ? 'Умер.' : ''}</span>
+                </div>
+                {/* Zone 3: Near Center */}
+                <div 
+                  className="absolute top-0 bottom-0 flex items-center justify-center text-emerald-400 font-extrabold overflow-hidden whitespace-nowrap px-0.5"
+                  style={{ left: `${pMinus1}%`, width: `${pPlus1 - pMinus1}%` }}
+                >
+                  <span className="truncate">{(pPlus1 - pMinus1) >= 25 ? 'Близо (|Z| < 1)' : (pPlus1 - pMinus1) >= 12 ? 'Близо' : ''}</span>
+                </div>
+                {/* Zone 4: Moderate Positive */}
+                <div 
+                  className="absolute top-0 bottom-0 flex items-center justify-center text-amber-400/80 overflow-hidden whitespace-nowrap px-0.5"
+                  style={{ left: `${pPlus1}%`, width: `${pPlus2 - pPlus1}%` }}
+                >
+                  <span className="truncate">{(pPlus2 - pPlus1) >= 12 ? 'Умерено' : (pPlus2 - pPlus1) >= 7 ? 'Умер.' : ''}</span>
+                </div>
+                {/* Zone 5: Strong Positive */}
+                <div 
+                  className="absolute top-0 bottom-0 right-0 flex items-center justify-end pr-1 text-rose-400/80 overflow-hidden whitespace-nowrap"
+                  style={{ left: `${pPlus2}%`, width: `${100 - pPlus2}%` }}
+                >
+                  <span className="truncate">{(100 - pPlus2) >= 15 ? 'Силно (|Z| ≥ 2)' : (100 - pPlus2) >= 8 ? 'Силно' : ''}</span>
+                </div>
               </div>
               <div className="text-center text-gray-500 font-semibold"></div>
               <div className="text-right text-gray-500 pr-2"></div>
@@ -2835,16 +2896,22 @@ export default function QuantitativeAnalysis({
             <div className="hidden sm:grid grid-cols-[minmax(0,1.35fr)_130px_minmax(0,1fr)] gap-0 pt-2 border-t border-white/10 text-[10px] text-gray-400 font-semibold select-none">
               {/* Z Axis with Tick Marks */}
               <div className="relative h-6">
-                {zTicks.map(t => (
-                  <div 
-                    key={t}
-                    className="absolute -translate-x-1/2 flex flex-col items-center"
-                    style={{ left: `${getZPercent(t)}%` }}
-                  >
-                    <div className="w-px h-1.5 bg-white/30 mb-0.5" />
-                    <span>{t > 0 ? `+${t}` : t}</span>
-                  </div>
-                ))}
+                {zTicks.map(t => {
+                  const isFirst = t === -zBound;
+                  const isLast = t === zBound;
+                  return (
+                    <div 
+                      key={t}
+                      className={`absolute flex flex-col ${
+                        isFirst ? 'items-start translate-x-0' : isLast ? 'items-end -translate-x-full' : 'items-center -translate-x-1/2'
+                      }`}
+                      style={{ left: `${getZPercent(t)}%` }}
+                    >
+                      <div className="w-px h-1.5 bg-white/30 mb-0.5" />
+                      <span>{t > 0 ? `+${t}` : t}</span>
+                    </div>
+                  );
+                })}
               </div>
               <div className="text-center text-[10px] text-gray-500 font-bold tracking-wider">
               </div>
@@ -3123,7 +3190,10 @@ export default function QuantitativeAnalysis({
 
           <div className="p-4 bg-white/5 rounded-xl border border-white/5">
             <p className="text-[10px] text-gray-400 leading-relaxed m-0">
-              ℹ️ <strong>Методология:</strong> Междудържавното стандартно отклонение измерва общото разсейване на националните лихви около средното за анализираните държави. Намаляването му показва сближаване на лихвените условия, а увеличаването — нарастваща хетерогенност. Ранжирането на държавите по стандартизирано отклонение е авторско аналитично разширение.
+              ℹ️ <strong>Методология:</strong> {viewMode === 'absolute' 
+                ? 'Междудържавното стандартно отклонение измерва общото разсейване на националните лихви около средното за анализираните държави. Намаляването му показва сближаване на лихвените условия, а увеличаването — нарастваща хетерогенност. Ранжирането на държавите по стандартизирано отклонение е авторско аналитично разширение.'
+                : 'Междудържавното стандартно отклонение измерва общото разсейване на националните срочни премии около средната за анализираните държави. Намаляването му показва сближаване на формата на лихвените криви (конвергенция на срочната структура), а увеличаването — нарастваща хетерогенност. Ранжирането на държавите по стандартизирано отклонение е авторско аналитично разширение.'
+              }
             </p>
           </div>
         </div>
