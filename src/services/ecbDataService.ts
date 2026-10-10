@@ -39,7 +39,7 @@ export async function fetchMasterEcbData(forceRefresh = false): Promise<MasterEc
     console.warn("Could not check ecb_master/metadata:", err);
   }
 
-  const CURRENT_SCHEMA_VER = 'v2_euribor_fixed';
+  const CURRENT_SCHEMA_VER = 'v3_euribor_9m';
   const cachedSchemaVer = localStorage.getItem('master_ecb_schema_ver');
 
   // 2. If version matches, schema matches, and we have complete local cache, return instant cache!
@@ -173,6 +173,15 @@ export async function fetchMasterEcbData(forceRefresh = false): Promise<MasterEc
 
     // Both aliases
     item.euribor12m = item.euribor1y;
+
+    // Linear interpolation for 9M Euribor (discontinued by EMMI in Nov 2013, derived from 6M and 12M per ISDA standard)
+    if (item.euribor9m === undefined || item.euribor9m === null) {
+      const e6 = item.euribor6m;
+      const e12 = item.euribor12m ?? item.euribor1y;
+      if (typeof e6 === 'number' && typeof e12 === 'number') {
+        item.euribor9m = Number(((e6 + e12) / 2).toFixed(3));
+      }
+    }
 
     return {
       ...item,

@@ -46,7 +46,27 @@ export default function MarketRates({
   const [usingMock, setUsingMock] = useState<boolean>(ratesData.length === 0);
   const [selectedMaturity, setSelectedMaturity] = useState<'1m' | '3m' | '6m' | '9m' | '12m'>('3m');
 
-  const displayData = ratesData.length > 0 ? ratesData : mockMarketHistory;
+  const rawDisplayData = ratesData.length > 0 ? ratesData : mockMarketHistory;
+
+  // Normalize data ensuring euribor9m is populated via linear interpolation (6M - 12M per ISDA standard) if missing
+  const displayData = useMemo(() => {
+    return rawDisplayData.map(item => {
+      let euribor9m = item.euribor9m;
+      if (euribor9m === undefined || euribor9m === null || isNaN(euribor9m)) {
+        const e6 = item.euribor6m;
+        const e12 = item.euribor12m ?? item.euribor1y;
+        if (typeof e6 === 'number' && typeof e12 === 'number') {
+          euribor9m = Number(((e6 + e12) / 2).toFixed(3));
+        } else {
+          euribor9m = null;
+        }
+      }
+      return {
+        ...item,
+        euribor9m
+      };
+    });
+  }, [rawDisplayData]);
 
   // Filter states
   const [showEstr, setShowEstr] = useState<boolean>(true);
@@ -122,7 +142,15 @@ export default function MarketRates({
       case '1m': return ratesObj.euribor1m;
       case '3m': return ratesObj.euribor3m;
       case '6m': return ratesObj.euribor6m;
-      case '9m': return ratesObj.euribor9m;
+      case '9m': {
+        if (typeof ratesObj.euribor9m === 'number') return ratesObj.euribor9m;
+        const e6 = ratesObj.euribor6m;
+        const e12 = ratesObj.euribor12m ?? ratesObj.euribor1y;
+        if (typeof e6 === 'number' && typeof e12 === 'number') {
+          return Number(((e6 + e12) / 2).toFixed(3));
+        }
+        return undefined;
+      }
       case '12m': return ratesObj.euribor12m ?? ratesObj.euribor1y;
       default: return ratesObj.euribor3m;
     }
@@ -223,13 +251,20 @@ export default function MarketRates({
           <div className="p-5 flex-1">
             <div className="flex items-start justify-between">
               <div className="flex-1 min-w-0 mr-1">
-                <div className="flex items-center gap-1 mb-1">
+                <div className="flex items-center gap-1.5 mb-1 flex-wrap">
                   <span className="text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-wider block truncate">
                     EURIBOR ({getMaturityLabel(selectedMaturity)})
                   </span>
+                  {selectedMaturity === '9m' && (
+                    <span className="text-[9px] bg-purple-500/15 text-purple-400 border border-purple-500/25 px-1.5 py-0.5 rounded font-semibold whitespace-nowrap">
+                      Интерполиран
+                    </span>
+                  )}
                   <InfoTooltip 
-                    title={`EURIBOR ${selectedMaturity.toUpperCase()}`}
-                    definition="EURIBOR (Euro Interbank Offered Rate) е средното лихвено ниво, при което банките в еврозоната си предоставят необезпечени кредити."
+                    title={selectedMaturity === '9m' ? 'EURIBOR 9M (Интерполиран)' : `EURIBOR ${selectedMaturity.toUpperCase()}`}
+                    definition={selectedMaturity === '9m'
+                      ? "След 2013 г. EMMI прекрати ежедневното самостоятелно котиране на 9-месечния EURIBOR. Стойността се изчислява по установения ISDA стандарт чрез линейна интерполация между активните бенчмаркове 6M и 12M."
+                      : "EURIBOR (Euro Interbank Offered Rate) е средното лихвено ниво, при което банките в еврозоната си предоставят необезпечени кредити."}
                     onAskAi={onAskAi}
                   />
                 </div>
@@ -248,6 +283,7 @@ export default function MarketRates({
             <div className="mt-1">
               <span className="text-[9px] text-[var(--text-muted)] block font-medium">
                 Фиксинг от: {formatDateBg(latestEuriborInfo.date || currentRates.date)}
+                {selectedMaturity === '9m' && ' (6M–12M интерполация)'}
               </span>
             </div>
           </div>
@@ -473,7 +509,10 @@ export default function MarketRates({
                 <tr>
                   <th className="px-4 py-3 font-semibold">Дата на фиксинг</th>
                   <th className="px-4 py-3 font-semibold text-center">€STR</th>
-                  <th className="px-4 py-3 font-semibold text-center">EURIBOR {selectedMaturity.toUpperCase()}</th>
+                  <th className="px-4 py-3 font-semibold text-center">
+                    EURIBOR {selectedMaturity.toUpperCase()}
+                    {selectedMaturity === '9m' && <span className="block text-[8px] font-normal text-purple-400 lowercase">(интерполиран)</span>}
+                  </th>
                   <th className="px-4 py-3 font-semibold text-center">Спред EURIBOR vs DFR</th>
                   <th className="px-4 py-3 font-semibold text-center">Спред €STR vs DFR</th>
                 </tr>
