@@ -3,13 +3,13 @@ import { getFirestore } from "firebase/firestore";
 import { getAuth } from "firebase/auth";
 
 const firebaseConfig = {
-  apiKey: "AIzaSyCOgpsxUnST1niuZl84ehz1mynn3W96KNA",
-  authDomain: "ir-analysis-pro.firebaseapp.com",
-  projectId: "ir-analysis-pro",
-  storageBucket: "ir-analysis-pro.firebasestorage.app",
-  messagingSenderId: "464915378863",
-  appId: "1:464915378863:web:c2d428c667bc44a3395a5a",
-  measurementId: "G-1RGYKZ9ER1"
+  apiKey: "AIzaSyAdV89U-NcnB6Gj4Up90YfiwgXhcrULiEY",
+  authDomain: "master-data-ecb.firebaseapp.com",
+  projectId: "master-data-ecb",
+  storageBucket: "master-data-ecb.firebasestorage.app",
+  messagingSenderId: "254468218540",
+  appId: "1:254468218540:web:6e2f416257932275e10909",
+  measurementId: "G-0YK01MHCK0"
 };
 
 // Initialize Firebase

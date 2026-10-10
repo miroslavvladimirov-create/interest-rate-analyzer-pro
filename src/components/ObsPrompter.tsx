@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { 
   Play, Pause, RotateCcw, AlignLeft, AlignCenter, 
   Tv, Settings, Plus, Trash2, ArrowUp, ArrowDown, 
-  X, Sparkles, Layout, Eye, EyeOff
+  X, Sparkles, Layout, Eye, EyeOff, Info
 } from 'lucide-react';
 
 // Historical Fallback Data (matching database schemas)
@@ -31,6 +31,34 @@ interface PresentationStep {
   targetTab: string;
 }
 
+const getTabLabel = (tab: string) => {
+  switch (tab) {
+    case 'intro': return '🎬 Старт';
+    case 'ecb': return '🇪🇺 ЕЦБ лихви';
+    case 'market': return '📈 Пазарни лихви';
+    case 'mortgages': return '🏠 Ипотечни лихви';
+    case 'deposits': return '🐷 Депозити';
+    case 'volume': return '📊 Кредитни обеми';
+    case 'math': return '🧮 Модел';
+    case 'outro': return '🎬 Край';
+    default: return tab;
+  }
+};
+
+const getTabColorClass = (tab: string) => {
+  switch (tab) {
+    case 'intro': return 'bg-slate-500/10 border-slate-500/30 text-slate-400';
+    case 'ecb': return 'bg-blue-500/10 border-blue-500/30 text-blue-400';
+    case 'market': return 'bg-indigo-500/10 border-indigo-500/30 text-indigo-400';
+    case 'mortgages': return 'bg-amber-500/10 border-amber-500/30 text-amber-400';
+    case 'deposits': return 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400';
+    case 'volume': return 'bg-cyan-500/10 border-cyan-500/30 text-cyan-400';
+    case 'math': return 'bg-purple-500/10 border-purple-500/30 text-purple-400';
+    case 'outro': return 'bg-pink-500/10 border-pink-500/30 text-pink-400';
+    default: return 'bg-gray-500/10 border-gray-500/30 text-gray-400';
+  }
+};
+
 interface ObsPrompterProps {
   isObsMode: boolean;
   setIsObsMode: (val: boolean) => void;
@@ -52,7 +80,7 @@ export default function ObsPrompter({
   activeTab,
   setActiveTab,
   ecbData,
-  marketData: _marketData,
+  marketData,
   mortgageData,
   depositData
 }: ObsPrompterProps) {
@@ -74,6 +102,14 @@ export default function ObsPrompter({
     const data = mortgageData.length > 0 ? mortgageData : fallbackMortgages;
     return data[data.length - 1] || { interest_upTo1y: 2.47, aprc_upTo1y: 2.73 };
   }, [mortgageData]);
+
+  const currentMarket = useMemo(() => {
+    const data = marketData && marketData.length > 0 ? marketData : [];
+    const historicalData = data.filter((item: any) => item.type === 'history');
+    return historicalData[historicalData.length - 1] || {
+      estr: 2.41, euribor3m: 2.52, euribor6m: 2.50
+    };
+  }, [marketData]);
 
   const defaultSteps: PresentationStep[] = useMemo(() => [
     {
@@ -138,6 +174,8 @@ export default function ObsPrompter({
   const [theme, setTheme] = useState<'black-green' | 'black-white' | 'black-yellow'>('black-green');
   const [showMarker, setShowMarker] = useState(true);
   const [isEditorOpen, setIsEditorOpen] = useState(true);
+  const [isCopied, setIsCopied] = useState(false);
+  const [editorMode, setEditorMode] = useState<'lego' | 'text'>('lego');
 
   // References for scrolling
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -149,17 +187,82 @@ export default function ObsPrompter({
 
   const activeStep = steps[currentStepIndex] || steps[0] || { title: '', script: '', targetTab: 'ecb' };
 
+  // Set values from URL query parameters (speed, size, sequence steps) on mount
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    
+    // Parse scroll speed
+    const speedParam = params.get('speed');
+    if (speedParam) {
+      const parsedSpeed = parseInt(speedParam, 10);
+      if (!isNaN(parsedSpeed) && parsedSpeed >= 1 && parsedSpeed <= 10) {
+        setScrollSpeed(parsedSpeed);
+      }
+    }
+    
+    // Parse font size
+    const sizeParam = params.get('size');
+    if (sizeParam) {
+      const parsedSize = parseInt(sizeParam, 10);
+      if (!isNaN(parsedSize) && parsedSize >= 10 && parsedSize <= 100) {
+        setFontSize(parsedSize);
+      }
+    }
+
+    // Parse sequence steps
+    const isClean = params.get('clean') === 'true' || params.get('presentation') === 'true' || params.get('obs') === 'true';
+    const seqParam = params.get('sequence');
+    if (isClean && seqParam) {
+      const tabs = seqParam.split(',').map(s => s.trim());
+      const normalizedSteps = tabs.map((tab, idx) => {
+        let targetTab = tab;
+        if (targetTab === 'mortages') targetTab = 'mortgages'; // Normalize spelling typo
+
+        const existing = defaultSteps.find(s => s.targetTab === targetTab);
+        return {
+          id: "url-step-" + idx + "-" + targetTab,
+          title: existing ? existing.title : "Сцена: " + getTabLabel(targetTab),
+          targetTab: targetTab,
+          script: existing ? existing.script : "Сценарий за " + getTabLabel(targetTab)
+        };
+      });
+      if (normalizedSteps.length > 0) {
+        setSteps(normalizedSteps);
+      }
+    }
+  }, [defaultSteps]);
+
   // Sync steps changes to local storage
   useEffect(() => {
     localStorage.setItem('obs_presentation_steps', JSON.stringify(steps));
   }, [steps]);
 
-  // Auto-switch main app tab when active step changes
+  // Generated URL for OBS Browser Source
+  const generatedObsLink = useMemo(() => {
+    const tabSequence = steps.map(s => s.targetTab).join(',');
+    const baseUrl = window.location.origin + "/app/";
+    const params = new URLSearchParams();
+    params.set('clean', 'true');
+    params.set('sequence', tabSequence);
+    params.set('speed', String(scrollSpeed));
+    params.set('size', String(fontSize));
+    return baseUrl + "?" + params.toString();
+  }, [steps, scrollSpeed, fontSize]);
+
+  const handleCopyLink = () => {
+    navigator.clipboard.writeText(generatedObsLink);
+    setIsCopied(true);
+    setTimeout(() => setIsCopied(false), 2000);
+  };
+
+  // Auto-switch main app tab when active step changes (only in presentation or OBS mode, and not when editing)
   useEffect(() => {
+    if (!isObsMode && !isCleanPresentationMode) return;
+    if (activeTab === 'prompter') return;
     if (activeStep && activeStep.targetTab && activeTab !== activeStep.targetTab) {
       setActiveTab(activeStep.targetTab);
     }
-  }, [currentStepIndex, activeStep, activeTab, setActiveTab]);
+  }, [currentStepIndex, activeStep, activeTab, setActiveTab, isObsMode, isCleanPresentationMode]);
 
   // ----------------------------------------------------
   // AUTO SCROLL LOGIC
@@ -576,6 +679,116 @@ export default function ObsPrompter({
   };
 
   // ----------------------------------------------------
+  // DYNAMIC STAT CARDS FOR PIP SIDEBAR
+  // ----------------------------------------------------
+  const renderPipDataCards = () => {
+    const tab = activeStep.targetTab;
+    const mro = currentEcb.mro;
+    const dfr = currentEcb.dfr;
+    const depBg = currentDeposit.composite_BG;
+    const depEu = currentDeposit.composite_U2;
+    const mortInt = currentMortgage.interest_upTo1y;
+    const mortApr = currentMortgage.aprc_upTo1y;
+    const estr = currentMarket.estr;
+    const eur3m = currentMarket.euribor3m;
+
+    switch (tab) {
+      case 'ecb':
+        return (
+          <div className="flex flex-col gap-2">
+            <div className="p-2.5 rounded-lg bg-blue-500/10 border border-blue-500/25 flex flex-col gap-0.5">
+              <span className="text-[9px] text-blue-400 font-semibold uppercase tracking-wider">MRO (Основна)</span>
+              <span className="text-sm font-extrabold text-white">{mro.toFixed(2)}%</span>
+            </div>
+            <div className="p-2.5 rounded-lg bg-blue-500/10 border border-blue-500/25 flex flex-col gap-0.5">
+              <span className="text-[9px] text-blue-400 font-semibold uppercase tracking-wider">DFR (Депозитна)</span>
+              <span className="text-sm font-extrabold text-white">{dfr.toFixed(2)}%</span>
+            </div>
+          </div>
+        );
+      case 'deposits':
+        return (
+          <div className="flex flex-col gap-2">
+            <div className="p-2.5 rounded-lg bg-emerald-500/10 border border-emerald-500/25 flex flex-col gap-0.5">
+              <span className="text-[9px] text-emerald-400 font-semibold uppercase tracking-wider">Депозити БГ</span>
+              <span className="text-sm font-extrabold text-white">{depBg.toFixed(2)}%</span>
+            </div>
+            <div className="p-2.5 rounded-lg bg-emerald-500/10 border border-emerald-500/25 flex flex-col gap-0.5">
+              <span className="text-[9px] text-emerald-400 font-semibold uppercase tracking-wider">Депозити ЕЗ</span>
+              <span className="text-sm font-extrabold text-white">{depEu.toFixed(2)}%</span>
+            </div>
+            <div className="p-2 rounded-lg bg-white/5 border border-white/10 flex flex-col gap-0.5">
+              <span className="text-[9px] text-gray-400 font-semibold uppercase tracking-wider">Спред (ЕЗ - БГ)</span>
+              <span className="text-xs font-bold text-white">{(depEu - depBg).toFixed(2)}%</span>
+            </div>
+          </div>
+        );
+      case 'mortgages':
+        return (
+          <div className="flex flex-col gap-2">
+            <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/25 flex flex-col gap-0.5">
+              <span className="text-[9px] text-amber-400 font-semibold uppercase tracking-wider">Ипотечна Лихва</span>
+              <span className="text-sm font-extrabold text-white">{mortInt.toFixed(2)}%</span>
+            </div>
+            <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/25 flex flex-col gap-0.5">
+              <span className="text-[9px] text-amber-400 font-semibold uppercase tracking-wider">ГПР (APRC)</span>
+              <span className="text-sm font-extrabold text-white">{mortApr.toFixed(2)}%</span>
+            </div>
+          </div>
+        );
+      case 'volume':
+        return (
+          <div className="flex flex-col gap-2">
+            <div className="p-2.5 rounded-lg bg-cyan-500/10 border border-cyan-500/25 flex flex-col gap-0.5">
+              <span className="text-[9px] text-cyan-400 font-semibold uppercase tracking-wider">Общ Обем</span>
+              <span className="text-sm font-extrabold text-white">66.82M €</span>
+            </div>
+            <div className="p-2.5 rounded-lg bg-cyan-500/10 border border-cyan-500/25 flex flex-col gap-0.5">
+              <span className="text-[9px] text-cyan-400 font-semibold uppercase tracking-wider">Ипотечен дял</span>
+              <span className="text-sm font-extrabold text-white">76.6%</span>
+            </div>
+            <div className="p-2 rounded-lg bg-white/5 border border-white/10 flex flex-col gap-0.5">
+              <span className="text-[9px] text-gray-400 font-semibold uppercase tracking-wider">Брой сделки</span>
+              <span className="text-xs font-bold text-white">719</span>
+            </div>
+          </div>
+        );
+      case 'market':
+        return (
+          <div className="flex flex-col gap-2">
+            <div className="p-2.5 rounded-lg bg-indigo-500/10 border border-indigo-500/25 flex flex-col gap-0.5">
+              <span className="text-[9px] text-indigo-400 font-semibold uppercase tracking-wider">€STR Overnight</span>
+              <span className="text-sm font-extrabold text-white">{estr.toFixed(2)}%</span>
+            </div>
+            <div className="p-2.5 rounded-lg bg-indigo-500/10 border border-indigo-500/25 flex flex-col gap-0.5">
+              <span className="text-[9px] text-indigo-400 font-semibold uppercase tracking-wider">Euribor 3M</span>
+              <span className="text-sm font-extrabold text-white">{eur3m.toFixed(3)}%</span>
+            </div>
+          </div>
+        );
+      case 'math':
+        return (
+          <div className="flex flex-col gap-2">
+            <div className="p-2.5 rounded-lg bg-purple-500/10 border border-purple-500/25 flex flex-col gap-0.5">
+              <span className="text-[9px] text-purple-400 font-semibold uppercase tracking-wider">Бинарен Индекс</span>
+              <span className="text-sm font-extrabold text-white">1.42</span>
+            </div>
+            <div className="p-2 rounded-lg bg-white/5 border border-white/10 flex flex-col gap-0.5">
+              <span className="text-[9px] text-gray-400 font-semibold uppercase tracking-wider">Спред спрямо ЕЦБ</span>
+              <span className="text-xs font-bold text-white">Стабилен</span>
+            </div>
+          </div>
+        );
+      default:
+        return (
+          <div className="text-[10px] text-gray-500 text-center italic py-4">
+            Няма конкретни данни за тази сцена
+          </div>
+        );
+    }
+  };
+
+  // ----------------------------------------------------
   // FULL SCREEN OBS OVERLAY RENDER MODE
   // ----------------------------------------------------
   if (isObsMode) {
@@ -651,6 +864,24 @@ export default function ObsPrompter({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 flex-shrink-0">
+          {/* Mode Selector Toggle */}
+          <div className="flex bg-white/5 border border-white/10 p-0.5 rounded-lg flex-shrink-0 mr-2">
+            <button 
+              onClick={() => setEditorMode('lego')}
+              className={editorMode === 'lego' ? 'px-3 py-1.5 rounded-md text-xs font-bold bg-[var(--primary)] text-black flex items-center gap-1.5 transition-all cursor-pointer' : 'px-3 py-1.5 rounded-md text-xs font-semibold text-gray-400 hover:text-white flex items-center gap-1.5 transition-all cursor-pointer'}
+            >
+              <Layout size={12} />
+              <span>🧱 Лего Схема</span>
+            </button>
+            <button 
+              onClick={() => setEditorMode('text')}
+              className={editorMode === 'text' ? 'px-3 py-1.5 rounded-md text-xs font-bold bg-[var(--primary)] text-black flex items-center gap-1.5 transition-all cursor-pointer' : 'px-3 py-1.5 rounded-md text-xs font-semibold text-gray-400 hover:text-white flex items-center gap-1.5 transition-all cursor-pointer'}
+            >
+              <Sparkles size={12} />
+              <span>📝 Текстов Промптер</span>
+            </button>
+          </div>
+
           {/* Picture in Picture */}
           <button 
             onClick={togglePiP}
@@ -689,7 +920,170 @@ export default function ObsPrompter({
         </div>
       </div>
 
-      {/* Main Grid: Teleprompter Preview on left, Step Sequence & Editor on right */}
+      {editorMode === 'lego' ? (
+        <div className="flex flex-col gap-6 w-full animate-fadeIn">
+          {/* Lego Sequence Builder Board */}
+          <div className="glass-panel border-white/10 p-6 rounded-xl border flex flex-col gap-4">
+            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center border-b border-white/5 pb-4 gap-4">
+              <div>
+                <h3 className="text-sm font-bold uppercase text-white tracking-wider flex items-center gap-2">
+                  <Layout size={16} className="text-[var(--primary)]" />
+                  Сглоби Своята Презентация (Лего блокчета)
+                </h3>
+                <p className="text-xs text-[var(--text-muted)] mt-1">
+                  Подредете Вашите кубчета/графики в последователността, която искате да покажете в OBS. Всяка промяна обновява линка долу в реално време!
+                </p>
+              </div>
+              
+              <div className="flex gap-2 flex-shrink-0">
+                <button 
+                  onClick={handleResetToDefault}
+                  className="px-3 py-1.5 text-xs font-semibold bg-red-500/10 text-red-400 hover:bg-red-500/20 border border-red-500/20 rounded-lg active:scale-95 transition-all cursor-pointer"
+                >
+                  Нулиране
+                </button>
+                <button 
+                  onClick={handleAddStep}
+                  className="px-3 py-1.5 text-xs font-semibold bg-[var(--primary)]/10 text-[var(--primary)] hover:bg-[var(--primary)]/20 border border-[var(--primary)]/20 rounded-lg active:scale-95 transition-all flex items-center gap-1 cursor-pointer"
+                >
+                  <Plus size={12} />
+                  <span>Добави кубче (Графика)</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Lego Chain Display */}
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4 py-2">
+              {steps.map((step, idx) => {
+                const isActive = idx === currentStepIndex;
+                return (
+                  <div 
+                    key={step.id}
+                    onClick={() => setCurrentStepIndex(idx)}
+                    className={"relative p-4 rounded-xl border flex flex-col justify-between gap-3 transition-all cursor-pointer select-none bg-black/40 " + getTabColorClass(step.targetTab) + " " + (
+                      isActive 
+                        ? 'ring-2 ring-[var(--primary)] ring-offset-2 ring-offset-black scale-102 shadow-lg border-[var(--primary)]/50' 
+                        : 'border-white/5 hover:border-white/20'
+                    )}
+                    style={{ minHeight: '140px' }}
+                  >
+                    {/* Lego Studs Graphic */}
+                    <div className="flex gap-1.5 justify-center -mt-2.5 mb-1 opacity-40">
+                      <span className="w-2.5 h-1.5 rounded-t bg-current"></span>
+                      <span className="w-2.5 h-1.5 rounded-t bg-current"></span>
+                      <span className="w-2.5 h-1.5 rounded-t bg-current"></span>
+                    </div>
+
+                    <div className="flex flex-col gap-1 overflow-hidden">
+                      <span className="text-[9px] opacity-60 font-bold uppercase tracking-wider">Кубче " + (idx + 1) + "</span>
+                      <input 
+                        type="text"
+                        value={step.title}
+                        onChange={(e) => handleUpdateStepField(idx, 'title', e.target.value)}
+                        onClick={(e) => e.stopPropagation()}
+                        className="font-bold text-xs bg-transparent border-b border-transparent hover:border-white/20 focus:border-[var(--primary)] focus:outline-none text-white w-full py-0.5 truncate"
+                        placeholder="Заглавие..."
+                      />
+                      
+                      {/* Target Selector Dropdown inside the Lego block */}
+                      <select 
+                        value={step.targetTab}
+                        onChange={(e: any) => handleUpdateStepField(idx, 'targetTab', e.target.value)}
+                        onClick={(e) => e.stopPropagation()}
+                        className="mt-1.5 text-[10px] py-1 px-1.5 bg-black/60 text-white border border-white/10 rounded focus:outline-none w-full cursor-pointer"
+                      >
+                        <option value="intro">🎬 Старт (Intro)</option>
+                        <option value="ecb">🇪🇺 Лихви ЕЦБ</option>
+                        <option value="market">📈 Пазарни лихви</option>
+                        <option value="mortgages">🏠 Ипотеки</option>
+                        <option value="deposits">🐷 Депозити</option>
+                        <option value="volume">📊 Обеми</option>
+                        <option value="math">🧮 Модел</option>
+                        <option value="outro">🎬 Край (Outro)</option>
+                      </select>
+                    </div>
+
+                    {/* Lego Block Controls */}
+                    <div className="flex items-center justify-between border-t border-white/5 pt-2 mt-1">
+                      <div className="flex gap-1" onClick={(e) => e.stopPropagation()}>
+                        <button 
+                          disabled={idx === 0}
+                          onClick={() => handleMoveStep(idx, 'up')} // moves left
+                          className="p-1 rounded hover:bg-white/10 disabled:opacity-20 text-white disabled:pointer-events-none transition-colors cursor-pointer"
+                          title="Премести наляво"
+                        >
+                          ◀
+                        </button>
+                        <button 
+                          disabled={idx === steps.length - 1}
+                          onClick={() => handleMoveStep(idx, 'down')} // moves right
+                          className="p-1 rounded hover:bg-white/10 disabled:opacity-20 text-white disabled:pointer-events-none transition-colors cursor-pointer"
+                          title="Премести надясно"
+                        >
+                          ▶
+                        </button>
+                      </div>
+                      <button 
+                        disabled={steps.length <= 1}
+                        onClick={(e) => { e.stopPropagation(); handleDeleteStep(idx); }}
+                        className="p-1 rounded hover:bg-red-500/20 text-red-400 disabled:opacity-20 disabled:pointer-events-none transition-colors cursor-pointer"
+                        title="Изтрий блокче"
+                      >
+                        <Trash2 size={12} />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+
+              {/* Add Lego Block Card */}
+              <div 
+                onClick={handleAddStep}
+                className="p-4 rounded-xl border border-dashed border-white/25 hover:border-[var(--primary)] hover:bg-[var(--primary)]/5 flex flex-col items-center justify-center gap-2 cursor-pointer transition-all min-h-[140px] text-gray-400 hover:text-white"
+              >
+                <Plus size={24} />
+                <span className="text-[10px] font-bold uppercase tracking-wider">Добави блокче</span>
+              </div>
+            </div>
+          </div>
+
+          {/* OBS Link Generator details */}
+          <div className="glass-panel flex flex-col gap-4">
+            <div className="border-b border-white/5 pb-3">
+              <h3 className="text-sm font-bold uppercase text-white tracking-wider flex items-center gap-2">
+                <Sparkles size={16} className="text-[var(--primary)]" />
+                Линк за Browser Source в OBS Studio
+              </h3>
+            </div>
+
+            <div className="flex flex-col gap-2">
+              <div className="flex gap-2">
+                <input 
+                  type="text"
+                  readOnly
+                  value={generatedObsLink}
+                  className="flex-1 text-xs py-2.5 px-3 bg-black/50 border border-white/10 rounded-lg text-gray-300 font-mono focus:outline-none"
+                  onClick={(e) => (e.target as HTMLInputElement).select()}
+                />
+                <button 
+                  onClick={handleCopyLink}
+                  className={isCopied ? 'px-4 py-2 rounded-lg text-xs font-bold bg-emerald-500 text-black shadow-[0_0_15px_rgba(16,185,129,0.3)] transition-all active:scale-95 flex items-center gap-1.5 cursor-pointer whitespace-nowrap' : 'px-4 py-2 rounded-lg text-xs font-bold bg-[var(--primary)] text-black hover:brightness-110 transition-all active:scale-95 flex items-center gap-1.5 cursor-pointer whitespace-nowrap'}
+                >
+                  {isCopied ? 'Копирано!' : 'Копирай'}
+                </button>
+              </div>
+              
+              <div className="p-3 rounded-lg bg-emerald-500/5 border border-emerald-500/10 flex items-start gap-2.5 text-[11px] leading-relaxed text-[var(--accent-green)] mt-2">
+                <Info size={14} className="flex-shrink-0 mt-0.5" />
+                <div>
+                  <span className="font-bold">Инструкция за OBS:</span> Копирайте горния линк и го добавете като <strong>Browser Source</strong> във Вашата сцена в OBS Studio с ширина <strong>1920</strong> и височина <strong>1080</strong>. Върху екрана в OBS ще се показват единствено чистите графики, точно в реда, в който сте сглобили Лего блокчетата по-горе. За да сменяте графиките по време на запис, натискайте <strong>Стрелка надясно / наляво</strong> на клавиатурата (след като маркирате източника в OBS и натиснете бутона <i>Interact</i>).
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      ) : (
+      // Main Grid: Teleprompter Preview on left, Step Sequence & Editor on right
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         
         {/* LEFT COLUMN: TELEPROMPTER VIEWPORT PREVIEW (Pure black preview) */}
@@ -937,12 +1331,15 @@ export default function ObsPrompter({
         </div>
       </div>
 
+
+      )}
+      
       {/* RENDER DOCKED PORTAL INSIDE FLOATING PICTURE IN PICTURE (PiP) WINDOW */}
       {pipContainer && createPortal(
         <div className="w-full h-full flex flex-col justify-between overflow-hidden bg-black text-xs font-sans">
           
           {/* Header metadata bar */}
-          <div className="px-4 py-2 border-b border-white/10 bg-white/5 text-[10px] text-gray-400 font-bold uppercase tracking-wider flex items-center justify-between">
+          <div className="px-4 py-2 border-b border-white/10 bg-white/5 text-[10px] text-gray-400 font-bold uppercase tracking-wider flex items-center justify-between font-sans">
             <span className="truncate flex items-center gap-1.5">
               <span className="w-1.5 h-1.5 rounded-full bg-[var(--primary)] animate-pulse"></span>
               {activeStep.title}
@@ -950,8 +1347,21 @@ export default function ObsPrompter({
             <span>СТЪПКА {currentStepIndex + 1}/{steps.length}</span>
           </div>
 
-          {/* Prompter scroll viewport inside PiP */}
-          {renderPrompterTextOnly(pipScrollRef)}
+          {/* Main content: text on left, side data cards on right */}
+          <div className="flex-1 flex overflow-hidden w-full h-full">
+            {/* Prompter scroll viewport inside PiP */}
+            <div className="flex-1 h-full overflow-hidden relative">
+              {renderPrompterTextOnly(pipScrollRef)}
+            </div>
+
+            {/* Sidebar with Data Cards in PiP mode */}
+            <div className="w-[170px] bg-[#0c121e] border-l border-white/10 p-3 overflow-y-auto flex flex-col gap-3 flex-shrink-0 font-sans">
+              <div className="text-[9px] font-bold text-gray-400 uppercase tracking-wider border-b border-white/5 pb-1 mb-1">
+                Данни за сцената
+              </div>
+              {renderPipDataCards()}
+            </div>
+          </div>
 
           {/* Controls docked in PiP viewport */}
           {renderFloatingControls()}

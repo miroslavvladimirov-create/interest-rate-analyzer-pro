@@ -1,10 +1,8 @@
 import { useState, useEffect } from 'react';
 import { 
-  LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer
+  ComposedChart, Line, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer
 } from 'recharts';
 import { Landmark, Info, Sparkles, TrendingDown, TrendingUp, Calendar, AlertCircle } from 'lucide-react';
-import { db } from '../firebase';
-import { collection, getDocs } from 'firebase/firestore';
 import AiAnalysisPanel from './common/AiAnalysisPanel';
 import { useTranslation } from 'react-i18next';
 
@@ -54,61 +52,30 @@ export default function EcbRates({
   const [timeframe, setTimeframe] = useState<string>('all'); // 'all', '5y', '3y'
 
   useEffect(() => {
-    const fetchRates = async () => {
-      // 1. Try loading from localStorage first for instant display of uploaded data
-      const localDataStr = localStorage.getItem('ecb_rates_data');
-      let hasLocalData = false;
-      if (localDataStr) {
-        try {
-          const localData = JSON.parse(localDataStr);
-          if (Array.isArray(localData) && localData.length > 0) {
-            setRatesData(localData);
-            setUsingMock(false);
-            hasLocalData = true;
-          }
-        } catch (e) {
-          console.error("Error parsing local rates data:", e);
-        }
-      }
+    if (ratesData && ratesData.length > 0) {
+      setUsingMock(false);
+      setLoading(false);
+      return;
+    }
 
-      // If we don't have local data and ratesData is empty, show loading
-      if (ratesData.length === 0 && !hasLocalData) {
-        setLoading(true);
-      }
-
+    const localDataStr = localStorage.getItem('ecb_rates_data');
+    if (localDataStr) {
       try {
-        // 2. Try fetching from Firestore in background
-        const querySnapshot = await getDocs(collection(db, "ecb_rates"));
-        const dataList: any[] = [];
-        
-        querySnapshot.forEach((docSnapshot) => {
-          dataList.push(docSnapshot.data());
-        });
-
-        if (dataList.length > 0) {
-          // Sort chronologically by timestamp
-          dataList.sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
-          setRatesData(dataList);
+        const localData = JSON.parse(localDataStr);
+        if (Array.isArray(localData) && localData.length > 0) {
+          setRatesData(localData);
           setUsingMock(false);
-          // Sync to localStorage
-          localStorage.setItem('ecb_rates_data', JSON.stringify(dataList));
-        } else if (!hasLocalData) {
-          // If Firestore is empty and we have no local data, use mock
-          setUsingMock(true);
+          setLoading(false);
+          return;
         }
-      } catch (error) {
-        console.warn("Firestore fetch failed, using localStorage fallback:", error);
-        // If Firestore fails but we didn't have local data, use mock
-        if (!hasLocalData && ratesData.length === 0) {
-          setUsingMock(true);
-        }
-      } finally {
-        setLoading(false);
+      } catch (e) {
+        console.error("Error parsing local rates data:", e);
       }
-    };
+    }
 
-    fetchRates();
-  }, [ratesData.length, setRatesData]);
+    setUsingMock(true);
+    setLoading(false);
+  }, [ratesData, setRatesData]);
 
   // Filter data based on selected timeframe
   const getFilteredData = () => {
@@ -271,7 +238,21 @@ export default function EcbRates({
             </div>
 
             <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={filteredData} margin={{ top: 35, right: 10, left: 10, bottom: 10 }}>
+              <ComposedChart data={filteredData} margin={{ top: 35, right: 10, left: 10, bottom: 10 }}>
+                <defs>
+                  <linearGradient id="colorMro" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="var(--primary)" stopOpacity={0.15}/>
+                    <stop offset="95%" stopColor="var(--primary)" stopOpacity={0}/>
+                  </linearGradient>
+                  <linearGradient id="colorDfr" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#38bdf8" stopOpacity={0.15}/>
+                    <stop offset="95%" stopColor="#38bdf8" stopOpacity={0}/>
+                  </linearGradient>
+                  <linearGradient id="colorMlf" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#f59e0b" stopOpacity={0.15}/>
+                    <stop offset="95%" stopColor="#f59e0b" stopOpacity={0}/>
+                  </linearGradient>
+                </defs>
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.03)" vertical={false} />
                 <XAxis 
                   dataKey="date" 
@@ -292,9 +273,41 @@ export default function EcbRates({
                   domain={['auto', 'auto']}
                 />
                 <Tooltip content={<CustomChartTooltip />} />
+                
+                {showMro && (
+                  <Area 
+                    type="stepAfter" 
+                    dataKey="mro" 
+                    fill="url(#colorMro)" 
+                    stroke="none"
+                    tooltipType="none"
+                    isAnimationActive={false}
+                  />
+                )}
+                {showDfr && (
+                  <Area 
+                    type="stepAfter" 
+                    dataKey="dfr" 
+                    fill="url(#colorDfr)" 
+                    stroke="none"
+                    tooltipType="none"
+                    isAnimationActive={false}
+                  />
+                )}
+                {showMlf && (
+                  <Area 
+                    type="stepAfter" 
+                    dataKey="mlf" 
+                    fill="url(#colorMlf)" 
+                    stroke="none"
+                    tooltipType="none"
+                    isAnimationActive={false}
+                  />
+                )}
+
                 {showMro && (
                   <Line 
-                    type="monotone" 
+                    type="stepAfter" 
                     dataKey="mro" 
                     name="Основна лихва (MRO)" 
                     stroke="var(--primary)" 
@@ -306,7 +319,7 @@ export default function EcbRates({
                 )}
                 {showDfr && (
                   <Line 
-                    type="monotone" 
+                    type="stepAfter" 
                     dataKey="dfr" 
                     name="Депозитно улеснение (DFR)" 
                     stroke="#38bdf8" 
@@ -318,7 +331,7 @@ export default function EcbRates({
                 )}
                 {showMlf && (
                   <Line 
-                    type="monotone" 
+                    type="stepAfter" 
                     dataKey="mlf" 
                     name="Пределно кредитно (MLF)" 
                     stroke="#f59e0b" 
@@ -328,7 +341,7 @@ export default function EcbRates({
                     isAnimationActive={false}
                   />
                 )}
-              </LineChart>
+              </ComposedChart>
             </ResponsiveContainer>
           </div>
           <div className="mt-3 text-right text-[10px] text-[var(--text-muted)] italic font-medium">
@@ -343,12 +356,12 @@ export default function EcbRates({
       {filteredData.length > 0 && (
         <div className="glass-panel p-6 animate-fade-in">
           <div className="mb-4">
-            <h3 className="text-xs font-bold text-[var(--primary)] uppercase tracking-wider flex items-center gap-2">
+            <h3 className="text-xs font-bold uppercase tracking-wider flex items-center gap-2" style={{ color: 'var(--primary)' }}>
               <Calendar size={14} />
               Хронологичен регистър на промените
             </h3>
             <p className="text-[10px] text-[var(--text-muted)] mt-1 font-medium">
-              Списък с официалните решения на ЕЦБ за промени в лихвените нива
+              Списък с последните три решения на ЕЦБ за промени в лихвените нива
             </p>
           </div>
 
@@ -363,41 +376,60 @@ export default function EcbRates({
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--border-color)] text-[11px] text-[var(--text-muted)]">
-                {filteredData.slice().reverse().map((row, index, arr) => {
-                  const prevRow = index < arr.length - 1 ? arr[index + 1] : null;
+                {(() => {
+                  const changeRows: any[] = [];
+                  for (let i = 0; i < filteredData.length; i++) {
+                    const current = filteredData[i];
+                    const prev = i > 0 ? filteredData[i - 1] : null;
+                    if (!prev || 
+                        current.mro !== prev.mro || 
+                        current.dfr !== prev.dfr || 
+                        current.mlf !== prev.mlf) {
+                      changeRows.push({
+                        ...current,
+                        prevMro: prev ? prev.mro : null,
+                        prevDfr: prev ? prev.dfr : null,
+                        prevMlf: prev ? prev.mlf : null
+                      });
+                    }
+                  }
                   
-                  return (
-                    <tr key={index} className="hover:bg-white/2 transition-colors">
-                      <td className="px-4 py-3 font-bold text-[var(--text-main)] whitespace-nowrap">
-                        {formatDateBg(row.date)}
-                      </td>
-                      <td className="px-4 py-3 text-center">
-                        <span className="font-semibold text-white">
-                          {typeof row.mro === 'number' ? `${row.mro.toFixed(2)}%` : '--'}
-                        </span>
-                        {prevRow && typeof row.mro === 'number' && typeof prevRow.mro === 'number' && (
-                          <DeltaBadge current={row.mro} previous={prevRow.mro} />
-                        )}
-                      </td>
-                      <td className="px-4 py-3 text-center">
-                        <span className="font-semibold text-white">
-                          {typeof row.dfr === 'number' ? `${row.dfr.toFixed(2)}%` : '--'}
-                        </span>
-                        {prevRow && typeof row.dfr === 'number' && typeof prevRow.dfr === 'number' && (
-                          <DeltaBadge current={row.dfr} previous={prevRow.dfr} />
-                        )}
-                      </td>
-                      <td className="px-4 py-3 text-center">
-                        <span className="font-semibold text-white">
-                          {typeof row.mlf === 'number' ? `${row.mlf.toFixed(2)}%` : '--'}
-                        </span>
-                        {prevRow && typeof row.mlf === 'number' && typeof prevRow.mlf === 'number' && (
-                          <DeltaBadge current={row.mlf} previous={prevRow.mlf} />
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
+                  const latestChanges = changeRows.reverse().slice(0, 3);
+                  
+                  return latestChanges.map((row, index) => {
+                    return (
+                      <tr key={index} className="hover:bg-white/2 transition-colors">
+                        <td className="px-4 py-3 font-bold text-[var(--text-main)] whitespace-nowrap">
+                          {formatDateBg(row.date)}
+                        </td>
+                        <td className="px-4 py-3 text-center">
+                          <span className="font-semibold text-white">
+                            {typeof row.mro === 'number' ? `${row.mro.toFixed(2)}%` : '--'}
+                          </span>
+                          {row.prevMro !== null && typeof row.mro === 'number' && typeof row.prevMro === 'number' && (
+                            <DeltaBadge current={row.mro} previous={row.prevMro} />
+                          )}
+                        </td>
+                        <td className="px-4 py-3 text-center">
+                          <span className="font-semibold text-white">
+                            {typeof row.dfr === 'number' ? `${row.dfr.toFixed(2)}%` : '--'}
+                          </span>
+                          {row.prevDfr !== null && typeof row.dfr === 'number' && typeof row.prevDfr === 'number' && (
+                            <DeltaBadge current={row.dfr} previous={row.prevDfr} />
+                          )}
+                        </td>
+                        <td className="px-4 py-3 text-center">
+                          <span className="font-semibold text-white">
+                            {typeof row.mlf === 'number' ? `${row.mlf.toFixed(2)}%` : '--'}
+                          </span>
+                          {row.prevMlf !== null && typeof row.mlf === 'number' && typeof row.prevMlf === 'number' && (
+                            <DeltaBadge current={row.mlf} previous={row.prevMlf} />
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  });
+                })()}
               </tbody>
             </table>
           </div>
@@ -509,6 +541,13 @@ const CustomChartTooltip = ({ active, payload }: any) => {
     const parts = data.date.split('-');
     const bgDateStr = parts.length === 3 ? `${parts[2]}.${parts[1]}.${parts[0]}` : data.date;
 
+    // Filter out the Area series which have entry.name as their dataKey (mro, dfr, mlf)
+    const filteredPayload = payload.filter((entry: any) => 
+      entry.name !== 'mro' && entry.name !== 'dfr' && entry.name !== 'mlf'
+    );
+
+    if (filteredPayload.length === 0) return null;
+
     return (
       <div className="bg-[rgba(10,14,23,0.9)] text-white border border-[var(--border-color)] p-3 rounded-lg shadow-xl text-xs backdrop-blur-md space-y-2">
         <p className="font-bold border-b border-white/10 pb-1.5 mb-1.5 flex items-center gap-1">
@@ -516,17 +555,20 @@ const CustomChartTooltip = ({ active, payload }: any) => {
           {bgDateStr}
         </p>
         <div className="space-y-1 font-semibold">
-          {payload.map((entry: any, i: number) => (
-            <div key={i} className="flex items-center justify-between gap-6">
-              <span className="flex items-center gap-1.5 text-[var(--text-muted)]">
-                <span className="w-2 h-2 rounded-full" style={{ backgroundColor: entry.stroke }}></span>
-                {entry.name}:
-              </span>
-              <span style={{ color: entry.stroke }} className="font-extrabold">
-                {typeof entry.value === 'number' ? `${entry.value.toFixed(2)}%` : '--'}
-              </span>
-            </div>
-          ))}
+          {filteredPayload.map((entry: any, i: number) => {
+            const color = entry.stroke || entry.color || 'var(--primary)';
+            return (
+              <div key={i} className="flex items-center justify-between gap-6">
+                <span className="flex items-center gap-1.5 text-[var(--text-muted)]">
+                  <span className="w-2 h-2 rounded-full" style={{ backgroundColor: color }}></span>
+                  {entry.name}:
+                </span>
+                <span style={{ color: color }} className="font-extrabold">
+                  {typeof entry.value === 'number' ? `${entry.value.toFixed(2)}%` : '--'}
+                </span>
+              </div>
+            );
+          })}
         </div>
       </div>
     );

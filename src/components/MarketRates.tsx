@@ -1,10 +1,8 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { 
   LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer
 } from 'recharts';
 import { Landmark, Info, Sparkles, Calendar, AlertCircle, ArrowUpRight } from 'lucide-react';
-import { db } from '../firebase';
-import { collection, getDocs } from 'firebase/firestore';
 import AiAnalysisPanel from './common/AiAnalysisPanel';
 
 // Authentic/Realistic Market interest rates historical and projection dataset
@@ -57,54 +55,30 @@ export default function MarketRates({
   const [timeframe, setTimeframe] = useState<string>('all'); // 'all', '3y', '1y'
 
   useEffect(() => {
-    const fetchMarketRates = async () => {
-      const localDataStr = localStorage.getItem('market_rates_data');
-      let hasLocalData = false;
-      if (localDataStr) {
-        try {
-          const localData = JSON.parse(localDataStr);
-          if (Array.isArray(localData) && localData.length > 0) {
-            setRatesData(localData);
-            setUsingMock(false);
-            hasLocalData = true;
-          }
-        } catch (e) {
-          console.error("Error parsing local market rates data:", e);
-        }
-      }
+    if (ratesData && ratesData.length > 0) {
+      setUsingMock(false);
+      setLoading(false);
+      return;
+    }
 
-      if (ratesData.length === 0 && !hasLocalData) {
-        setLoading(true);
-      }
-
+    const localDataStr = localStorage.getItem('market_rates_data');
+    if (localDataStr) {
       try {
-        const querySnapshot = await getDocs(collection(db, "market_rates"));
-        const dataList: any[] = [];
-        
-        querySnapshot.forEach((docSnapshot) => {
-          dataList.push(docSnapshot.data());
-        });
-
-        if (dataList.length > 0) {
-          dataList.sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
-          setRatesData(dataList);
+        const localData = JSON.parse(localDataStr);
+        if (Array.isArray(localData) && localData.length > 0) {
+          setRatesData(localData);
           setUsingMock(false);
-          localStorage.setItem('market_rates_data', JSON.stringify(dataList));
-        } else if (!hasLocalData) {
-          setUsingMock(true);
+          setLoading(false);
+          return;
         }
-      } catch (error) {
-        console.warn("Firestore market rates fetch failed, using fallback:", error);
-        if (!hasLocalData && ratesData.length === 0) {
-          setUsingMock(true);
-        }
-      } finally {
-        setLoading(false);
+      } catch (e) {
+        console.error("Error parsing local market rates data:", e);
       }
-    };
+    }
 
-    fetchMarketRates();
-  }, [ratesData.length, setRatesData]);
+    setUsingMock(true);
+    setLoading(false);
+  }, [ratesData, setRatesData]);
 
   // Filter data based on selected timeframe
   const getFilteredData = () => {
@@ -143,15 +117,27 @@ export default function MarketRates({
 
   // Helper to get active EURIBOR value
   const getEuriborValue = (ratesObj: any, maturity: string) => {
+    if (!ratesObj) return undefined;
     switch (maturity) {
       case '1m': return ratesObj.euribor1m;
       case '3m': return ratesObj.euribor3m;
       case '6m': return ratesObj.euribor6m;
       case '9m': return ratesObj.euribor9m;
-      case '12m': return ratesObj.euribor12m;
+      case '12m': return ratesObj.euribor12m ?? ratesObj.euribor1y;
       default: return ratesObj.euribor3m;
     }
   };
+
+  // Find latest valid rate and date for the selected EURIBOR maturity
+  const latestEuriborInfo = useMemo(() => {
+    for (let i = historicalData.length - 1; i >= 0; i--) {
+      const val = getEuriborValue(historicalData[i], selectedMaturity);
+      if (typeof val === 'number') {
+        return { value: val, date: historicalData[i].date };
+      }
+    }
+    return { value: undefined, date: currentRates.date };
+  }, [historicalData, selectedMaturity, currentRates.date]);
 
   const getMaturityLabel = (maturity: string) => {
     switch (maturity) {
@@ -248,9 +234,11 @@ export default function MarketRates({
                   />
                 </div>
                 <span className="text-2xl font-extrabold tracking-tight block truncate text-[var(--primary)]">
-                  {typeof getEuriborValue(currentRates, selectedMaturity) === 'number' 
-                    ? `${getEuriborValue(currentRates, selectedMaturity).toFixed(3)}%` 
-                    : '--%'}
+                  {typeof latestEuriborInfo.value === 'number' 
+                    ? `${latestEuriborInfo.value.toFixed(3)}%` 
+                    : (typeof getEuriborValue(currentRates, selectedMaturity) === 'number'
+                        ? `${getEuriborValue(currentRates, selectedMaturity).toFixed(3)}%`
+                        : '--%')}
                 </span>
               </div>
               <div className="p-2.5 rounded-lg border bg-[rgba(19,177,91,0.07)] border-[rgba(19,177,91,0.2)] flex items-center justify-center flex-shrink-0">
@@ -259,7 +247,7 @@ export default function MarketRates({
             </div>
             <div className="mt-1">
               <span className="text-[9px] text-[var(--text-muted)] block font-medium">
-                Фиксинг от: {formatDateBg(currentRates.date)}
+                Фиксинг от: {formatDateBg(latestEuriborInfo.date || currentRates.date)}
               </span>
             </div>
           </div>
@@ -438,7 +426,7 @@ export default function MarketRates({
                     dot={false}
                     activeDot={{ r: 6, strokeWidth: 0 }}
                     isAnimationActive={false}
-                    connectNulls={false}
+                    connectNulls={true}
                   />
                 )}
                 {showForward && (

@@ -12,21 +12,35 @@ import IntroCard from './components/IntroCard';
 import OutroCard from './components/OutroCard';
 import { useTranslation } from 'react-i18next';
 import LanguageSwitcher from './components/common/LanguageSwitcher';
-import { collection, getDocs, query } from 'firebase/firestore';
-import { db, auth } from './firebase';
+import { auth } from './firebase';
 import { signOut, onAuthStateChanged, signInWithPopup, GoogleAuthProvider } from 'firebase/auth';
+import { fetchMasterEcbData } from './services/ecbDataService';
 import './index.css';
 
 function App() {
   const { t } = useTranslation();
-  const [activeTab, setActiveTab] = useState('volume');
+  const [activeTab, setActiveTab] = useState(() => {
+    const params = new URLSearchParams(window.location.search);
+    const seqParam = params.get('sequence');
+    if (seqParam) {
+      const parts = seqParam.split(',');
+      if (parts[0]) return parts[0].trim();
+    }
+    return 'ecb';
+  });
   const [isObsMode, setIsObsMode] = useState(false);
   const [isCleanPresentationMode, setIsCleanPresentationMode] = useState(false);
   const [isAiOpen, setIsAiOpen] = useState(false);
   const [showAiWelcome, setShowAiWelcome] = useState(true);
   const [chatInput, setChatInput] = useState('');
   const [isKbLoaded, setIsKbLoaded] = useState(false);
-  const [isDataLoading, setIsDataLoading] = useState(true); // Default to true while fetching from Firestore
+  const [isDataLoading, setIsDataLoading] = useState(() => {
+    const hasEcb = !!localStorage.getItem('ecb_rates_data');
+    const hasMarket = !!localStorage.getItem('market_rates_data');
+    const hasMortgage = !!localStorage.getItem('mortgage_rates_data');
+    const hasDeposit = !!localStorage.getItem('deposit_rates_data');
+    return !(hasEcb && hasMarket && hasMortgage && hasDeposit);
+  }); // Starts as true only if we don't have all cached datasets locally
   const [currentUserEmail, setCurrentUserEmail] = useState<string | null>(null);
 
   useEffect(() => {
@@ -40,7 +54,23 @@ function App() {
     return () => unsubscribe();
   }, []);
 
-  const isAdmin = currentUserEmail === 'vladimirov@ue-varna.bg';
+  // Automatically activate OBS or Clean Presentation mode when URL parameters are present
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('obs') === 'true' || params.get('prompter') === 'true') {
+      setIsObsMode(true);
+      setActiveTab('prompter');
+    } else if (params.get('clean') === 'true' || params.get('presentation') === 'true') {
+      setIsCleanPresentationMode(true);
+      const seq = params.get('sequence');
+      if (seq) {
+        const parts = seq.split(',');
+        if (parts[0]) setActiveTab(parts[0].trim());
+      }
+    }
+  }, []);
+
+  const isAdmin = currentUserEmail?.toLowerCase() === 'vladimirov@ue-varna.bg';
 
   const handleAuth = async () => {
     if (currentUserEmail) {
@@ -75,46 +105,26 @@ function App() {
     return localDataStr ? JSON.parse(localDataStr) : [];
   });
   
-  // Fetch from Firestore on mount
+  // Fetch from Firestore on mount using intelligent version-based caching
   useEffect(() => {
     const fetchData = async () => {
       try {
-        const fetchCollection = async (colName: string) => {
-          // Using query without orderBy because date string format might not sort correctly in Firestore, 
-          // we sort it in memory if needed, though they were saved in order.
-          const q = query(collection(db, colName));
-          const snapshot = await getDocs(q);
-          const data = snapshot.docs.map(doc => doc.data());
-          // Sort by timestamp if available, else by original order
-          data.sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
-          return data;
-        };
+        const { ecb, market, mortgage, deposit } = await fetchMasterEcbData();
 
-        const [ecb, market, mortgage, deposit] = await Promise.all([
-          fetchCollection('ecb_rates'),
-          fetchCollection('market_rates'),
-          fetchCollection('mortgage_rates'),
-          fetchCollection('deposit_rates')
-        ]);
-
-        if (ecb.length > 0) {
+        if (ecb && ecb.length > 0) {
           setEcbRatesData(ecb);
-          localStorage.setItem('ecb_rates_data', JSON.stringify(ecb));
         }
-        if (market.length > 0) {
+        if (market && market.length > 0) {
           setMarketRatesData(market);
-          localStorage.setItem('market_rates_data', JSON.stringify(market));
         }
-        if (mortgage.length > 0) {
+        if (mortgage && mortgage.length > 0) {
           setMortgageRatesData(mortgage);
-          localStorage.setItem('mortgage_rates_data', JSON.stringify(mortgage));
         }
-        if (deposit.length > 0) {
+        if (deposit && deposit.length > 0) {
           setDepositRatesData(deposit);
-          localStorage.setItem('deposit_rates_data', JSON.stringify(deposit));
         }
       } catch (error) {
-        console.error("Error fetching data from Firestore:", error);
+        console.error("Error fetching master ECB data from Firestore:", error);
       } finally {
         setIsDataLoading(false);
       }
@@ -347,13 +357,30 @@ function App() {
             <div className="glass-panel min-h-[400px] flex items-center justify-center text-white">Непознат таб</div>
           )}
         </div>
-        <div className="absolute top-4 right-4 z-[9999] opacity-20 hover:opacity-100 transition-opacity">
-          <button 
-            onClick={() => setIsCleanPresentationMode(false)}
-            className="px-2 py-1 bg-red-500/20 text-red-500 hover:bg-red-500 hover:text-white rounded border border-red-500/30 text-[10px] font-bold cursor-pointer"
-          >
-            Изход от Clean Mode
-          </button>
+        {!new URLSearchParams(window.location.search).has('clean') && !new URLSearchParams(window.location.search).has('presentation') && (
+          <div className="absolute top-4 right-4 z-[9999] opacity-20 hover:opacity-100 transition-opacity">
+            <button 
+              onClick={() => setIsCleanPresentationMode(false)}
+              className="px-2 py-1 bg-red-500/20 text-red-500 hover:bg-red-500 hover:text-white rounded border border-red-500/30 text-[10px] font-bold cursor-pointer"
+            >
+              Изход от Clean Mode
+            </button>
+          </div>
+        )}
+        {/* Render ObsPrompter hidden to keep presentation steps keydown listeners and PiP active */}
+        <div style={{ display: 'none' }}>
+          <ObsPrompter 
+            isObsMode={isObsMode}
+            setIsObsMode={setIsObsMode}
+            isCleanPresentationMode={isCleanPresentationMode}
+            setIsCleanPresentationMode={setIsCleanPresentationMode}
+            activeTab={activeTab}
+            setActiveTab={setActiveTab}
+            ecbData={ecbRatesData}
+            marketData={marketRatesData}
+            mortgageData={mortgageRatesData}
+            depositData={depositRatesData}
+          />
         </div>
       </div>
     );
@@ -372,7 +399,7 @@ function App() {
               className="px-3 py-1.5 md:px-4 md:py-2 text-[10px] md:text-xs font-bold uppercase tracking-wider rounded-lg border border-[#f43f5e]/30 bg-[#f43f5e]/10 text-[#f43f5e] hover:bg-[#f43f5e] hover:text-white transition-all shadow-[0_0_10px_rgba(244,63,94,0.1)] active:scale-95 cursor-pointer"
               style={{ transition: 'var(--transition-normal)' }}
             >
-              Назад към безплатна версия
+              Назад към основния панел
             </button>
           </div>
 
@@ -381,7 +408,7 @@ function App() {
               {t('app.title')}
             </h1>
             <div className="logo-subtext">
-              Количествени изследвания и моделиране - безплатна версия
+              Количествени изследвания и моделиране
             </div>
           </div>
 
@@ -447,7 +474,7 @@ function App() {
           {/* Top Navigation Tabs (Adhering to Glassmorphism specifications) */}
           <div className="px-4 md:px-8 mb-6 md:mb-8 flex-shrink-0">
             <div className="w-full">
-              <nav className="premium-nav-bar justify-start md:justify-center">
+              <nav className="premium-nav-bar justify-start md:justify-center overflow-x-auto max-w-full custom-scrollbar flex-nowrap md:flex-wrap">
                 <TopNavItem 
                   icon={<Landmark size={18} />} 
                   label={t('nav.ecb')} 
@@ -763,7 +790,7 @@ function TopNavItem({ icon, label, isActive, onClick }: { icon: React.ReactNode,
   return (
     <button 
       onClick={onClick}
-      className={`nav-item ${isActive ? 'active' : ''} whitespace-nowrap`}
+      className={`nav-item ${isActive ? 'active' : ''} whitespace-nowrap flex-shrink-0`}
     >
       {icon}
       <span>{label}</span>

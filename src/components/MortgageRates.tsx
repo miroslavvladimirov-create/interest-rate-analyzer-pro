@@ -1,13 +1,11 @@
-import { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { 
   LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer
 } from 'recharts';
-import { Landmark, Info, Sparkles, Calendar, AlertCircle, TrendingUp, TrendingDown, Coins } from 'lucide-react';
-import { db } from '../firebase';
-import { collection, getDocs } from 'firebase/firestore';
+import { Landmark, Info, Sparkles, Calendar, AlertCircle, TrendingUp, TrendingDown, Coins, Globe } from 'lucide-react';
 import AiAnalysisPanel from './common/AiAnalysisPanel';
 
-// Authentic/Realistic Mortgage interest rates and APRC history (BNB statistics)
+// Authentic/Realistic Mortgage interest rates and APRC history (ECB / BNB statistics)
 const mockMortgageHistory = [
   { 
     date: '2024-01-15', 
@@ -88,6 +86,31 @@ const mockMortgageHistory = [
   }
 ];
 
+export const COUNTRIES_LIST = [
+  { code: 'BG', name: 'България' },
+  { code: 'U2', name: 'Еврозона' },
+  { code: 'DE', name: 'Германия' },
+  { code: 'FR', name: 'Франция' },
+  { code: 'IT', name: 'Италия' },
+  { code: 'ES', name: 'Испания' },
+  { code: 'NL', name: 'Нидерландия' },
+  { code: 'BE', name: 'Белгия' },
+  { code: 'AT', name: 'Австрия' },
+  { code: 'GR', name: 'Гърция' },
+  { code: 'PT', name: 'Португалия' },
+  { code: 'FI', name: 'Финландия' },
+  { code: 'IE', name: 'Ирландия' },
+  { code: 'SK', name: 'Словакия' },
+  { code: 'HR', name: 'Хърватия' },
+  { code: 'LT', name: 'Литва' },
+  { code: 'SI', name: 'Словения' },
+  { code: 'LV', name: 'Латвия' },
+  { code: 'EE', name: 'Естония' },
+  { code: 'CY', name: 'Кипър' },
+  { code: 'MT', name: 'Малта' },
+  { code: 'LU', name: 'Люксембург' }
+];
+
 type FixationKey = 'upTo1y' | '1to5y' | '5to10y' | 'over10y';
 
 export default function MortgageRates({ 
@@ -103,6 +126,10 @@ export default function MortgageRates({
   const [usingMock, setUsingMock] = useState<boolean>(ratesData.length === 0);
   const [selectedFixation, setSelectedFixation] = useState<FixationKey>('upTo1y');
 
+  // Filters for Country and Date
+  const [selectedCountry, setSelectedCountry] = useState<string>('BG');
+  const [selectedDate, setSelectedDate] = useState<string>('');
+
   const displayData = ratesData.length > 0 ? ratesData : mockMortgageHistory;
 
   // Filter states
@@ -112,54 +139,92 @@ export default function MortgageRates({
   const [timeframe, setTimeframe] = useState<string>('all'); // 'all', '3y', '1y'
 
   useEffect(() => {
-    const fetchMortgageRates = async () => {
-      const localDataStr = localStorage.getItem('mortgage_rates_data');
-      let hasLocalData = false;
-      if (localDataStr) {
-        try {
-          const localData = JSON.parse(localDataStr);
-          if (Array.isArray(localData) && localData.length > 0) {
-            setRatesData(localData);
-            setUsingMock(false);
-            hasLocalData = true;
-          }
-        } catch (e) {
-          console.error("Error parsing local mortgage rates data:", e);
-        }
-      }
+    if (ratesData && ratesData.length > 0) {
+      setUsingMock(false);
+      setLoading(false);
+      return;
+    }
 
-      if (ratesData.length === 0 && !hasLocalData) {
-        setLoading(true);
-      }
-
+    const localDataStr = localStorage.getItem('mortgage_rates_data');
+    if (localDataStr) {
       try {
-        const querySnapshot = await getDocs(collection(db, "mortgage_rates"));
-        const dataList: any[] = [];
-        
-        querySnapshot.forEach((docSnapshot) => {
-          dataList.push(docSnapshot.data());
-        });
-
-        if (dataList.length > 0) {
-          dataList.sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
-          setRatesData(dataList);
+        const localData = JSON.parse(localDataStr);
+        if (Array.isArray(localData) && localData.length > 0) {
+          setRatesData(localData);
           setUsingMock(false);
-          localStorage.setItem('mortgage_rates_data', JSON.stringify(dataList));
-        } else if (!hasLocalData) {
-          setUsingMock(true);
+          setLoading(false);
+          return;
         }
-      } catch (error) {
-        console.warn("Firestore mortgage rates fetch failed, using fallback:", error);
-        if (!hasLocalData && ratesData.length === 0) {
-          setUsingMock(true);
-        }
-      } finally {
-        setLoading(false);
+      } catch (e) {
+        console.error("Error parsing local mortgage rates data:", e);
       }
-    };
+    }
 
-    fetchMortgageRates();
-  }, [ratesData.length, setRatesData]);
+    setUsingMock(true);
+    setLoading(false);
+  }, [ratesData, setRatesData]);
+
+  // Available unique dates sorted newest first
+  const availableDates = useMemo(() => {
+    const dates = Array.from(new Set(displayData.map((d: any) => d.date))).filter(Boolean) as string[];
+    return dates.sort((a, b) => b.localeCompare(a));
+  }, [displayData]);
+
+  // Selected date or default to latest
+  const activeDate = selectedDate && availableDates.includes(selectedDate)
+    ? selectedDate
+    : (availableDates[0] || '');
+
+  // Active record for KPIs
+  const activeRow = useMemo(() => {
+    if (!activeDate) return displayData[displayData.length - 1] || null;
+    return displayData.find((d: any) => d.date === activeDate) || displayData[displayData.length - 1] || null;
+  }, [displayData, activeDate]);
+
+  // Selected Country display name
+  const selectedCountryName = useMemo(() => {
+    return COUNTRIES_LIST.find(c => c.code === selectedCountry)?.name || selectedCountry;
+  }, [selectedCountry]);
+
+  // Helper to extract country rate safely
+  const getValueForCountry = (row: any, fieldBase: string, country: string): number | null => {
+    if (!row) return null;
+    const specificKey = `${fieldBase}_${country}`;
+    if (row[specificKey] !== undefined && row[specificKey] !== null) {
+      const val = Number(row[specificKey]);
+      return isNaN(val) ? null : val;
+    }
+    // Fallback if country is BG or U2 and generic field exists
+    if ((country === 'BG' || country === 'U2') && row[fieldBase] !== undefined && row[fieldBase] !== null) {
+      const val = Number(row[fieldBase]);
+      return isNaN(val) ? null : val;
+    }
+    return null;
+  };
+
+  // KPI Card 1: Cost of Borrowing
+  const currentCost = useMemo(() => {
+    return getValueForCountry(activeRow, 'cost_upTo1y', selectedCountry)
+      ?? getValueForCountry(activeRow, `cost_${selectedFixation}`, selectedCountry);
+  }, [activeRow, selectedCountry, selectedFixation]);
+
+  // KPI Card 2: Average New Business Rate
+  const currentNewBusiness = useMemo(() => {
+    return getValueForCountry(activeRow, 'hp_new_business', selectedCountry)
+      ?? getValueForCountry(activeRow, `interest_${selectedFixation}`, selectedCountry);
+  }, [activeRow, selectedCountry, selectedFixation]);
+
+  // KPI Card 3: Fixation period rate
+  const currentFixationRate = useMemo(() => {
+    return getValueForCountry(activeRow, `interest_${selectedFixation}`, selectedCountry)
+      ?? getValueForCountry(activeRow, 'hp_new_business', selectedCountry);
+  }, [activeRow, selectedCountry, selectedFixation]);
+
+  // KPI Card 4: APRC (ГПР)
+  const currentAprc = useMemo(() => {
+    return getValueForCountry(activeRow, 'aprc_upTo1y', selectedCountry)
+      ?? getValueForCountry(activeRow, `aprc_${selectedFixation}`, selectedCountry);
+  }, [activeRow, selectedCountry, selectedFixation]);
 
   // Filter data based on selected timeframe
   const getFilteredData = () => {
@@ -189,33 +254,6 @@ export default function MortgageRates({
     return dateStr;
   };
 
-  // Get current rates (latest values in historical data)
-  const currentRates = displayData[displayData.length - 1] || mockMortgageHistory[mockMortgageHistory.length - 1];
-
-  const getCostKey = (fixation: FixationKey) => `cost_${fixation}`;
-  const getInterestKey = (fixation: FixationKey) => `interest_${fixation}`;
-  const getAprcKey = (fixation: FixationKey) => `aprc_${fixation}`;
-
-  const getActiveCost = (ratesObj: any, fixation: FixationKey) => {
-    const key = getCostKey(fixation);
-    if (ratesObj && ratesObj[key] !== undefined && ratesObj[key] !== null) {
-      return ratesObj[key];
-    }
-    const intKey = getInterestKey(fixation);
-    if (ratesObj && ratesObj[intKey] !== undefined && ratesObj[intKey] !== null) {
-      return ratesObj[intKey] + 0.10;
-    }
-    return null;
-  };
-
-  const getActiveInterest = (ratesObj: any, fixation: FixationKey) => {
-    return ratesObj[getInterestKey(fixation)];
-  };
-
-  const getActiveAprc = (ratesObj: any, fixation: FixationKey) => {
-    return ratesObj[getAprcKey(fixation)];
-  };
-
   const getFixationLabel = (fixation: FixationKey) => {
     switch (fixation) {
       case 'upTo1y': return 'до 1 година';
@@ -226,6 +264,25 @@ export default function MortgageRates({
     }
   };
 
+  // Data formatted specifically for the selected country for the Recharts LineChart
+  const chartData = useMemo(() => {
+    return filteredData.map(row => {
+      const cost = getValueForCountry(row, 'cost_upTo1y', selectedCountry)
+        ?? getValueForCountry(row, `cost_${selectedFixation}`, selectedCountry);
+      const interest = getValueForCountry(row, `interest_${selectedFixation}`, selectedCountry)
+        ?? getValueForCountry(row, 'hp_new_business', selectedCountry);
+      const aprc = getValueForCountry(row, 'aprc_upTo1y', selectedCountry)
+        ?? getValueForCountry(row, `aprc_${selectedFixation}`, selectedCountry);
+
+      return {
+        ...row,
+        chartCost: cost,
+        chartInterest: interest,
+        chartAprc: aprc
+      };
+    });
+  }, [filteredData, selectedCountry, selectedFixation]);
+
   return (
     <div className="space-y-6 animate-fade-in pb-10">
       
@@ -235,10 +292,10 @@ export default function MortgageRates({
           <div className="w-2.5 h-8 bg-[var(--primary)] rounded-full shadow-[0_0_12px_var(--primary-glow)]"></div>
           <div>
             <h2 className="text-lg md:text-xl font-extrabold !text-white uppercase tracking-wider m-0">
-              Средни лихви по жилищни кредити (Статистика на БНБ)
+              Индикатори за ипотечни кредити за домакинства
             </h2>
             <p className="text-xs text-gray-400 font-semibold mt-1">
-              Анализ на лихвените нива и ГПР за новоотпуснати кредити в лева
+              Официални статистически данни от Европейската централна банка (ЕЦБ / ECB Data Portal)
             </p>
           </div>
         </div>
@@ -249,6 +306,70 @@ export default function MortgageRates({
             <span>Демонстрационни данни. Можете да качите реални данни от „Администрация“.</span>
           </div>
         )}
+      </div>
+
+      {/* Контролен панел с филтри (Държава и Месец) — НАД ЧЕТИРИТЕ КАРТИ */}
+      <div className="glass-panel grid grid-cols-1 sm:grid-cols-2 gap-4 p-4 border border-white/5 relative z-30">
+        
+        {/* Филтър за държава */}
+        <div className="flex flex-col gap-2">
+          <span className="text-[10px] md:text-xs font-bold uppercase tracking-wider text-gray-300 flex items-center gap-1.5">
+            <Globe size={13} className="text-[var(--primary)]" />
+            Избор на държава
+          </span>
+          <div className="relative">
+            <select
+              value={selectedCountry}
+              onChange={(e) => setSelectedCountry(e.target.value)}
+              className="w-full bg-[#081d3f]/60 text-white rounded-lg border border-white/10 p-2.5 focus:border-[var(--primary)] focus:ring-1 focus:ring-[var(--primary)] outline-none transition-all duration-300 text-sm font-semibold cursor-pointer appearance-none pr-10"
+              style={{ colorScheme: 'dark' }}
+            >
+              {COUNTRIES_LIST.map((c) => (
+                <option key={c.code} value={c.code} className="bg-[#081d3f] text-white">
+                  {c.name} ({c.code})
+                </option>
+              ))}
+            </select>
+            <div className="absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none text-gray-400 text-xs">
+              ▼
+            </div>
+          </div>
+        </div>
+
+        {/* Филтър за период (Конкретен месец) */}
+        <div className="flex flex-col gap-2">
+          <span className="text-[10px] md:text-xs font-bold uppercase tracking-wider text-gray-300 flex items-center gap-1.5">
+            <Calendar size={13} className="text-purple-400" />
+            Избор на конкретен месец
+          </span>
+          <div className="relative">
+            <select
+              value={activeDate}
+              onChange={(e) => setSelectedDate(e.target.value)}
+              className="w-full bg-[#081d3f]/60 text-white rounded-lg border border-white/10 p-2.5 focus:border-[var(--primary)] focus:ring-1 focus:ring-[var(--primary)] outline-none transition-all duration-300 text-sm font-semibold cursor-pointer appearance-none pr-10"
+              style={{ colorScheme: 'dark' }}
+            >
+              {availableDates.map((dateStr) => {
+                const parts = dateStr.split('-');
+                let label = dateStr;
+                if (parts.length >= 2) {
+                  const dateObj = new Date(parseInt(parts[0]), parseInt(parts[1]) - 1, 1);
+                  const monthName = dateObj.toLocaleDateString('bg-BG', { month: 'long', year: 'numeric' });
+                  label = monthName.charAt(0).toUpperCase() + monthName.slice(1);
+                }
+                return (
+                  <option key={dateStr} value={dateStr} className="bg-[#081d3f] text-white">
+                    {label}
+                  </option>
+                );
+              })}
+            </select>
+            <div className="absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none text-gray-400 text-xs">
+              ▼
+            </div>
+          </div>
+        </div>
+
       </div>
 
       {/* KPI Cards Grid */}
@@ -274,8 +395,8 @@ export default function MortgageRates({
                 </span>
               </div>
               <span className="text-2xl font-extrabold tracking-tight block truncate text-purple-400">
-                {typeof getActiveCost(currentRates, selectedFixation) === 'number' 
-                  ? `${getActiveCost(currentRates, selectedFixation).toFixed(2)}%` 
+                {typeof currentCost === 'number' 
+                  ? `${currentCost.toFixed(2)}%` 
                   : '--%'}
               </span>
             </div>
@@ -285,7 +406,7 @@ export default function MortgageRates({
           </div>
           <div className="border-t border-[var(--border-color)] mt-3 pt-2">
             <span className="text-[10px] text-[var(--text-muted)] block font-medium truncate">
-              База: Фиксация {getFixationLabel(selectedFixation)}
+              {selectedCountryName} • Към: {formatDateBg(activeDate)}
             </span>
           </div>
         </div>
@@ -300,13 +421,13 @@ export default function MortgageRates({
                 </span>
                 <InfoTooltip 
                   title="Средна ипотечна лихва (Нов бизнес)"
-                  definition="Средният претеглен лихвен процент по изплатените жилищни кредити за съответния месец, съгласно класификацията на БНБ."
+                  definition="Средният претеглен лихвен процент по изплатените жилищни кредити за съответния месец, съгласно класификацията на ЕЦБ/MIR."
                   onAskAi={onAskAi}
                 />
               </div>
               <span className="text-2xl font-extrabold tracking-tight block truncate text-[var(--primary)]">
-                {typeof getActiveInterest(currentRates, selectedFixation) === 'number' 
-                  ? `${getActiveInterest(currentRates, selectedFixation).toFixed(2)}%` 
+                {typeof currentNewBusiness === 'number' 
+                  ? `${currentNewBusiness.toFixed(2)}%` 
                   : '--%'}
               </span>
             </div>
@@ -316,7 +437,7 @@ export default function MortgageRates({
           </div>
           <div className="border-t border-[var(--border-color)] mt-3 pt-2">
             <span className="text-[10px] text-[var(--text-muted)] block font-medium truncate">
-              БНБ статистика към: {formatDateBg(currentRates.date)}
+              ЕЦБ статистика към: {formatDateBg(activeDate)}
             </span>
           </div>
         </div>
@@ -329,7 +450,7 @@ export default function MortgageRates({
               <div className="flex-1 min-w-0 mr-1">
                 <div className="flex items-center gap-1 mb-1">
                   <span className="text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-wider block truncate">
-                    Ипотечни кредити с плаваща лихва и фиксация до:
+                    Ипотечни кредити с фиксация до:
                   </span>
                   <InfoTooltip 
                     title="Срочност на фиксация"
@@ -337,9 +458,14 @@ export default function MortgageRates({
                     onAskAi={onAskAi}
                   />
                 </div>
-                <span className="text-base font-extrabold tracking-tight block truncate text-emerald-400 capitalize">
-                  {getFixationLabel(selectedFixation)}
-                </span>
+                <div className="flex items-baseline gap-2">
+                  <span className="text-base font-extrabold tracking-tight block truncate text-emerald-400 capitalize">
+                    {getFixationLabel(selectedFixation)}:
+                  </span>
+                  <span className="text-xl font-extrabold text-white">
+                    {typeof currentFixationRate === 'number' ? `${currentFixationRate.toFixed(2)}%` : '--%'}
+                  </span>
+                </div>
               </div>
               <div className="p-2.5 rounded-lg border bg-emerald-500/10 border-emerald-500/20 flex items-center justify-center flex-shrink-0">
                 <Calendar size={20} className="text-emerald-400" />
@@ -347,7 +473,7 @@ export default function MortgageRates({
             </div>
             <div className="mt-1.5">
               <span className="text-[9px] text-[var(--text-muted)] block font-medium">
-                Изберете период за фиксация за актуализиране на показателите
+                {selectedCountryName} • Изберете период на фиксация
               </span>
             </div>
           </div>
@@ -364,13 +490,13 @@ export default function MortgageRates({
                     : 'text-[var(--text-muted)] hover:text-white hover:bg-white/5'
                 }`}
               >
-                {fix === 'upTo1y' ? 'до 1 г.' : fix === '1to5y' ? '1 - 5 г.' : fix === '5to10y' ? '5 - 10 г.' : 'над 10 г.'}
+                {fix === 'upTo1y' ? 'до 1 г.' : (fix === '1to5y' ? '1 - 5 г.' : (fix === '5to10y' ? '5 - 10 г.' : 'над 10 г.'))}
               </button>
             ))}
           </div>
         </div>
 
-        {/* Card 4: ГПР / APRC */}
+        {/* Card 4: Годишен процент на разходите (ГПР / APRC) */}
         <div className="stat-card relative">
           <div className="flex items-start justify-between">
             <div className="flex-1 min-w-0 mr-1">
@@ -379,24 +505,24 @@ export default function MortgageRates({
                   Годишен процент на разходите (ГПР / APRC)
                 </span>
                 <InfoTooltip 
-                  title="ГПР / APRC"
-                  definition="Годишният процент на разходите (ГПР) отразява общите разходи по кредита (лихви, такси, застраховки) изразени като годишен процент от неговия размер."
+                  title="ГПР (Годишен Процент на Разходите)"
+                  definition="Пълната цена на кредита за потребителя, изразена като годишен процент, включваща лихва, такси, комисиони и застраховки."
                   onAskAi={onAskAi}
                 />
               </div>
               <span className="text-2xl font-extrabold tracking-tight block truncate text-sky-400">
-                {typeof getActiveAprc(currentRates, selectedFixation) === 'number' 
-                  ? `${getActiveAprc(currentRates, selectedFixation).toFixed(2)}%` 
+                {typeof currentAprc === 'number' 
+                  ? `${currentAprc.toFixed(2)}%` 
                   : '--%'}
               </span>
             </div>
-            <div className="p-2.5 rounded-lg border bg-[rgba(14,165,233,0.07)] border-[rgba(14,165,233,0.2)] flex items-center justify-center flex-shrink-0">
+            <div className="p-2.5 rounded-lg border bg-sky-500/10 border-sky-500/20 flex items-center justify-center flex-shrink-0">
               <TrendingUp size={20} className="text-sky-400" />
             </div>
           </div>
           <div className="border-t border-[var(--border-color)] mt-3 pt-2">
             <span className="text-[10px] text-[var(--text-muted)] block font-medium truncate">
-              База: Фиксация {getFixationLabel(selectedFixation)}
+              {selectedCountryName} • Към: {formatDateBg(activeDate)}
             </span>
           </div>
         </div>
@@ -408,7 +534,7 @@ export default function MortgageRates({
         <div className="flex items-center justify-between border-b border-[var(--border-color)] pb-4 mb-4 flex-shrink-0">
           <h3 className="text-xs font-bold text-[var(--primary)] uppercase tracking-wider flex items-center gap-2">
             <span className="w-1.5 h-4 bg-[var(--primary)] rounded-full shadow-[0_0_10px_var(--primary-glow)]"></span>
-            Историческа траектория по БНБ
+            Историческа траектория по данни на ЕЦБ — {selectedCountryName}
           </h3>
           <div className="flex items-center gap-2">
             {loading && (
@@ -477,7 +603,7 @@ export default function MortgageRates({
             </div>
 
             <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={filteredData} margin={{ top: 35, right: 10, left: 10, bottom: 10 }}>
+              <LineChart data={chartData} margin={{ top: 35, right: 10, left: 10, bottom: 10 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.03)" vertical={false} />
                 <XAxis 
                   dataKey="date" 
@@ -497,64 +623,67 @@ export default function MortgageRates({
                   axisLine={false}
                   domain={['auto', 'auto']}
                 />
-                <Tooltip content={<CustomChartTooltip selectedFixation={selectedFixation} />} />
+                <Tooltip content={<CustomChartTooltip selectedCountryName={selectedCountryName} />} />
                 {showCost && (
                   <Line 
                     type="monotone" 
-                    dataKey={getCostKey(selectedFixation)} 
+                    dataKey="chartCost" 
                     name="Цена на финансиране" 
                     stroke="#a855f7" 
                     strokeWidth={2.5} 
                     dot={false}
                     activeDot={{ r: 5, strokeWidth: 0 }}
                     isAnimationActive={false}
+                    connectNulls={true}
                   />
                 )}
                 {showInterest && (
                   <Line 
                     type="monotone" 
-                    dataKey={getInterestKey(selectedFixation)} 
+                    dataKey="chartInterest" 
                     name="Средна лихва" 
                     stroke="var(--primary)" 
                     strokeWidth={3} 
                     dot={false}
                     activeDot={{ r: 6, strokeWidth: 0 }}
                     isAnimationActive={false}
+                    connectNulls={true}
                   />
                 )}
                 {showAprc && (
                   <Line 
                     type="monotone" 
-                    dataKey={getAprcKey(selectedFixation)} 
+                    dataKey="chartAprc" 
                     name="ГПР / APRC" 
                     stroke="#38bdf8" 
                     strokeWidth={2.5} 
                     dot={false}
                     activeDot={{ r: 5, strokeWidth: 0 }}
                     isAnimationActive={false}
+                    connectNulls={true}
                   />
                 )}
               </LineChart>
             </ResponsiveContainer>
           </div>
           <div className="mt-3 text-right text-[10px] text-[var(--text-muted)] italic font-medium">
-            Източник: ECB Data Portal;
+            Източник: ECB Data Portal ({selectedCountryName});
           </div>
       </div>
 
       {/* Dynamic 2-Paragraph Report Panel */}
       <AiAnalysisPanel data={displayData} type="mortgages" />
 
-      {/* Historical progression register */}
+      {/* Historical Table & Spread Analyzer */}
       {filteredData.length > 0 && (
         <div className="glass-panel p-6 animate-fade-in">
           <div className="mb-4">
             <h3 className="text-xs font-bold text-[var(--primary)] uppercase tracking-wider flex items-center gap-2">
               <Calendar size={14} />
-              Исторически БНБ регистър на ипотечните лихви
+              Исторически регистър на ипотечните лихви (ЕЦБ — {selectedCountryName})
             </h3>
             <p className="text-[10px] text-[var(--text-muted)] mt-1 font-medium">
-              Списък със среднопретеглени стойности на лихва, ГПР и изчисления разходен марж (спред)
+              Списък със среднопретеглени стойности на цена на финансиране, лихва по нов бизнес, ГПР и лихвен спред за {selectedCountryName}
             </p>
           </div>
 
@@ -572,13 +701,20 @@ export default function MortgageRates({
               </thead>
               <tbody className="divide-y divide-[var(--border-color)] text-[11px] text-[var(--text-muted)]">
                 {filteredData.slice().reverse().map((row, index, arr) => {
-                  const costVal = getActiveCost(row, selectedFixation);
-                  const interestVal = getActiveInterest(row, selectedFixation);
-                  const aprcVal = getActiveAprc(row, selectedFixation);
+                  const costVal = getValueForCountry(row, 'cost_upTo1y', selectedCountry)
+                    ?? getValueForCountry(row, `cost_${selectedFixation}`, selectedCountry);
+                  const interestVal = getValueForCountry(row, 'hp_new_business', selectedCountry)
+                    ?? getValueForCountry(row, `interest_${selectedFixation}`, selectedCountry);
+                  const aprcVal = getValueForCountry(row, 'aprc_upTo1y', selectedCountry)
+                    ?? getValueForCountry(row, `aprc_${selectedFixation}`, selectedCountry);
+                  
                   const spreadVal = (typeof aprcVal === 'number' && typeof interestVal === 'number') ? aprcVal - interestVal : null;
                   
                   const prevRow = index < arr.length - 1 ? arr[index + 1] : null;
-                  const prevInterest = prevRow ? getActiveInterest(prevRow, selectedFixation) : null;
+                  const prevInterest = prevRow ? (
+                    getValueForCountry(prevRow, 'hp_new_business', selectedCountry)
+                    ?? getValueForCountry(prevRow, `interest_${selectedFixation}`, selectedCountry)
+                  ) : null;
                   const trendDiff = (typeof interestVal === 'number' && typeof prevInterest === 'number') ? interestVal - prevInterest : null;
                   
                   return (
@@ -653,7 +789,7 @@ function InfoTooltip({ title, definition, onAskAi }: { title: string, definition
             <button
               onMouseDown={(e) => {
                 e.preventDefault();
-                onAskAi(`Дай ми подробен финансов анализ на БНБ показателя "${title}".`);
+                onAskAi(`Дай ми подробен финансов анализ на показателя "${title}".`);
                 setShowTooltip(false);
               }}
               className="w-full flex items-center justify-center gap-1.5 py-1 px-2 rounded bg-gradient-to-r from-[var(--primary)] to-[#0ea5e9] text-[#0a0e17] font-bold text-[9px] uppercase hover:brightness-110 transition-all cursor-pointer"
@@ -685,37 +821,28 @@ function TimeframeButton({ active, label, onClick }: { active: boolean, label: s
 }
 
 // Sub-component: Custom tooltip for Recharts LineChart
-const CustomChartTooltip = ({ active, payload, selectedFixation }: any) => {
+const CustomChartTooltip = ({ active, payload, selectedCountryName }: any) => {
   if (active && payload && payload.length) {
     const data = payload[0].payload;
     const parts = data.date.split('-');
     const bgDateStr = parts.length === 3 ? `${parts[2]}.${parts[1]}.${parts[0]}` : data.date;
 
-    // Helper to get active cost, interest and APRC
-    const getCostKey = (fixation: FixationKey) => `cost_${fixation}`;
-    const getInterestKey = (fixation: FixationKey) => `interest_${fixation}`;
-    const getAprcKey = (fixation: FixationKey) => `aprc_${fixation}`;
-
-    const costVal = data[getCostKey(selectedFixation)] !== undefined && data[getCostKey(selectedFixation)] !== null
-      ? data[getCostKey(selectedFixation)]
-      : (data[getInterestKey(selectedFixation)] !== undefined && data[getInterestKey(selectedFixation)] !== null
-          ? data[getInterestKey(selectedFixation)] + 0.10
-          : null);
-    const interestVal = data[getInterestKey(selectedFixation)];
-    const aprcVal = data[getAprcKey(selectedFixation)];
-
     return (
       <div className="bg-[rgba(10,14,23,0.9)] text-white border border-[var(--border-color)] p-3 rounded-lg shadow-xl text-xs backdrop-blur-md space-y-2">
-        <p className="font-bold border-b border-white/10 pb-1.5 mb-1.5 flex items-center gap-1">
-          <Calendar size={12} className="text-[var(--primary)]" />
-          {bgDateStr}
-        </p>
+        <div className="border-b border-white/10 pb-1.5 mb-1.5 flex items-center justify-between gap-4">
+          <p className="font-bold flex items-center gap-1">
+            <Calendar size={12} className="text-[var(--primary)]" />
+            {bgDateStr}
+          </p>
+          {selectedCountryName && (
+            <span className="text-[10px] font-extrabold text-[var(--primary)] bg-[var(--primary)]/10 px-2 py-0.5 rounded border border-[var(--primary)]/20">
+              {selectedCountryName}
+            </span>
+          )}
+        </div>
         <div className="space-y-1 font-semibold">
           {payload.map((entry: any, i: number) => {
-            const isCost = entry.dataKey === getCostKey(selectedFixation);
-            const isInterest = entry.dataKey === getInterestKey(selectedFixation);
-            const val = isCost ? costVal : (isInterest ? interestVal : aprcVal);
-            if (typeof val !== 'number') return null;
+            if (typeof entry.value !== 'number') return null;
             return (
               <div key={i} className="flex items-center justify-between gap-6">
                 <span className="flex items-center gap-1.5 text-[var(--text-muted)]">
@@ -723,7 +850,7 @@ const CustomChartTooltip = ({ active, payload, selectedFixation }: any) => {
                   {entry.name}:
                 </span>
                 <span style={{ color: entry.stroke }} className="font-extrabold">
-                  {val.toFixed(2)}%
+                  {entry.value.toFixed(2)}%
                 </span>
               </div>
             );

@@ -227,12 +227,19 @@ document.addEventListener('DOMContentLoaded', () => {
         modal.classList.add('active');
         authErrorMsg.style.display = 'none';
         
+        const modalTitle = document.getElementById('modal-title-text');
         if (mode === 'login') {
             loginForm.style.display = 'block';
             registerForm.style.display = 'none';
+            if (showRegisterLink) showRegisterLink.style.display = 'block';
+            if (showLoginLink) showLoginLink.style.display = 'none';
+            if (modalTitle) modalTitle.textContent = 'Вход';
         } else {
             loginForm.style.display = 'none';
             registerForm.style.display = 'block';
+            if (showRegisterLink) showRegisterLink.style.display = 'none';
+            if (showLoginLink) showLoginLink.style.display = 'block';
+            if (modalTitle) modalTitle.textContent = 'Регистрация';
         }
     }
 
@@ -265,6 +272,10 @@ document.addEventListener('DOMContentLoaded', () => {
             loginForm.style.display = 'none';
             registerForm.style.display = 'block';
             authErrorMsg.style.display = 'none';
+            showRegisterLink.style.display = 'none';
+            if (showLoginLink) showLoginLink.style.display = 'block';
+            const modalTitle = document.getElementById('modal-title-text');
+            if (modalTitle) modalTitle.textContent = 'Регистрация';
         });
     }
 
@@ -273,6 +284,10 @@ document.addEventListener('DOMContentLoaded', () => {
             loginForm.style.display = 'block';
             registerForm.style.display = 'none';
             authErrorMsg.style.display = 'none';
+            showLoginLink.style.display = 'none';
+            if (showRegisterLink) showRegisterLink.style.display = 'block';
+            const modalTitle = document.getElementById('modal-title-text');
+            if (modalTitle) modalTitle.textContent = 'Вход';
         });
     }
 

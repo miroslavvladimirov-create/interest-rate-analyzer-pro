@@ -1,5 +1,5 @@
-import React, { useMemo } from 'react';
-import { BarChart, Bar, Cell, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
+import React, { useMemo, useState, useEffect } from 'react';
+import { BarChart, Bar, Cell, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, LabelList } from 'recharts';
 import { HelpCircle, PiggyBank, CalendarClock, Vault, Layers } from 'lucide-react';
 import KpiCard, { type KpiSideData } from './common/KpiCard';
 
@@ -76,7 +76,60 @@ const mockDepositHistory = [
   }
 ];
 
+const renderCustomLabel = (barColor: string) => (props: any) => {
+  const { x, y, width, value, payload } = props;
+  if (value === undefined || value === null) return null;
+
+  const val = Number(value);
+  const formattedValue = `${val.toFixed(2)}%`;
+  
+  let badgeBorderColor = barColor;
+  if (payload && (payload.name === 'Еврозона' || payload.name === 'EA' || payload.name === 'U2')) {
+    badgeBorderColor = '#0ea5e9';
+  } else if (payload && (payload.name === 'България' || payload.name === 'BG')) {
+    badgeBorderColor = '#10b981';
+  }
+
+  const badgeWidth = 32;
+  const badgeHeight = 14;
+  const badgeX = x + width / 2 - badgeWidth / 2;
+  const badgeY = y - 18;
+
+  const pointerPath = `M ${x + width / 2 - 3} ${badgeY + badgeHeight} L ${x + width / 2} ${badgeY + badgeHeight + 3} L ${x + width / 2 + 3} ${badgeY + badgeHeight} Z`;
+
+  return (
+    <g style={{ pointerEvents: 'none' }}>
+      <path d={pointerPath} fill="#081d3f" />
+      <rect
+        x={badgeX}
+        y={badgeY}
+        width={badgeWidth}
+        height={badgeHeight}
+        rx={3}
+        fill="#081d3f"
+        stroke={badgeBorderColor}
+        strokeWidth={1}
+      />
+      <text
+        x={x + width / 2}
+        y={badgeY + badgeHeight / 2 + 1}
+        fill="#ffffff"
+        textAnchor="middle"
+        dominantBaseline="middle"
+        style={{ fontSize: '8px', fontWeight: 'bold' }}
+      >
+        {formattedValue}
+      </text>
+    </g>
+  );
+};
+
 export default function HouseholdDeposits({ ratesData, onAskAi }: HouseholdDepositsProps) {
+  // States for filters
+  const [selectedDate, setSelectedDate] = useState<string>('');
+  const [selectedCountries, setSelectedCountries] = useState<string[]>([]);
+  const [isCountryDropdownOpen, setIsCountryDropdownOpen] = useState(false);
+
   // Calculate spreads and dynamics inside the component based on the raw 20-year data
   const processedData = useMemo(() => {
     // Data is assumed to be sorted by date ascending
@@ -88,6 +141,32 @@ export default function HouseholdDeposits({ ratesData, onAskAi }: HouseholdDepos
       };
     });
   }, [ratesData]);
+
+  // Available dates list
+  const dates = useMemo(() => processedData.map(r => r.date), [processedData]);
+
+  // Set active selected date (fallback to latest date if not set or invalid)
+  const activeDate = selectedDate && dates.includes(selectedDate)
+    ? selectedDate
+    : (dates[dates.length - 1] || '');
+
+  // Extract active row for KPIs and charts
+  const activeRow = useMemo(() => {
+    return processedData.find(r => r.date === activeDate) || processedData[processedData.length - 1] || null;
+  }, [processedData, activeDate]);
+
+  // Auto-close country dropdown on click outside
+  useEffect(() => {
+    if (!isCountryDropdownOpen) return;
+    const handleOutsideClick = (e: MouseEvent) => {
+      const target = e.target as HTMLElement;
+      if (!target.closest('.country-select-container')) {
+        setIsCountryDropdownOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    return () => document.removeEventListener('mousedown', handleOutsideClick);
+  }, [isCountryDropdownOpen]);
 
   // Country code map to Bulgarian names
   const countryNameMap: Record<string, string> = {
@@ -138,9 +217,20 @@ export default function HouseholdDeposits({ ratesData, onAskAi }: HouseholdDepos
     'Люксембург': 'Люксембург'
   };
 
-  // Extract last row for KPIs
-  const lastData = processedData.length > 0 ? processedData[processedData.length - 1] : null;
-  const prevData = processedData.length > 1 ? processedData[processedData.length - 2] : null;
+  // Extract active row for KPIs (keep named lastData to minimize changes)
+  const lastData = activeRow;
+
+  // Find index of active row in processedData
+  const activeIndex = useMemo(() => {
+    if (!activeRow) return -1;
+    return processedData.findIndex(r => r.date === activeRow.date);
+  }, [processedData, activeRow]);
+
+  // Extract previous row for relative changes
+  const prevData = useMemo(() => {
+    if (activeIndex <= 0) return null;
+    return processedData[activeIndex - 1];
+  }, [processedData, activeIndex]);
 
   // Helper to extract a single rate value (preferring BG, then U2/EA, then raw key)
   const getRateValue = (row: any, key: string): number | undefined => {
@@ -258,6 +348,38 @@ export default function HouseholdDeposits({ ratesData, onAskAi }: HouseholdDepos
   const chart3Data = useMemo(() => getCountryDataList('over1y', 3.3), [lastData]);
   const chart4Data = useMemo(() => getCountryDataList('over2y', 3.5), [lastData]);
 
+  // Dynamic lists of unique countries
+  const allCountries = useMemo(() => {
+    const countriesSet = new Set<string>();
+    [chart1Data, chart2Data, chart3Data, chart4Data].forEach(series => {
+      series.forEach(item => {
+        if (item.name) countriesSet.add(item.name);
+      });
+    });
+    return Array.from(countriesSet).sort((a, b) => a.localeCompare(b, 'bg'));
+  }, [chart1Data, chart2Data, chart3Data, chart4Data]);
+
+  // Filtered datasets for rendering in charts
+  const filteredChart1Data = useMemo(() => {
+    if (selectedCountries.length === 0) return chart1Data;
+    return chart1Data.filter(item => selectedCountries.includes(item.name));
+  }, [chart1Data, selectedCountries]);
+
+  const filteredChart2Data = useMemo(() => {
+    if (selectedCountries.length === 0) return chart2Data;
+    return chart2Data.filter(item => selectedCountries.includes(item.name));
+  }, [chart2Data, selectedCountries]);
+
+  const filteredChart3Data = useMemo(() => {
+    if (selectedCountries.length === 0) return chart3Data;
+    return chart3Data.filter(item => selectedCountries.includes(item.name));
+  }, [chart3Data, selectedCountries]);
+
+  const filteredChart4Data = useMemo(() => {
+    if (selectedCountries.length === 0) return chart4Data;
+    return chart4Data.filter(item => selectedCountries.includes(item.name));
+  }, [chart4Data, selectedCountries]);
+
   const renderCountryChart = (title: string, data: any[], color: string) => (
     <div className="glass-panel p-4 flex flex-col h-[320px]">
       <div className="flex items-center justify-between mb-4 flex-shrink-0">
@@ -271,7 +393,7 @@ export default function HouseholdDeposits({ ratesData, onAskAi }: HouseholdDepos
       </div>
       <div className="flex-1 w-full min-h-0">
         <ResponsiveContainer width="100%" height="100%">
-          <BarChart data={data} margin={{ top: 10, right: 20, left: 0, bottom: 40 }}>
+          <BarChart data={data} margin={{ top: 25, right: 20, left: 0, bottom: 40 }}>
             <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.03)" vertical={false} />
             <XAxis 
               dataKey="name" 
@@ -302,6 +424,7 @@ export default function HouseholdDeposits({ ratesData, onAskAi }: HouseholdDepos
                 if (entry.name === 'България') cellColor = '#10b981'; // emerald green for bg
                 return <Cell key={`cell-${index}`} fill={cellColor} />;
               })}
+              <LabelList dataKey="value" content={renderCustomLabel(color)} />
             </Bar>
           </BarChart>
         </ResponsiveContainer>
@@ -327,6 +450,122 @@ export default function HouseholdDeposits({ ratesData, onAskAi }: HouseholdDepos
         </div>
       </div>
 
+      {/* Контролен панел с филтри */}
+      <div className="glass-panel grid grid-cols-1 sm:grid-cols-2 gap-4 p-4 border border-white/5 relative z-30">
+        {/* Избор на период */}
+        <div className="flex flex-col gap-2">
+          <span className="text-[10px] md:text-xs font-bold uppercase tracking-wider text-gray-300">
+            Избор на период (Месец/Година)
+          </span>
+          <div className="relative">
+            <select
+              value={activeDate}
+              onChange={(e) => setSelectedDate(e.target.value)}
+              className="w-full bg-[#081d3f]/60 text-white rounded-lg border border-white/10 p-2.5 focus:border-[var(--primary)] focus:ring-1 focus:ring-[var(--primary)] outline-none transition-all duration-300 text-sm font-semibold cursor-pointer appearance-none pr-10"
+              style={{ colorScheme: 'dark' }}
+            >
+              {processedData.map((row) => {
+                const dateLabel = new Date(row.date).toLocaleDateString('bg-BG', { month: 'long', year: 'numeric' });
+                return (
+                  <option key={row.date} value={row.date} className="bg-[#081d3f] text-white">
+                    {dateLabel}
+                  </option>
+                );
+              })}
+            </select>
+            <div className="absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none text-gray-400 text-xs">
+              ▼
+            </div>
+          </div>
+        </div>
+
+        {/* Избор на държави */}
+        <div className="flex flex-col gap-2">
+          <span className="text-[10px] md:text-xs font-bold uppercase tracking-wider text-gray-300">
+            Филтър по държави
+          </span>
+          <div className="relative country-select-container">
+            <button
+              type="button"
+              onClick={() => setIsCountryDropdownOpen(!isCountryDropdownOpen)}
+              className="w-full flex items-center justify-between bg-[#081d3f]/60 text-white rounded-lg border border-white/10 p-2.5 hover:border-[var(--primary)] focus:border-[var(--primary)] outline-none transition-all duration-300 text-sm font-semibold cursor-pointer text-left"
+            >
+              <span className="truncate">
+                {selectedCountries.length === 0 
+                  ? `Всички държави (${allCountries.length})` 
+                  : `Избрани: ${selectedCountries.length} държави`}
+              </span>
+              <span className="text-gray-400 text-xs ml-2 flex-shrink-0">
+                {isCountryDropdownOpen ? '▲' : '▼'}
+              </span>
+            </button>
+
+            {isCountryDropdownOpen && (
+              <div className="absolute left-0 right-0 mt-2 bg-[#0d131f] border border-white/10 rounded-lg shadow-2xl z-50 p-2.5">
+                <div className="flex justify-between items-center border-b border-white/5 pb-2 mb-2">
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedCountries([])}
+                      className="text-[10px] bg-white/5 hover:bg-white/10 text-white px-2.5 py-1 rounded transition-colors font-bold"
+                    >
+                      Всички ({allCountries.length})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedCountries(['България', 'Еврозона'])}
+                      className="text-[10px] bg-[var(--primary)]/10 hover:bg-[var(--primary)]/20 text-[var(--primary)] px-2.5 py-1 rounded transition-colors font-bold border border-[var(--primary)]/25"
+                    >
+                      България и Еврозона
+                    </button>
+                  </div>
+                  {selectedCountries.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedCountries([])}
+                      className="text-[10px] text-red-400 hover:text-red-300 font-bold"
+                    >
+                      Изчисти
+                    </button>
+                  )}
+                </div>
+                
+                {/* Списък с държави */}
+                <div className="grid grid-cols-2 gap-1.5 max-h-48 overflow-y-auto pr-1">
+                  {allCountries.map((country) => {
+                    const isChecked = selectedCountries.includes(country);
+                    return (
+                      <label 
+                        key={country}
+                        className={`flex items-center gap-2 px-2 py-1.5 rounded cursor-pointer text-xs transition-colors duration-150 ${
+                          isChecked 
+                            ? 'bg-[var(--primary)]/10 text-white font-semibold border border-[var(--primary)]/20' 
+                            : 'text-gray-300 hover:bg-white/5 border border-transparent'
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={isChecked}
+                          onChange={() => {
+                            setSelectedCountries(prev => 
+                              prev.includes(country) 
+                                ? prev.filter(c => c !== country) 
+                                : [...prev, country]
+                            );
+                          }}
+                          className="accent-[var(--primary)] cursor-pointer w-3.5 h-3.5 rounded"
+                        />
+                        <span className="truncate">{country}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
       {/* KPI Cards Header */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {topCards.map((card, idx) => (
@@ -336,10 +575,10 @@ export default function HouseholdDeposits({ ratesData, onAskAi }: HouseholdDepos
 
       {/* Main Charts Area: 2x2 Grid cross-sectional */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        {renderCountryChart("Композитен разход", chart1Data, "rgba(168,85,247,0.7)")}
-        {renderCountryChart("Депозити до 1 година", chart2Data, "rgba(19,177,91,0.7)")}
-        {renderCountryChart("Депозити от 1 до 2 години", chart3Data, "rgba(245,158,11,0.7)")}
-        {renderCountryChart("Депозити над 2 години", chart4Data, "rgba(14,165,233,0.7)")}
+        {renderCountryChart("Композитен разход", filteredChart1Data, "rgba(168,85,247,0.7)")}
+        {renderCountryChart("Депозити до 1 година", filteredChart2Data, "rgba(19,177,91,0.7)")}
+        {renderCountryChart("Депозити от 1 до 2 години", filteredChart3Data, "rgba(245,158,11,0.7)")}
+        {renderCountryChart("Депозити над 2 години", filteredChart4Data, "rgba(14,165,233,0.7)")}
       </div>
     </div>
   );
