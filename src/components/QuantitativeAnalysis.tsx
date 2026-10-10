@@ -78,6 +78,7 @@ export default function QuantitativeAnalysis({
   const [selectedMaturitySpread, setSelectedMaturitySpread] = useState<'2y_vs_upTo1y' | '1y_vs_upTo1y' | '2y_vs_over1y'>('2y_vs_upTo1y');
   const [convergenceChartType, setConvergenceChartType] = useState<'rates' | 'sigma' | 'zscores'>('rates');
   const [dotPlotMode, setDotPlotMode] = useState<'current' | '12m' | 'both'>('current');
+  const [matrixSortBy, setMatrixSortBy] = useState<'level' | 'proximity'>('level');
   const [hoveredCountryCode, setHoveredCountryCode] = useState<string | null>(null);
   const [isTableExpanded, setIsTableExpanded] = useState<boolean>(false);
   const [tableSortKey, setTableSortKey] = useState<string>('proximityRank');
@@ -375,7 +376,7 @@ export default function QuantitativeAnalysis({
     // 5. Define term premium metrics (rows)
     const premiumMetrics = [
       {
-        id: 'tp_1y_vs_upTo1y_curr', label: 'Текуща премия: Над 1г спрямо До 1г (пр.п.)', isPoints: true,
+        id: 'tp_1y_vs_upTo1y_curr', label: 'Текущ матуритетен спред: Над 1г спрямо До 1г (пр.п.)', isPoints: true,
         calc: (c: string) => {
           const s1 = over1ySeriesByCountry[c];
           const s2 = upTo1ySeriesByCountry[c];
@@ -384,7 +385,7 @@ export default function QuantitativeAnalysis({
         }
       },
       {
-        id: 'tp_2y_vs_upTo1y_curr', label: 'Текуща премия: Над 2г спрямо До 1г (пр.п.)', isPoints: true,
+        id: 'tp_2y_vs_upTo1y_curr', label: 'Текущ матуритетен спред: Над 2г спрямо До 1г (пр.п.)', isPoints: true,
         calc: (c: string) => {
           const s1 = over2ySeriesByCountry[c];
           const s2 = upTo1ySeriesByCountry[c];
@@ -393,7 +394,7 @@ export default function QuantitativeAnalysis({
         }
       },
       {
-        id: 'tp_2y_vs_over1y_curr', label: 'Текуща премия: Над 2г спрямо Над 1г (пр.п.)', isPoints: true,
+        id: 'tp_2y_vs_over1y_curr', label: 'Текущ матуритетен спред: Над 2г спрямо Над 1г (пр.п.)', isPoints: true,
         calc: (c: string) => {
           const s1 = over2ySeriesByCountry[c];
           const s2 = over1ySeriesByCountry[c];
@@ -429,7 +430,7 @@ export default function QuantitativeAnalysis({
         }
       },
       {
-        id: 'tp_1y_vs_upTo1y_chg3', label: 'Промяна на премията за 3 месеца (Над 1г спрямо До 1г)', isPoints: true,
+        id: 'tp_1y_vs_upTo1y_chg3', label: 'Промяна на спреда за 3 месеца (Над 1г спрямо До 1г)', isPoints: true,
         calc: (c: string) => {
           const s1 = over1ySeriesByCountry[c];
           const s2 = upTo1ySeriesByCountry[c];
@@ -438,7 +439,7 @@ export default function QuantitativeAnalysis({
         }
       },
       {
-        id: 'tp_2y_vs_upTo1y_chg3', label: 'Промяна на премията за 3 месеца (Над 2г спрямо До 1г)', isPoints: true,
+        id: 'tp_2y_vs_upTo1y_chg3', label: 'Промяна на спреда за 3 месеца (Над 2г спрямо До 1г)', isPoints: true,
         calc: (c: string) => {
           const s1 = over2ySeriesByCountry[c];
           const s2 = upTo1ySeriesByCountry[c];
@@ -447,7 +448,7 @@ export default function QuantitativeAnalysis({
         }
       },
       {
-        id: 'tp_2y_vs_over1y_chg3', label: 'Промяна на премията за 3 месеца (Над 2г спрямо Над 1г)', isPoints: true,
+        id: 'tp_2y_vs_over1y_chg3', label: 'Промяна на спреда за 3 месеца (Над 2г спрямо Над 1г)', isPoints: true,
         calc: (c: string) => {
           const s1 = over2ySeriesByCountry[c];
           const s2 = over1ySeriesByCountry[c];
@@ -456,7 +457,7 @@ export default function QuantitativeAnalysis({
         }
       },
       {
-        id: 'tp_1y_vs_upTo1y_chg12', label: 'Промяна на премията за 12 месеца (Над 1г спрямо До 1г)', isPoints: true,
+        id: 'tp_1y_vs_upTo1y_chg12', label: 'Промяна на спреда за 12 месеца (Над 1г спрямо До 1г)', isPoints: true,
         calc: (c: string) => {
           const s1 = over1ySeriesByCountry[c];
           const s2 = upTo1ySeriesByCountry[c];
@@ -465,7 +466,7 @@ export default function QuantitativeAnalysis({
         }
       },
       {
-        id: 'tp_2y_vs_upTo1y_chg12', label: 'Промяна на премията за 12 месеца (Над 2г спрямо До 1г)', isPoints: true,
+        id: 'tp_2y_vs_upTo1y_chg12', label: 'Промяна на спреда за 12 месеца (Над 2г спрямо До 1г)', isPoints: true,
         calc: (c: string) => {
           const s1 = over2ySeriesByCountry[c];
           const s2 = upTo1ySeriesByCountry[c];
@@ -474,7 +475,7 @@ export default function QuantitativeAnalysis({
         }
       },
       {
-        id: 'tp_2y_vs_over1y_chg12', label: 'Промяна на премията за 12 месеца (Над 2г спрямо Над 1г)', isPoints: true,
+        id: 'tp_2y_vs_over1y_chg12', label: 'Промяна на спреда за 12 месеца (Над 2г спрямо Над 1г)', isPoints: true,
         calc: (c: string) => {
           const s1 = over2ySeriesByCountry[c];
           const s2 = over1ySeriesByCountry[c];
@@ -514,13 +515,13 @@ export default function QuantitativeAnalysis({
       });
 
       const promptText = `
-      Вие сте опитен финансов аналитик. Анализирайте следните данни от изчислителната матрица за ${viewMode === 'absolute' ? 'Лихвени спредове спрямо Еврозоната' : 'Срочни премии (наклони на кривите)'} по ${activeSubTab === 'deposits' ? 'депозити' : 'кредити'} към период ${formatMonthYearBg(selectedDate)}.
+      Вие сте опитен финансов аналитик. Анализирайте следните данни от изчислителната матрица за ${viewMode === 'absolute' ? 'Лихвени спредове спрямо Еврозоната' : 'Матуритетни спредове (наклони на кривите)'} по ${activeSubTab === 'deposits' ? 'депозити' : 'кредити'} към период ${formatMonthYearBg(selectedDate)}.
       
       Данни за държавите:
       ${JSON.stringify(dataSummary, null, 2)}
       
       Моля, изгответе професионален и структуриран макроикономически коментар (до 250 думи) на български език, който ЗАДЪЛЖИТЕЛНО да бъде фокусно ориентиран върху:
-      1. Анализ на България (BG) и нейната позиция спрямо Еврозоната (EZ/U2) (какъв е спредът/премията и отклонението на страната).
+      1. Анализ на България (BG) и нейната позиция спрямо Еврозоната (EZ/U2) (какъв е матуритетният спред и отклонението на страната).
       2. Мястото на България в класирането сред останалите държави в извадката (в коя част на спектъра на сближаване се намира страната).
       3. Макроикономически изводи за степента на пазарна интеграция и конвергенция на българските лихвени нива.
       
@@ -681,7 +682,7 @@ export default function QuantitativeAnalysis({
             ) : (
               <div className="flex flex-col items-center justify-center p-6 text-center">
                 <p className="text-xs text-gray-400 mb-4">
-                  Всички данни за {viewMode === 'absolute' ? 'спредовете' : 'срочните премии'} са подготвени. Натиснете бутона за стартиране на Gemini анализа:
+                  Всички данни за {viewMode === 'absolute' ? 'спредовете' : 'матуритетните спредове'} са подготвени. Натиснете бутона за стартиране на Gemini анализа:
                 </p>
                 <button
                   onClick={handleRunAiAnalysis}
@@ -749,7 +750,7 @@ export default function QuantitativeAnalysis({
           <div className="flex gap-4 items-center flex-wrap">
             <h2 className="text-lg font-bold uppercase tracking-wider flex items-center gap-2" style={{ color: '#ffffff' }}>
               <span className="w-2 h-4 bg-[var(--primary)] rounded-full"></span>
-              {viewMode === 'absolute' ? 'Спредове' : 'Срочни премии'} {activeSubTab === 'deposits' ? 'по депозити' : 'по кредити'}
+              {viewMode === 'absolute' ? 'Спредове' : 'Матуритетни спредове'} {activeSubTab === 'deposits' ? 'по депозити' : 'по кредити'}
             </h2>
             {viewMode === 'absolute' && (
               <select 
@@ -805,7 +806,7 @@ export default function QuantitativeAnalysis({
               }`}
               style={{ transition: 'var(--transition-normal)' }}
             >
-              Срочни премии
+              Матуритетни спредове
             </button>
           </div>
         </div>
@@ -1009,7 +1010,7 @@ export default function QuantitativeAnalysis({
       Object.keys(row).forEach(k => {
         if (k.startsWith(prefix)) {
           const code = k.replace(prefix, '');
-          if (code && !code.includes('EMPTY') && !code.includes('empty') && !code.startsWith('_') && code !== 'date' && code.length >= 2) {
+          if (code && !code.includes('EMPTY') && !code.includes('empty') && !code.startsWith('_') && !code.includes('volume') && !code.includes('vol') && code !== 'date' && code.length >= 2) {
             countries.add(code);
           }
         }
@@ -1289,28 +1290,22 @@ export default function QuantitativeAnalysis({
     // ECB Sigma-Convergence & Country Contribution calculation for the selected period
     const currentPeriodRow = filteredConvDataset[filteredConvDataset.length - 1];
     
-    // Filter Eurozone countries (members only, excluding aggregate U2 and BG/non-EZ)
-    let rawEzCountryCodes = availableCountries.filter(c => c !== 'U2' && c !== 'BG' && c !== 'България' && c !== 'Еврозона');
+    // Individual member countries pool (excluding aggregate U2 and Еврозона)
+    const allIndividualCountryCodes = availableCountries.filter(c => 
+      c !== 'U2' && c !== 'Еврозона' && !c.includes('volume') && !c.includes('vol')
+    );
     
-    // Convert to balanced panel: keep only countries that have valid data in all rows of filteredConvDataset
-    let balancedCountryCodes = rawEzCountryCodes;
-    if (filteredConvDataset && filteredConvDataset.length > 0) {
-      balancedCountryCodes = rawEzCountryCodes.filter(code => 
-        filteredConvDataset.every(row => getCountryValue(row, code) !== null)
-      );
-    }
-    
-    // Fallback: If balanced panel has too few countries (e.g. < 2), keep countries with valid data in the latest month
-    const latestRow = filteredConvDataset?.[filteredConvDataset.length - 1];
-    if (balancedCountryCodes.length < 2 && latestRow) {
-      balancedCountryCodes = rawEzCountryCodes.filter(code => getCountryValue(latestRow, code) !== null);
-    }
-    
-    const ezCountryCodes = balancedCountryCodes;
+    // Panel countries for Leave-One-Out: strictly all individual countries EXCEPT the selected focus country (bgCode)
+    const rawPanelCountryCodes = allIndividualCountryCodes.filter(c => c !== bgCode);
+
+    // Filter panel countries that have valid data in the current period
+    const currentPanelCountries = rawPanelCountryCodes.filter(code => {
+      const val = getCountryValue(currentPeriodRow, code);
+      return val !== null && (viewMode === 'premiums' || val > 0);
+    });
+
     const ezRates = currentPeriodRow 
-      ? ezCountryCodes
-          .map(code => getCountryValue(currentPeriodRow, code))
-          .filter((r): r is number => r !== null)
+      ? currentPanelCountries.map(code => getCountryValue(currentPeriodRow, code) as number)
       : [];
     const ezCount = ezRates.length;
     const rawU2Curr = getCountryValue(currentPeriodRow, u2Code);
@@ -1330,9 +1325,9 @@ export default function QuantitativeAnalysis({
       const dateStr = row.date;
       const displayDate = formatTick(dateStr);
       
-      const rates = ezCountryCodes
+      const rates = rawPanelCountryCodes
         .map(code => getCountryValue(row, code))
-        .filter((r): r is number => r !== null);
+        .filter((r): r is number => r !== null && (viewMode === 'premiums' || r > 0));
       const count = rates.length;
       
       let mean: number | null = null;
@@ -1348,10 +1343,10 @@ export default function QuantitativeAnalysis({
           sigma = Math.sqrt(variance);
           cv = Math.abs(mean) > 0 ? (sigma / Math.abs(mean)) * 100 : 0;
           
-          // Leave-one-out Z-score for comparison country (e.g. BG)
-          const bgVal = getCountryValue(row, bgCode);
-          if (bgVal !== null) {
-            bgZ = (bgVal - mean) / sigma;
+          // Leave-one-out Z-score for focus country (bgCode)
+          const focusVal = getCountryValue(row, bgCode);
+          if (focusVal !== null && (viewMode === 'premiums' || focusVal > 0)) {
+            bgZ = (focusVal - mean) / sigma;
           }
         }
       }
@@ -1455,26 +1450,38 @@ export default function QuantitativeAnalysis({
     const maxZRow = maxZItem ? activeConvDataset.find((r: any) => r.date === maxZItem.date) : null;
     const maxZBgVol = maxZRow?.[`${convergenceMaturity}_volume_${bgCode}`] ?? maxZRow?.[`${convergenceMaturity}_vol_${bgCode}`] ?? null;
 
-    // 1. Eurozone Panel Countries ONLY (without BG/non-EZ)
-    const ezCountryDataList = rawEzCountryCodes.map(code => {
-      const rate = getCountryValue(currentPeriodRow, code);
-      if (rate === null || (viewMode === 'absolute' && rate <= 0)) return null;
+    // 1. Comparison Panel Countries (all countries EXCEPT the focus country)
+    const ezCountryDataList = currentPanelCountries.map(code => {
+      const rate = getCountryValue(currentPeriodRow, code) as number;
       const spread = rate - ezMean;
       const zScore = ezSigma > 0 ? spread / ezSigma : 0;
       const absZ = Math.abs(zScore);
       const sqDev = Math.pow(rate - ezMean, 2);
       return { code, rate, spread, zScore, absZ, sqDev };
-    }).filter((item): item is NonNullable<typeof item> => item !== null);
+    });
 
     const totalEzSqDev = ezCountryDataList.reduce((sum, item) => sum + item.sqDev, 0);
     const negTpCount = ezCountryDataList.filter(item => item.rate < 0).length;
 
-    // Two separate ranks for Eurozone: Rate Rank (descending) & Proximity Rank (absZ ascending)
-    const sortedEzByRate = [...ezCountryDataList].sort((a, b) => b.rate - a.rate);
-    const sortedEzByProximity = [...ezCountryDataList].sort((a, b) => a.absZ - b.absZ);
+    // 2. Focus country evaluated leave-one-out against the panel
+    const focusRateCurrent = getCountryValue(currentPeriodRow, bgCode);
+    const hasFocusRate = focusRateCurrent !== null && (viewMode === 'premiums' || focusRateCurrent > 0);
+    const focusSpread = hasFocusRate ? focusRateCurrent! - ezMean : 0;
+    const focusZ = (hasFocusRate && ezSigma > 0) ? focusSpread / ezSigma : 0;
+    const focusAbsZ = Math.abs(focusZ);
+
+    // Complete evaluation list for unified ranking (Panel countries + Focus country):
+    const allEvaluatedCountries = [
+      ...ezCountryDataList,
+      ...(hasFocusRate ? [{ code: bgCode, rate: focusRateCurrent!, spread: focusSpread, zScore: focusZ, absZ: focusAbsZ, sqDev: Math.pow(focusSpread, 2) }] : [])
+    ];
+
+    const sortedByRate = [...allEvaluatedCountries].sort((a, b) => b.rate - a.rate);
+    const sortedByProximity = [...allEvaluatedCountries].sort((a, b) => a.absZ - b.absZ);
+    const totalPanelCountriesCount = allEvaluatedCountries.length;
 
     const ezCountryAnalysisList = ezCountryDataList.map(item => {
-      // Contribution to variance (strictly summing to 100.0% over EZ panel countries)
+      // Contribution to variance (strictly summing to 100.0% over panel countries)
       const weight = totalEzSqDev > 0 ? (item.sqDev / totalEzSqDev) * 100 : 0;
       let classification: 'green' | 'yellow' | 'red' = 'green';
       if (item.absZ < 1) {
@@ -1484,13 +1491,12 @@ export default function QuantitativeAnalysis({
       } else {
         classification = 'red';
       }
-      const rateRank = sortedEzByRate.findIndex(x => x.code === item.code) + 1;
-      const proximityRank = sortedEzByProximity.findIndex(x => x.code === item.code) + 1;
+      const rateRank = sortedByRate.findIndex(x => x.code === item.code) + 1;
+      const proximityRank = sortedByProximity.findIndex(x => x.code === item.code) + 1;
       return { ...item, weight, classification, rateRank, proximityRank, isComparison: false };
     });
 
     // 2. Comparison country (e.g. BG) evaluated against EZ panel (out of sample)
-    const bgRateCurrent = getCountryValue(currentPeriodRow, bgCode);
     let bgAnalysisItem: {
       code: string;
       rate: number;
@@ -1505,23 +1511,20 @@ export default function QuantitativeAnalysis({
       isComparison: boolean;
     } | null = null;
 
-    if (bgRateCurrent !== null && (viewMode === 'premiums' || bgRateCurrent > 0)) {
-      const bgSpread = bgRateCurrent - ezMean;
-      const bgZ = ezSigma > 0 ? bgSpread / ezSigma : 0;
-      const bgAbsZ = Math.abs(bgZ);
-      const bgRateRank = sortedEzByRate.filter(item => item.rate > bgRateCurrent).length + 1;
-      const bgProximityRank = sortedEzByProximity.filter(item => item.absZ < bgAbsZ).length + 1;
+    if (hasFocusRate) {
+      const rateRank = sortedByRate.findIndex(x => x.code === bgCode) + 1;
+      const proximityRank = sortedByProximity.findIndex(x => x.code === bgCode) + 1;
       bgAnalysisItem = {
         code: bgCode,
-        rate: bgRateCurrent,
-        spread: bgSpread,
-        zScore: bgZ,
-        absZ: bgAbsZ,
-        sqDev: Math.pow(bgRateCurrent - ezMean, 2),
+        rate: focusRateCurrent!,
+        spread: focusSpread,
+        zScore: focusZ,
+        absZ: focusAbsZ,
+        sqDev: Math.pow(focusSpread, 2),
         weight: null, // Out-of-sample!
         classification: 'comparison',
-        rateRank: bgRateRank,
-        proximityRank: bgProximityRank,
+        rateRank,
+        proximityRank,
         isComparison: true
       };
     }
@@ -1533,7 +1536,6 @@ export default function QuantitativeAnalysis({
       : null;
 
     const deltaAbsZ = (has12mZ && bgAnalysisItem) ? Math.abs(currentZ) - Math.abs(z12Ago) : null;
-    const totalPanelCountriesCount = ezCountryDataList.length + (bgAnalysisItem ? 1 : 0);
 
     // 12 Months Ago baseline for ALL countries (for Dot Plot & 12M comparison)
     const period12AgoRow = filteredConvDataset.length >= 13 ? filteredConvDataset[filteredConvDataset.length - 13] : null;
@@ -1585,13 +1587,67 @@ export default function QuantitativeAnalysis({
       };
     }
 
+    // 24-Month Leave-One-Out Rank History for Focus Country (for Ribbon Sparkline)
+    const last24Rows = filteredConvDataset.slice(-24);
+    const rankHistory24m = last24Rows.map(row => {
+      const date = row.date;
+      const focusVal = getCountryValue(row, bgCode);
+      if (focusVal === null) return { date, rateRank: null, proximityRank: null, total: 0 };
+
+      const panelVals: { code: string; val: number }[] = [];
+      for (const c of rawPanelCountryCodes) {
+        const v = getCountryValue(row, c);
+        if (v !== null) panelVals.push({ code: c, val: v });
+      }
+
+      if (panelVals.length < 5) return { date, rateRank: null, proximityRank: null, total: 0 };
+
+      const n = panelVals.length;
+      const mean = panelVals.reduce((sum, item) => sum + item.val, 0) / n;
+      const variance = panelVals.reduce((sum, item) => sum + Math.pow(item.val - mean, 2), 0) / (n - 1);
+      const sigma = Math.sqrt(variance);
+
+      const allEval = [
+        ...panelVals.map(p => ({
+          code: p.code,
+          val: p.val,
+          absZ: sigma > 0 ? Math.abs((p.val - mean) / sigma) : 0
+        })),
+        {
+          code: bgCode,
+          val: focusVal,
+          absZ: sigma > 0 ? Math.abs((focusVal - mean) / sigma) : 0
+        }
+      ];
+
+      const sortedByRate = [...allEval].sort((a, b) => b.val - a.val);
+      const sortedByProx = [...allEval].sort((a, b) => a.absZ - b.absZ);
+
+      const rRank = sortedByRate.findIndex(x => x.code === bgCode) + 1;
+      const pRank = sortedByProx.findIndex(x => x.code === bgCode) + 1;
+
+      return {
+        date,
+        rateRank: rRank,
+        proximityRank: pRank,
+        total: allEval.length
+      };
+    });
+
     const allDotPlotCountries = (bgCountryWith12m ? [...ezCountriesWith12m, bgCountryWith12m] : [...ezCountriesWith12m]).map(c => ({
       ...c,
       dummy: 0
     }));
 
-    // Sorted for the Dot Plot: ascending by Z-score (lowest/negative at top or bottom)
+    // Sorted for the Matrix:
+    // "По ниво" (default): sorted by Z
+    // "По близост": sorted by |Z| ascending (closest to center at top)
     const sortedDotPlotData = [...allDotPlotCountries].sort((a, b) => {
+      if (matrixSortBy === 'proximity') {
+        const aAbsZ = dotPlotMode === '12m' && a.z12Ago !== null ? Math.abs(a.z12Ago) : Math.abs(a.zScore);
+        const bAbsZ = dotPlotMode === '12m' && b.z12Ago !== null ? Math.abs(b.z12Ago) : Math.abs(b.zScore);
+        return aAbsZ - bAbsZ;
+      }
       if (dotPlotMode === '12m') {
         const aZ = a.z12Ago ?? a.zScore;
         const bZ = b.z12Ago ?? b.zScore;
@@ -1683,12 +1739,12 @@ export default function QuantitativeAnalysis({
       const headers = [
         'Държава',
         'Код',
-        viewMode === 'absolute' ? 'Лихва (%)' : 'Срочна премия (пр.п.)',
+        viewMode === 'absolute' ? 'Лихва (%)' : 'Матуритетен спред (пр.п.)',
         'Спред спрямо средното (пр.п.)',
         'Z-score',
         '|Z|',
         'Принос към дисперсията (%)',
-        viewMode === 'absolute' ? 'Ранг (Лихва)' : 'Ранг (Премия)',
+        viewMode === 'absolute' ? 'Ранг (Лихва)' : 'Ранг (Спред)',
         'Ранг (|Z|)',
         'Z-score преди 12м',
         'Промяна на |Z|'
@@ -1769,7 +1825,7 @@ export default function QuantitativeAnalysis({
                 >
                   {availableCountries.filter(c => c !== 'U2' && c !== 'Еврозона').map(c => (
                     <option key={c} value={c} className="bg-[#0d131f]">
-                      {c === 'BG' ? 'България (BG)' : c}
+                      {getCountryNameBg(c)} ({c})
                     </option>
                   ))}
                 </select>
@@ -1795,7 +1851,7 @@ export default function QuantitativeAnalysis({
 
               {viewMode === 'premiums' && (
                 <div className="flex items-center gap-2">
-                  <span className="text-xs text-gray-400 font-semibold">Срочна премия:</span>
+                  <span className="text-xs text-gray-400 font-semibold">Матуритетен спред:</span>
                   <select 
                     value={selectedMaturitySpread}
                     onChange={(e) => setSelectedMaturitySpread(e.target.value as any)}
@@ -1833,7 +1889,7 @@ export default function QuantitativeAnalysis({
                 }`}
                 style={{ transition: 'var(--transition-normal)' }}
               >
-                Срочни премии
+                Матуритетни спредове
               </button>
             </div>
           </div>
@@ -1842,15 +1898,27 @@ export default function QuantitativeAnalysis({
         {/* Stats Grid */}
         {viewMode === 'absolute' ? (
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div className="bg-[#0d131f] border border-[#13b15b]/20 hover:border-[#13b15b]/50 rounded-xl p-5 shadow-[0_4px_20px_-2px_rgba(19,177,91,0.05)] transition-all duration-300 flex flex-col items-center justify-center text-center">
+            <div className="bg-[#0d131f] border border-[#13b15b]/20 hover:border-[#13b15b]/50 rounded-xl p-4 sm:p-5 shadow-[0_4px_20px_-2px_rgba(19,177,91,0.05)] transition-all duration-300 flex flex-col items-center justify-center text-center">
               <span className="text-xs text-gray-300 font-bold uppercase tracking-wider block mb-2 w-full text-center">Текущ лихвен спред</span>
-              <div className="flex items-center justify-center gap-2 w-full mb-1">
-                <span className="text-2xl font-extrabold text-white">
-                  {currentSpread !== null ? (currentSpread > 0 ? `+${currentSpread.toFixed(2)}` : currentSpread.toFixed(2)) : '—'} пр.п.
-                </span>
+              <div className="flex flex-wrap items-center justify-center gap-4 w-full mb-1">
+                <div className="flex flex-col items-center">
+                  <span className="text-[10px] uppercase font-bold text-gray-400">Спрямо U2 (ЕЦБ)</span>
+                  <span className="text-xl font-extrabold text-white">
+                    {currentSpread !== null ? (currentSpread > 0 ? `+${currentSpread.toFixed(2)}` : currentSpread.toFixed(2)) : '—'} пр.п.
+                  </span>
+                  <span className="text-[10px] text-gray-400">U2 = {targetEzRate !== null ? `${targetEzRate.toFixed(2)}%` : '—'}</span>
+                </div>
+                <div className="w-px h-8 bg-white/10 hidden sm:block" />
+                <div className="flex flex-col items-center">
+                  <span className="text-[10px] uppercase font-bold text-emerald-400">Спрямо ЕЗ без {bgCode}</span>
+                  <span className="text-xl font-extrabold text-[#13b15b]">
+                    {targetBgRate !== null && ezMean !== null ? ((targetBgRate - ezMean) > 0 ? `+${(targetBgRate - ezMean).toFixed(2)}` : (targetBgRate - ezMean).toFixed(2)) : '—'} пр.п.
+                  </span>
+                  <span className="text-[10px] text-gray-400">μ = {ezMean !== null ? `${ezMean.toFixed(2)}%` : '—'}</span>
+                </div>
               </div>
-              <p className="text-xs text-gray-400 mt-2 w-full text-center">
-                Разлика спрямо агрегат ЕЦБ (U2) ({targetEzRate !== null ? `${targetEzRate.toFixed(2)}%` : '—'}) към {formatMonthYearBg(targetPeriodRow?.date || selectedDate)}
+              <p className="text-[10px] text-gray-400 mt-2 w-full text-center leading-tight">
+                * Агрегатът U2 съдържа и самата {bgCode} (претеглена по обеми); „ЕЗ без {bgCode}“ е непретеглено средно на останалите {ezCount} държави.
               </p>
             </div>
 
@@ -1889,27 +1957,39 @@ export default function QuantitativeAnalysis({
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div className="bg-[#0d131f] border border-[#13b15b]/20 hover:border-[#13b15b]/50 rounded-xl p-5 shadow-[0_4px_20px_-2px_rgba(19,177,91,0.05)] transition-all duration-300 flex flex-col items-center justify-center text-center">
-              <span className="text-xs text-gray-300 font-bold uppercase tracking-wider block mb-2 w-full text-center">Срочна премия (Разлика)</span>
-              <div className="flex items-center justify-center gap-2 w-full mb-1">
-                <span className="text-2xl font-extrabold text-white">
-                  {tpDifference > 0 ? `+${tpDifference.toFixed(2)}` : tpDifference.toFixed(2)} пр.п.
-                </span>
+            <div className="bg-[#0d131f] border border-[#13b15b]/20 hover:border-[#13b15b]/50 rounded-xl p-4 sm:p-5 shadow-[0_4px_20px_-2px_rgba(19,177,91,0.05)] transition-all duration-300 flex flex-col items-center justify-center text-center">
+              <span className="text-xs text-gray-300 font-bold uppercase tracking-wider block mb-2 w-full text-center">Матуритетен спред (Разлика)</span>
+              <div className="flex flex-wrap items-center justify-center gap-4 w-full mb-1">
+                <div className="flex flex-col items-center">
+                  <span className="text-[10px] uppercase font-bold text-gray-400">Спрямо U2 (ЕЦБ)</span>
+                  <span className="text-xl font-extrabold text-white">
+                    {tpDifference > 0 ? `+${tpDifference.toFixed(2)}` : tpDifference.toFixed(2)} пр.п.
+                  </span>
+                  <span className="text-[10px] text-gray-400">U2 = {chartData.length > 0 && chartData[chartData.length-1]?.tpEz != null ? `${chartData[chartData.length-1].tpEz!.toFixed(2)}%` : '—'}</span>
+                </div>
+                <div className="w-px h-8 bg-white/10 hidden sm:block" />
+                <div className="flex flex-col items-center">
+                  <span className="text-[10px] uppercase font-bold text-emerald-400">Спрямо ЕЗ без {bgCode}</span>
+                  <span className="text-xl font-extrabold text-[#13b15b]">
+                    {chartData.length > 0 && chartData[chartData.length-1]?.tpBg != null && ezMean !== null ? (((chartData[chartData.length-1].tpBg! - ezMean)) > 0 ? `+${(chartData[chartData.length-1].tpBg! - ezMean).toFixed(2)}` : (chartData[chartData.length-1].tpBg! - ezMean).toFixed(2)) : '—'} пр.п.
+                  </span>
+                  <span className="text-[10px] text-gray-400">μ = {ezMean !== null ? `${ezMean > 0 ? '+' : ''}${ezMean.toFixed(2)} пр.п.` : '—'}</span>
+                </div>
               </div>
-              <p className="text-xs text-gray-400 mt-2 w-full text-center">
-                Премия у нас ({chartData[chartData.length-1]?.tpBg != null ? chartData[chartData.length-1].tpBg?.toFixed(2) : '—'}%) спрямо Еврозоната ({chartData[chartData.length-1]?.tpEz != null ? chartData[chartData.length-1].tpEz?.toFixed(2) : '—'}%)
+              <p className="text-[10px] text-gray-400 mt-2 w-full text-center leading-tight">
+                * Матуритетен спред на {bgCode} ({chartData.length > 0 && chartData[chartData.length-1]?.tpBg != null ? `${chartData[chartData.length-1].tpBg! > 0 ? '+' : ''}${chartData[chartData.length-1].tpBg!.toFixed(2)}` : '—'} пр.п.) спрямо U2 и спрямо непретеглената средна на останалите {ezCount} държави.
               </p>
             </div>
 
             <div className="bg-[#0d131f] border border-[#13b15b]/20 hover:border-[#13b15b]/50 rounded-xl p-5 shadow-[0_4px_20px_-2px_rgba(19,177,91,0.05)] transition-all duration-300 flex flex-col items-center justify-center text-center">
-              <span className="text-xs text-gray-300 font-bold uppercase tracking-wider block mb-2 w-full text-center">Средна 12М срочна премия</span>
+              <span className="text-xs text-gray-300 font-bold uppercase tracking-wider block mb-2 w-full text-center">Среден 12М матуритетен спред</span>
               <div className="flex items-center justify-center gap-2 w-full mb-1">
                 <span className="text-2xl font-extrabold text-[#13b15b]">
                   {avg12TpSpread > 0 ? `+${avg12TpSpread.toFixed(2)}` : avg12TpSpread.toFixed(2)} пр.п.
                 </span>
               </div>
               <p className="text-xs text-gray-400 mt-2 w-full text-center">
-                Средна стойност на срочната премия за последните 12 месеца
+                Средна стойност на матуритетния спред за последните 12 месеца
               </p>
             </div>
 
@@ -1987,7 +2067,7 @@ export default function QuantitativeAnalysis({
                   <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-4">
                     <h3 className="text-sm font-bold uppercase tracking-wider flex items-center gap-2 m-0 !text-white" style={{ color: '#ffffff' }}>
                       <span className="w-1.5 h-3 bg-[var(--primary)] rounded-full"></span>
-                      Конвергенция на лихвените нива {convergenceDatasetType === 'deposits' ? 'по депозити' : 'по кредити'}: {bgCode} vs Еврозона
+                      Конвергенция на лихвените нива {convergenceDatasetType === 'deposits' ? 'по депозити' : 'по кредити'}: {getCountryNameBg(bgCode)} ({bgCode}) vs Еврозона
                     </h3>
                     {/* Timeframe Selector inside Chart 1 */}
                     <div className="flex bg-[#0d131f]/60 rounded-xl p-1 border border-[#13b15b]/20 shadow-md gap-1 flex-shrink-0">
@@ -2045,7 +2125,7 @@ export default function QuantitativeAnalysis({
                           labelFormatter={tooltipLabelFormatter}
                         />
                         <Legend wrapperStyle={{ fontSize: '10px', marginTop: '10px' }} />
-                        <Line type="monotone" name={`${bgCode} лихва (%)`} dataKey="rateBg" stroke="#13b15b" strokeWidth={2.5} dot={false} activeDot={{ r: 6 }} connectNulls={false} />
+                        <Line type="monotone" name={`${getCountryNameBg(bgCode)} (${bgCode}) лихва (%)`} dataKey="rateBg" stroke="#13b15b" strokeWidth={2.5} dot={false} activeDot={{ r: 6 }} connectNulls={false} />
                         <Line type="monotone" name="Еврозона (%)" dataKey="rateEz" stroke="#0859c6" strokeWidth={2} dot={false} connectNulls={false} />
                         <Line type="monotone" name="Лихвен спред (пр.п.)" dataKey="spread" stroke="#f43f5e" strokeWidth={1.5} strokeDasharray="4 4" dot={false} connectNulls={false} />
                       </LineChart>
@@ -2063,7 +2143,7 @@ export default function QuantitativeAnalysis({
                   <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-4">
                     <h3 className="text-sm font-bold uppercase tracking-wider flex items-center gap-2 m-0 !text-white" style={{ color: '#ffffff' }}>
                       <span className="w-1.5 h-3 bg-[var(--primary)] rounded-full"></span>
-                      Динамика на срочните премии {convergenceDatasetType === 'deposits' ? 'по депозити' : 'по кредити'} ({selectedMaturitySpread === '2y_vs_upTo1y' ? 'Над 2г. спрямо До 1г.' : selectedMaturitySpread === '1y_vs_upTo1y' ? 'Над 1г. спрямо До 1г.' : 'Над 2г. спрямо Над 1г.'})
+                      Динамика на матуритетните спредове {convergenceDatasetType === 'deposits' ? 'по депозити' : 'по кредити'} ({selectedMaturitySpread === '2y_vs_upTo1y' ? 'Над 2г. спрямо До 1г.' : selectedMaturitySpread === '1y_vs_upTo1y' ? 'Над 1г. спрямо До 1г.' : 'Над 2г. спрямо Над 1г.'})
                     </h3>
                     {/* Timeframe Selector inside Chart 2 */}
                     <div className="flex bg-[#0d131f]/60 rounded-xl p-1 border border-[#13b15b]/20 shadow-md gap-1 flex-shrink-0">
@@ -2121,7 +2201,7 @@ export default function QuantitativeAnalysis({
                           labelFormatter={tooltipLabelFormatter}
                         />
                         <Legend wrapperStyle={{ fontSize: '10px', marginTop: '10px' }} />
-                        <Line type="monotone" name={`${bgCode} спред (%)`} dataKey="tpBg" stroke="#00d8d6" strokeWidth={2.5} dot={false} connectNulls={false} />
+                        <Line type="monotone" name={`${getCountryNameBg(bgCode)} (${bgCode}) спред (%)`} dataKey="tpBg" stroke="#00d8d6" strokeWidth={2.5} dot={false} connectNulls={false} />
                         <Line type="monotone" name="Еврозона спред (%)" dataKey="tpEz" stroke="#8c7ae6" strokeWidth={2} dot={false} connectNulls={false} />
                         <Line type="monotone" name="Разлика в спреда (пр.п.)" dataKey="tpSpread" stroke="#f5cd79" strokeWidth={1.5} strokeDasharray="4 4" dot={false} connectNulls={false} />
                       </LineChart>
@@ -2235,7 +2315,7 @@ export default function QuantitativeAnalysis({
                       Стандартизирани отклонения по държави (Z-scores) към {formatMonthYearBg(selectedDate)}
                     </h3>
                     <p className="text-[11px] text-gray-400 italic mt-1 mb-0">
-                      Z спрямо разпределението на останалите държави от ЕЗ ({bgCode === 'BG' ? 'България' : bgCode} не участва в μ и σ)
+                      Z спрямо разпределението на останалите държави от ЕЗ ({getCountryNameBg(bgCode)} не участва в μ и σ)
                     </p>
                   </div>
                 </div>
@@ -2256,7 +2336,7 @@ export default function QuantitativeAnalysis({
                         labelFormatter={(label) => getCountryNameBg(label)}
                         formatter={(val: any, _name: any, item: any) => {
                           const isComp = item?.payload?.isComparison;
-                          return [`${val !== null && !isNaN(val) ? (val > 0 ? `+${Number(val).toFixed(2)}` : Number(val).toFixed(2)) : ''}${isComp ? ' (Референтна / извън панела)' : ''}`, 'Z-score'];
+                          return [`${val !== null && !isNaN(val) ? (val > 0 ? `+${Number(val).toFixed(2)}` : Number(val).toFixed(2)) : ''}${isComp ? ' (Фокус / извън панела)' : ''}`, 'Z-score'];
                         }}
                       />
                       <ReferenceLine x={0} stroke="rgba(255,255,255,0.2)" strokeDasharray="3 3" />
@@ -2287,11 +2367,11 @@ export default function QuantitativeAnalysis({
                 <div className="flex items-center gap-2">
                   <span className="w-2 h-4 bg-[var(--primary)] rounded-full"></span>
                   <h4 className="text-xs font-bold uppercase tracking-wider !text-white m-0" style={{ color: '#ffffff' }}>
-                    Историческа Z-позиция на {bgCode === 'BG' ? 'България (BG)' : bgCode} спрямо разпределението
+                    Историческа Z-позиция на {getCountryNameBg(bgCode)} ({bgCode}) спрямо разпределението
                   </h4>
                 </div>
                 <p className="text-[11px] text-gray-400 italic m-0">
-                  Z спрямо разпределението на останалите държави от ЕЗ (BG не участва в μ и σ)
+                  Z спрямо разпределението на останалите държави от ЕЗ ({bgCode} не участва в μ и σ)
                 </p>
               </div>
               <div className="grid grid-cols-2 md:grid-cols-4 gap-4 w-full">
@@ -2343,12 +2423,12 @@ export default function QuantitativeAnalysis({
             </div>
             <div className="flex flex-col items-center justify-center text-center">
               <h3 className="text-base md:text-lg font-extrabold uppercase tracking-wider m-0 !text-[#13b15b]" style={{ color: '#13b15b' }}>
-                {viewMode === 'absolute' ? 'Сигма-конвергенция и национални отклонения' : 'Дисперсия и национални отклонения на срочните премии'}
+                {viewMode === 'absolute' ? 'Сигма-конвергенция и национални отклонения' : 'Дисперсия и национални отклонения на матуритетните спредове'}
               </h3>
               <p className="text-xs text-gray-400 mt-1">
                 {viewMode === 'absolute' 
                   ? `Изследване на пазарната интеграция чрез непретеглена междудържавна дисперсия към ${formatMonthYearBg(selectedDate)} (балансиран панел за периода)`
-                  : `Изследване на дисперсията на срочните премии към ${formatMonthYearBg(selectedDate)} (балансиран панел от държави с налични данни за двата матуритета)`}
+                  : `Изследване на дисперсията на матуритетните спредове към ${formatMonthYearBg(selectedDate)} (балансиран панел от държави с налични данни за двата матуритета)`}
               </p>
             </div>
           </div>
@@ -2358,13 +2438,13 @@ export default function QuantitativeAnalysis({
             {/* Sector 1: Mean */}
             <div className="bg-[#0d131f] border border-[#13b15b]/20 hover:border-[#13b15b]/45 rounded-xl p-4 shadow-[0_4px_15px_-2px_rgba(19,177,91,0.03)] transition-all duration-300 flex flex-col items-center justify-center text-center">
               <span className="text-[10px] md:text-xs text-gray-300 font-bold uppercase tracking-wider block mb-1">
-                {viewMode === 'absolute' ? 'Средна лихва на ЕЗ (Mean)' : 'Средна срочна премия на ЕЗ (Mean)'}
+                {viewMode === 'absolute' ? `Средна лихва – ЕЗ без ${bgCode}` : `Среден спред – ЕЗ без ${bgCode}`}
               </span>
               <span className="text-xl font-extrabold text-white">
                 {viewMode === 'absolute' ? `${ezMean.toFixed(2)}%` : `${ezMean > 0 ? '+' : ''}${ezMean.toFixed(2)} пр.п.`}
               </span>
               <p className="text-[10px] text-gray-500 mt-1">
-                {viewMode === 'absolute' ? 'Средна стойност за Еврозоната' : 'Средна срочна премия за Еврозоната'}
+                Средна стойност на останалите {ezCount} държави
               </p>
             </div>
             {/* Sector 2: Sigma with 12M change, historical percentile, and click handler */}
@@ -2374,7 +2454,7 @@ export default function QuantitativeAnalysis({
               title="Кликнете за преглед на динамиката на дисперсията"
             >
               <span className="text-[10px] md:text-xs text-gray-300 group-hover:text-white font-bold uppercase tracking-wider block mb-1">
-                {viewMode === 'absolute' ? 'Междудържавно ст. отклонение (Sigma)' : 'Ст. отклонение на срочните премии (Sigma)'}
+                {viewMode === 'absolute' ? 'Междудържавно ст. отклонение (Sigma)' : 'Ст. отклонение на матуритетните спредове (Sigma)'}
               </span>
               <span className="text-xl md:text-2xl font-black text-[#13b15b] tracking-tight">{ezSigma.toFixed(2)} пр.п.</span>
               
@@ -2399,14 +2479,14 @@ export default function QuantitativeAnalysis({
                 )}
 
                 <span className="text-[10px] text-gray-400 mt-1 block">
-                  фиксиран състав: ЕЗ-{ezCount} (без {bgCode === 'BG' ? 'BG' : bgCode})
+                  фиксиран състав: ЕЗ-{ezCount} (без {bgCode})
                 </span>
               </div>
             </div>
             {/* Sector 3: CV / Negative Premium Share */}
             <div className="bg-[#0d131f] border border-[#13b15b]/20 hover:border-[#13b15b]/45 rounded-xl p-4 shadow-[0_4px_15px_-2px_rgba(19,177,91,0.03)] transition-all duration-300 flex flex-col items-center justify-center text-center">
               <span className="text-[10px] md:text-xs text-gray-300 font-bold uppercase tracking-wider block mb-1">
-                {viewMode === 'absolute' ? 'Коефициент на вариация (CV)' : 'Дял с отрицателна премия'}
+                {viewMode === 'absolute' ? 'Коефициент на вариация (CV)' : 'Дял с отрицателен спред (инвертирана крива)'}
               </span>
               <span className="text-xl font-extrabold text-amber-400">
                 {viewMode === 'absolute' ? `${ezCV.toFixed(1)}%` : `${negTpCount} от ${ezCount}`}
@@ -2441,7 +2521,7 @@ export default function QuantitativeAnalysis({
                       Позиция на <span className="text-[#c084fc] font-black">{getCountryNameBg(bgCode)} ({bgCode})</span>
                     </h4>
                     <p className="text-[11px] text-gray-400 m-0 mt-0.5">
-                      Leave-one-out съпоставка спрямо панела от {ezCountryDataList.length}-те държави от Еврозоната
+                      Leave-one-out съпоставка спрямо панела от {ezCount}-те държави от Еврозоната
                     </p>
                   </div>
                 </div>
@@ -2450,7 +2530,7 @@ export default function QuantitativeAnalysis({
                 <div className="flex flex-wrap items-center gap-4 sm:gap-6 text-xs w-full lg:w-auto justify-between lg:justify-end border-t lg:border-t-0 border-[#8b5cf6]/20 pt-3 lg:pt-0">
                   <div className="flex flex-col">
                     <span className="text-gray-400 block text-[10px] uppercase font-bold tracking-wider">
-                      {viewMode === 'absolute' ? 'Лихва' : 'Национална премия (пр.п.)'}
+                      {viewMode === 'absolute' ? 'Лихва' : 'Национален матуритетен спред (пр.п.)'}
                     </span>
                     <strong className="text-white text-sm font-extrabold">
                       {viewMode === 'absolute' ? `${bgAnalysisItem.rate.toFixed(2)}%` : `${bgAnalysisItem.rate > 0 ? '+' : ''}${bgAnalysisItem.rate.toFixed(2)} пр.п.`}
@@ -2470,7 +2550,7 @@ export default function QuantitativeAnalysis({
                   </div>
                   <div className="flex flex-col">
                     <span className="text-gray-400 block text-[10px] uppercase font-bold tracking-wider">
-                      {viewMode === 'absolute' ? 'Ранг по лихва' : 'Ранг по премия'}
+                      {viewMode === 'absolute' ? 'Ранг по лихва' : 'Ранг по спред'}
                     </span>
                     <strong className="text-white text-sm font-extrabold">
                       {bgAnalysisItem.rateRank} <span className="text-gray-400 text-xs font-normal">от {totalPanelCountriesCount}</span>
@@ -2482,6 +2562,56 @@ export default function QuantitativeAnalysis({
                       {bgAnalysisItem.proximityRank} <span className="text-gray-400 text-xs font-normal">от {totalPanelCountriesCount}</span>
                     </strong>
                   </div>
+
+                  {/* 24M Rank Sparkline (120x32 px) with inverted Y axis (1 at the top) */}
+                  {rankHistory24m.filter(h => h.rateRank !== null && h.proximityRank !== null).length >= 2 && (() => {
+                    const validRanks = rankHistory24m.filter(h => h.rateRank !== null && h.proximityRank !== null);
+                    const nPts = validRanks.length;
+                    const maxTot = Math.max(...validRanks.map(h => h.total), 21);
+                    const svgW = 120;
+                    const svgH = 32;
+                    const padX = 4;
+                    const padY = 3;
+                    const innerW = svgW - 2 * padX;
+                    const innerH = svgH - 2 * padY;
+
+                    const getX = (i: number) => (padX + (i / (nPts - 1)) * innerW).toFixed(1);
+                    // Inverted Y: rank 1 is at top (padY), rank maxTot is at bottom (padY + innerH)
+                    const getY = (r: number) => (padY + ((r - 1) / (maxTot - 1)) * innerH).toFixed(1);
+
+                    const ptsRate = validRanks.map((h, i) => `${getX(i)},${getY(h.rateRank!)}`).join(' ');
+                    const ptsProx = validRanks.map((h, i) => `${getX(i)},${getY(h.proximityRank!)}`).join(' ');
+
+                    const lastIdx = nPts - 1;
+                    const lastX = getX(lastIdx);
+                    const lastRateY = getY(validRanks[lastIdx].rateRank!);
+                    const lastProxY = getY(validRanks[lastIdx].proximityRank!);
+
+                    return (
+                      <div className="flex flex-col items-start justify-center bg-black/25 px-2.5 py-1 rounded-lg border border-white/10 flex-shrink-0">
+                        <div className="flex items-center justify-between w-[120px] text-[8px] font-bold text-gray-400 mb-0.5 select-none">
+                          <span className="uppercase tracking-wider">24М ранг (1=горе)</span>
+                          <div className="flex items-center gap-1.5 font-semibold">
+                            <span className="text-[#38bdf8] flex items-center gap-0.5">● ниво</span>
+                            <span className="text-[#c084fc] flex items-center gap-0.5">● близост</span>
+                          </div>
+                        </div>
+                        <svg width="120" height="32" viewBox="0 0 120 32" className="overflow-visible block">
+                          <title>24-месечна динамика на ранговете (1 най-горе)</title>
+                          {/* Reference guide lines at rank 1 (top) and rank maxTot (bottom) */}
+                          <line x1={padX} y1={padY} x2={padX + innerW} y2={padY} stroke="#ffffff" strokeOpacity="0.12" strokeDasharray="2 2" strokeWidth="0.8" />
+                          <line x1={padX} y1={padY + innerH} x2={padX + innerW} y2={padY + innerH} stroke="#ffffff" strokeOpacity="0.12" strokeDasharray="2 2" strokeWidth="0.8" />
+                          {/* Polylines */}
+                          <polyline points={ptsRate} fill="none" stroke="#38bdf8" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                          <polyline points={ptsProx} fill="none" stroke="#c084fc" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                          {/* End Dots */}
+                          <circle cx={lastX} cy={lastRateY} r="2.2" fill="#38bdf8" />
+                          <circle cx={lastX} cy={lastProxY} r="2.2" fill="#c084fc" />
+                        </svg>
+                      </div>
+                    );
+                  })()}
+
                   <div className="flex flex-col">
                     <span className="text-gray-400 block text-[10px] uppercase font-bold tracking-wider">12М промяна на |Z|</span>
                     {deltaAbsZ !== null ? (
@@ -2510,7 +2640,7 @@ export default function QuantitativeAnalysis({
           {/* Step 3: Variant B - Three-panel layout with country names in the center */}
           <div className="bg-[#0d131f]/70 border border-white/5 rounded-xl p-4 md:p-6 space-y-4 w-full min-w-0 shadow-xl">
             {/* Header: Title, Subtitle and Mode Switcher */}
-            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-3 border-b border-white/10">
+            <div className="flex flex-col xl:flex-row items-start xl:items-center justify-between gap-3 pb-3 border-b border-white/10">
               <div>
                 <h4 className="text-sm font-extrabold uppercase tracking-wider !text-white m-0 flex items-center gap-2" style={{ color: '#ffffff' }}>
                   <span className="w-2 h-4 bg-[var(--primary)] rounded-full"></span>
@@ -2520,45 +2650,74 @@ export default function QuantitativeAnalysis({
                   Сравнение спрямо средната на ЕЗ (μ = 0, пунктир) и относителен дял във вариацията (σ²)
                 </p>
               </div>
-              {/* Switcher: Текущ Z / Z преди 12м / И двете */}
-              <div className="flex items-center bg-[#0d131f] rounded-lg p-1.5 border border-white/10 shadow-inner gap-1.5 flex-shrink-0">
-                <button
-                  onClick={() => setDotPlotMode('current')}
-                  className={`px-3 py-1 text-[10px] font-bold uppercase tracking-wider rounded transition-all cursor-pointer ${
-                    dotPlotMode === 'current'
-                      ? 'bg-[var(--primary)] text-[#0a0e17] font-extrabold shadow-[0_0_8px_rgba(19,177,91,0.3)]'
-                      : 'text-gray-400 hover:text-white'
-                  }`}
-                >
-                  Текущ Z
-                </button>
-                <div className="w-[1px] h-3.5 bg-white/20 my-auto" />
-                <button
-                  onClick={() => setDotPlotMode('12m')}
-                  className={`px-3 py-1 text-[10px] font-bold uppercase tracking-wider rounded transition-all cursor-pointer ${
-                    dotPlotMode === '12m'
-                      ? 'bg-[var(--primary)] text-[#0a0e17] font-extrabold shadow-[0_0_8px_rgba(19,177,91,0.3)]'
-                      : 'text-gray-400 hover:text-white'
-                  }`}
-                >
-                  Z преди 12м
-                </button>
-                <div className="w-[1px] h-3.5 bg-white/20 my-auto" />
-                <button
-                  onClick={() => setDotPlotMode('both')}
-                  className={`px-3 py-1 text-[10px] font-bold uppercase tracking-wider rounded transition-all cursor-pointer ${
-                    dotPlotMode === 'both'
-                      ? 'bg-[var(--primary)] text-[#0a0e17] font-extrabold shadow-[0_0_8px_rgba(19,177,91,0.3)]'
-                      : 'text-gray-400 hover:text-white'
-                  }`}
-                >
-                  И двете (спрямо 12м)
-                </button>
+
+              <div className="flex flex-wrap items-center gap-2.5 flex-shrink-0">
+                {/* Switcher: Подреди: по ниво | по близост */}
+                <div className="flex items-center bg-[#0d131f] rounded-lg p-1 border border-white/10 shadow-inner gap-1 text-[10px]">
+                  <span className="text-gray-400 font-semibold px-1.5 select-none">Подреди:</span>
+                  <button
+                    onClick={() => setMatrixSortBy('level')}
+                    className={`px-2.5 py-1 font-bold uppercase tracking-wider rounded transition-all cursor-pointer ${
+                      matrixSortBy === 'level'
+                        ? 'bg-blue-600/80 text-white font-extrabold shadow-[0_0_8px_rgba(59,130,246,0.3)]'
+                        : 'text-gray-400 hover:text-white'
+                    }`}
+                  >
+                    По ниво
+                  </button>
+                  <div className="w-[1px] h-3 bg-white/20 my-auto" />
+                  <button
+                    onClick={() => setMatrixSortBy('proximity')}
+                    className={`px-2.5 py-1 font-bold uppercase tracking-wider rounded transition-all cursor-pointer ${
+                      matrixSortBy === 'proximity'
+                        ? 'bg-blue-600/80 text-white font-extrabold shadow-[0_0_8px_rgba(59,130,246,0.3)]'
+                        : 'text-gray-400 hover:text-white'
+                    }`}
+                  >
+                    По близост
+                  </button>
+                </div>
+
+                {/* Switcher: Текущ Z / Z преди 12м / И двете */}
+                <div className="flex items-center bg-[#0d131f] rounded-lg p-1.5 border border-white/10 shadow-inner gap-1.5 flex-shrink-0">
+                  <button
+                    onClick={() => setDotPlotMode('current')}
+                    className={`px-3 py-1 text-[10px] font-bold uppercase tracking-wider rounded transition-all cursor-pointer ${
+                      dotPlotMode === 'current'
+                        ? 'bg-[var(--primary)] text-[#0a0e17] font-extrabold shadow-[0_0_8px_rgba(19,177,91,0.3)]'
+                        : 'text-gray-400 hover:text-white'
+                    }`}
+                  >
+                    Текущ Z
+                  </button>
+                  <div className="w-[1px] h-3.5 bg-white/20 my-auto" />
+                  <button
+                    onClick={() => setDotPlotMode('12m')}
+                    className={`px-3 py-1 text-[10px] font-bold uppercase tracking-wider rounded transition-all cursor-pointer ${
+                      dotPlotMode === '12m'
+                        ? 'bg-[var(--primary)] text-[#0a0e17] font-extrabold shadow-[0_0_8px_rgba(19,177,91,0.3)]'
+                        : 'text-gray-400 hover:text-white'
+                    }`}
+                  >
+                    Z преди 12м
+                  </button>
+                  <div className="w-[1px] h-3.5 bg-white/20 my-auto" />
+                  <button
+                    onClick={() => setDotPlotMode('both')}
+                    className={`px-3 py-1 text-[10px] font-bold uppercase tracking-wider rounded transition-all cursor-pointer ${
+                      dotPlotMode === 'both'
+                        ? 'bg-[var(--primary)] text-[#0a0e17] font-extrabold shadow-[0_0_8px_rgba(19,177,91,0.3)]'
+                        : 'text-gray-400 hover:text-white'
+                    }`}
+                  >
+                    И двете (спрямо 12м)
+                  </button>
+                </div>
               </div>
             </div>
 
             {/* Desktop Zone Labels Header (above Z Column) */}
-            <div className="hidden sm:grid grid-cols-[minmax(0,1.35fr)_130px_minmax(0,1fr)] gap-0 text-[10px] font-bold uppercase select-none">
+            <div className="hidden sm:grid grid-cols-[minmax(0,1.35fr)_150px_minmax(0,1fr)] gap-0 text-[10px] font-bold uppercase select-none">
               <div className="relative h-5 overflow-hidden">
                 {/* Zone 1: Strong Negative */}
                 <div 
@@ -2601,7 +2760,7 @@ export default function QuantitativeAnalysis({
             </div>
 
             {/* Desktop Column Names Header */}
-            <div className="hidden sm:grid grid-cols-[minmax(0,1.35fr)_130px_minmax(0,1fr)] gap-0 text-[11px] font-bold uppercase tracking-wider text-gray-400 border-b border-white/10 pb-2 select-none">
+            <div className="hidden sm:grid grid-cols-[minmax(0,1.35fr)_150px_minmax(0,1fr)] gap-0 text-[11px] font-bold uppercase tracking-wider text-gray-400 border-b border-white/10 pb-2 select-none">
               <div className="px-2">Позиция (Z)</div>
               <div className="text-center">Държава</div>
               <div className="px-2">Принос към σ (%)</div>
@@ -2643,17 +2802,25 @@ export default function QuantitativeAnalysis({
                       : 'bg-transparent hover:bg-white/5';
 
                 const activeDotX = dotPlotMode === '12m' && has12m ? x12m : xCurr;
+                const rankNum = matrixSortBy === 'level' ? item.rateRank : item.proximityRank;
+
+                // Edge placement logic: when dot is near right edge (> 75%), force label on left of dot.
+                // When dot is near left edge (< 25%), force label on right of dot.
+                // In between, default to left if < 50% or right if >= 50%.
+                const isNearRightEdge = activeDotX > 75;
+                const isNearLeftEdge = activeDotX < 25;
+                const placeLabelOnLeft = isNearRightEdge || (!isNearLeftEdge && activeDotX < 50);
 
                 return (
                   <div
                     key={item.code}
                     onClick={() => setConvergenceCountry(item.code)}
                     onMouseEnter={() => setHoveredCountryCode(item.code)}
-                    className={`relative group cursor-pointer transition-colors duration-150 ${rowBg}`}
+                    className={`relative group cursor-pointer transition-all duration-400 ease-in-out ${rowBg}`}
                     title="Кликнете за избор на държавата"
                   >
                     {/* Desktop Row: 3 columns */}
-                    <div className="hidden sm:grid grid-cols-[minmax(0,1.35fr)_130px_minmax(0,1fr)] items-center h-[26px]">
+                    <div className="hidden sm:grid grid-cols-[minmax(0,1.35fr)_150px_minmax(0,1fr)] items-center h-[26px]">
                       {/* 1. Z Track Cell */}
                       <div 
                         className="relative h-full flex items-center px-1 overflow-hidden"
@@ -2721,12 +2888,12 @@ export default function QuantitativeAnalysis({
                           />
                         )}
 
-                        {/* Numerical Z-score label */}
+                        {/* Numerical Z-score label (with edge protection against clipping) */}
                         <span 
-                          className="absolute text-[9px] font-bold pointer-events-none z-10 select-none"
+                          className="absolute text-[9px] font-bold pointer-events-none z-10 select-none whitespace-nowrap"
                           style={{
-                            left: activeDotX >= 50 ? `calc(${activeDotX}% + 8px)` : 'auto',
-                            right: activeDotX < 50 ? `calc(${100 - activeDotX}% + 8px)` : 'auto',
+                            left: placeLabelOnLeft ? 'auto' : `calc(${activeDotX}% + 8px)`,
+                            right: placeLabelOnLeft ? `calc(${100 - activeDotX}% + 8px)` : 'auto',
                             top: '50%',
                             transform: 'translateY(-50%)',
                             color: isBg ? '#c084fc' : '#ffffff'
@@ -2736,16 +2903,17 @@ export default function QuantitativeAnalysis({
                         </span>
                       </div>
 
-                      {/* 2. Country Name Cell */}
+                      {/* 2. Country Name Cell (with Rank and Focus badge) */}
                       <div className="h-full flex items-center justify-center px-2 text-center select-none border-x border-white/5">
                         {isBg ? (
                           <span className="text-xs font-black text-[#c084fc] flex items-center gap-1.5 truncate">
                             <span className="w-2 h-2 bg-[#a855f7] rotate-45 inline-block flex-shrink-0"></span>
-                            {item.name}
+                            <span className="truncate">{rankNum} · {item.name}</span>
+                            <span className="ml-0.5 text-[9px] font-bold px-1.5 py-0.5 rounded bg-[#8b5cf6]/30 text-[#c084fc] border border-[#8b5cf6]/40 uppercase tracking-wider flex-shrink-0">фокус</span>
                           </span>
                         ) : (
                           <span className={`text-xs truncate ${isHovered ? 'text-white font-bold' : 'text-gray-300 font-semibold'}`}>
-                            {item.name}
+                            {rankNum} · {item.name}
                           </span>
                         )}
                       </div>
@@ -2753,7 +2921,7 @@ export default function QuantitativeAnalysis({
                       {/* 3. Variance Contribution Bar Cell */}
                       <div className="relative h-full flex items-center px-2 overflow-hidden">
                         {isBg ? (
-                          <span className="text-[10px] text-gray-400 italic">извън панела</span>
+                          <span className="text-[10px] text-gray-400 italic select-none">извън панела (фокус)</span>
                         ) : (
                           <div className="flex items-center w-full">
                             <div 
@@ -2775,11 +2943,12 @@ export default function QuantitativeAnalysis({
                     {/* Mobile Row: compact layout (< 640px) */}
                     <div className="sm:hidden flex flex-col p-2 gap-1.5">
                       <div className="flex items-center justify-between gap-2">
-                        <div className="w-[110px] flex items-center gap-1.5 flex-shrink-0">
-                          {isBg && <span className="w-2 h-2 bg-[#a855f7] rotate-45 inline-block"></span>}
+                        <div className="w-[125px] flex items-center gap-1.5 flex-shrink-0">
+                          {isBg && <span className="w-2 h-2 bg-[#a855f7] rotate-45 inline-block flex-shrink-0"></span>}
                           <span className={`text-xs truncate ${isBg ? 'text-[#c084fc] font-black' : 'text-white font-semibold'}`}>
-                            {item.name}
+                            {rankNum} · {item.name}
                           </span>
+                          {isBg && <span className="text-[8px] font-bold px-1 py-0.5 rounded bg-[#8b5cf6]/30 text-[#c084fc] border border-[#8b5cf6]/40 uppercase flex-shrink-0">фокус</span>}
                         </div>
                         <div 
                           className="relative flex-1 h-6 rounded overflow-hidden flex items-center px-1"
@@ -2798,10 +2967,10 @@ export default function QuantitativeAnalysis({
                             />
                           )}
                           <span 
-                            className="absolute text-[9px] font-bold pointer-events-none"
+                            className="absolute text-[9px] font-bold pointer-events-none whitespace-nowrap"
                             style={{
-                              left: xCurr >= 50 ? `calc(${xCurr}% + 8px)` : 'auto',
-                              right: xCurr < 50 ? `calc(${100 - xCurr}% + 8px)` : 'auto',
+                              left: placeLabelOnLeft ? 'auto' : `calc(${xCurr}% + 8px)`,
+                              right: placeLabelOnLeft ? `calc(${100 - xCurr}% + 8px)` : 'auto',
                               top: '50%',
                               transform: 'translateY(-50%)',
                               color: isBg ? '#c084fc' : '#ffffff'
@@ -2812,10 +2981,10 @@ export default function QuantitativeAnalysis({
                         </div>
                       </div>
                       {/* Mobile variance sub-bar */}
-                      <div className="flex items-center pl-[110px] gap-2">
+                      <div className="flex items-center pl-[125px] gap-2">
                         <span className="text-[10px] text-gray-400">Принос:</span>
                         {isBg ? (
-                          <span className="text-[10px] text-gray-400 italic">извън панела</span>
+                          <span className="text-[10px] text-gray-400 italic">извън панела (фокус)</span>
                         ) : (
                           <div className="flex items-center flex-1">
                             <div 
@@ -2838,10 +3007,10 @@ export default function QuantitativeAnalysis({
                             <strong className={isBg ? 'text-[#c084fc] font-black' : 'text-white font-bold'}>
                               {item.name} ({item.code})
                             </strong>
-                            {isBg && <span className="text-[9px] bg-[#8b5cf6]/20 text-[#c084fc] px-1.5 py-0.5 rounded font-bold">Референтна</span>}
+                            {isBg && <span className="text-[9px] bg-[#8b5cf6]/20 text-[#c084fc] px-1.5 py-0.5 rounded font-bold">Фокус</span>}
                           </div>
                           <div className="flex justify-between text-gray-300">
-                            <span>{viewMode === 'absolute' ? 'Лихва:' : 'Срочна премия:'}</span>
+                            <span>{viewMode === 'absolute' ? 'Лихва:' : 'Матуритетен спред:'}</span>
                             <strong className="text-white">
                               {viewMode === 'absolute' ? `${item.rate.toFixed(2)}%` : `${item.rate > 0 ? '+' : ''}${item.rate.toFixed(2)} пр.п.`}
                             </strong>
@@ -2877,11 +3046,11 @@ export default function QuantitativeAnalysis({
                           <div className="flex justify-between text-gray-300 border-t border-white/5 pt-1">
                             <span>Принос към σ²:</span>
                             <strong className={isBg ? 'text-gray-400 italic' : 'text-[#13b15b] font-bold'}>
-                              {isBg ? 'извън панела' : `${item.weight.toFixed(1)}%`}
+                              {isBg ? 'извън панела (фокус)' : `${item.weight.toFixed(1)}%`}
                             </strong>
                           </div>
                           <div className="flex justify-between text-gray-400">
-                            <span>Ранг ({viewMode === 'absolute' ? 'Лихва' : 'Премия'} / |Z|):</span>
+                            <span>Ранг ({viewMode === 'absolute' ? 'Лихва' : 'Спред'} / |Z|):</span>
                             <span className="text-gray-200">#{item.rateRank} / #{item.proximityRank}</span>
                           </div>
                         </div>
@@ -2893,7 +3062,7 @@ export default function QuantitativeAnalysis({
             </div>
 
             {/* Desktop Axes under Columns */}
-            <div className="hidden sm:grid grid-cols-[minmax(0,1.35fr)_130px_minmax(0,1fr)] gap-0 pt-2 border-t border-white/10 text-[10px] text-gray-400 font-semibold select-none">
+            <div className="hidden sm:grid grid-cols-[minmax(0,1.35fr)_150px_minmax(0,1fr)] gap-0 pt-2 border-t border-white/10 text-[10px] text-gray-400 font-semibold select-none">
               {/* Z Axis with Tick Marks */}
               <div className="relative h-6">
                 {zTicks.map(t => {
@@ -2936,7 +3105,7 @@ export default function QuantitativeAnalysis({
 
             {/* Out-of-sample comparison note */}
             <div className="p-3 bg-white/5 rounded-lg border border-white/5 text-[10px] text-gray-400 leading-relaxed mt-2">
-              ℹ️ <strong>Бележка:</strong> Референтната държава ({getCountryNameBg(bgCode)}) е извън извадката (leave-one-out съпоставка) и не участва в общата дисперсия на панела от държавите в Еврозоната. Клик върху който и да е ред задава съответната държава за сравнение.
+              ℹ️ <strong>Бележка:</strong> Фокусната държава ({getCountryNameBg(bgCode)}) е извън извадката (leave-one-out съпоставка) и не участва в общата дисперсия на панела от останалите {ezCount} държави в Еврозоната. Клик върху който и да е ред задава съответната държава като фокусна.
             </div>
           </div>
 
@@ -2986,7 +3155,7 @@ export default function QuantitativeAnalysis({
                         className="p-3 font-bold border-b border-white/10 text-center cursor-pointer select-none hover:bg-white/5 transition-colors"
                       >
                         <div className="flex items-center justify-center gap-1.5">
-                          <span>{viewMode === 'absolute' ? 'Лихва' : 'Премия (пр.п.)'}</span>
+                          <span>{viewMode === 'absolute' ? 'Лихва' : 'Матуритетен спред (пр.п.)'}</span>
                           {tableSortKey === 'rate' ? (
                             tableSortOrder === 'asc' ? <ArrowUp size={13} className="text-[var(--primary)]" /> : <ArrowDown size={13} className="text-[var(--primary)]" />
                           ) : (
@@ -3051,7 +3220,7 @@ export default function QuantitativeAnalysis({
                         className="p-3 font-bold border-b border-white/10 text-center cursor-pointer select-none hover:bg-white/5 transition-colors"
                       >
                         <div className="flex items-center justify-center gap-1.5">
-                          <span>Ранг (лихва)</span>
+                          <span>{viewMode === 'absolute' ? 'Ранг (лихва)' : 'Ранг (спред)'}</span>
                           {tableSortKey === 'rateRank' ? (
                             tableSortOrder === 'asc' ? <ArrowUp size={13} className="text-[var(--primary)]" /> : <ArrowDown size={13} className="text-[var(--primary)]" />
                           ) : (
@@ -3136,7 +3305,7 @@ export default function QuantitativeAnalysis({
                             </span>
                             {isBg && (
                               <span className="text-[10px] text-[#c084fc] bg-[#8b5cf6]/20 px-1.5 py-0.5 rounded font-bold uppercase ml-1">
-                                Референтна
+                                Фокус
                               </span>
                             )}
                           </td>
@@ -3152,7 +3321,7 @@ export default function QuantitativeAnalysis({
                           <td className={`p-3 text-center font-semibold ${colorClass}`}>{item.absZ.toFixed(2)}</td>
                           <td className="p-3 text-center font-medium">
                             {isBg ? (
-                              <span className="text-gray-400 italic">извън панела</span>
+                              <span className="text-gray-400 italic">извън панела (фокус)</span>
                             ) : (
                               <span className={`font-bold ${colorClass}`}>{item.weight.toFixed(1)}%</span>
                             )}
@@ -3192,7 +3361,7 @@ export default function QuantitativeAnalysis({
             <p className="text-[10px] text-gray-400 leading-relaxed m-0">
               ℹ️ <strong>Методология:</strong> {viewMode === 'absolute' 
                 ? 'Междудържавното стандартно отклонение измерва общото разсейване на националните лихви около средното за анализираните държави. Намаляването му показва сближаване на лихвените условия, а увеличаването — нарастваща хетерогенност. Ранжирането на държавите по стандартизирано отклонение е авторско аналитично разширение.'
-                : 'Междудържавното стандартно отклонение измерва общото разсейване на националните срочни премии около средната за анализираните държави. Намаляването му показва сближаване на формата на лихвените криви (конвергенция на срочната структура), а увеличаването — нарастваща хетерогенност. Ранжирането на държавите по стандартизирано отклонение е авторско аналитично разширение.'
+                : 'Междудържавното стандартно отклонение измерва общото разсейване на националните матуритетни спредове около средната за анализираните държави. Намаляването му показва сближаване на формата на лихвените криви (конвергенция на срочната структура), а увеличаването — нарастваща хетерогенност. Ранжирането на държавите по стандартизирано отклонение е авторско аналитично разширение.'
               }
             </p>
           </div>
