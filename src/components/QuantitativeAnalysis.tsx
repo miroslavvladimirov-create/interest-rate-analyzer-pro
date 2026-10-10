@@ -90,38 +90,38 @@ export default function QuantitativeAnalysis({
 
   const renderTopControls = () => (
     <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 mb-6 w-full">
-      <nav className="premium-nav-bar justify-start mb-0 flex-wrap">
+      <nav className="premium-nav-bar justify-start mb-0 flex-nowrap md:flex-wrap overflow-x-auto max-w-full custom-scrollbar">
         <button 
           onClick={() => setActiveSubTab('deposits')}
-          className={`nav-item ${activeSubTab === 'deposits' ? 'active' : ''} whitespace-nowrap`}
+          className={`nav-item ${activeSubTab === 'deposits' ? 'active' : ''} whitespace-nowrap flex-shrink-0`}
         >
           <PiggyBank size={18} />
           <span>Депозити</span>
         </button>
         <button 
           onClick={() => setActiveSubTab('consumer')}
-          className={`nav-item ${activeSubTab === 'consumer' ? 'active' : ''} whitespace-nowrap`}
+          className={`nav-item ${activeSubTab === 'consumer' ? 'active' : ''} whitespace-nowrap flex-shrink-0`}
         >
           <CreditCard size={18} />
           <span>Потребителски</span>
         </button>
         <button 
           onClick={() => setActiveSubTab('mortgages')}
-          className={`nav-item ${activeSubTab === 'mortgages' ? 'active' : ''} whitespace-nowrap`}
+          className={`nav-item ${activeSubTab === 'mortgages' ? 'active' : ''} whitespace-nowrap flex-shrink-0`}
         >
           <Home size={18} />
           <span>Ипотеки</span>
         </button>
         <button 
           onClick={() => setActiveSubTab('econometrics')}
-          className={`nav-item ${activeSubTab === 'econometrics' ? 'active' : ''} whitespace-nowrap`}
+          className={`nav-item ${activeSubTab === 'econometrics' ? 'active' : ''} whitespace-nowrap flex-shrink-0`}
         >
           <Activity size={18} />
           <span>Иконометрия</span>
         </button>
         <button 
           onClick={() => setActiveSubTab('convergence')}
-          className={`nav-item ${activeSubTab === 'convergence' ? 'active' : ''} whitespace-nowrap`}
+          className={`nav-item ${activeSubTab === 'convergence' ? 'active' : ''} whitespace-nowrap flex-shrink-0`}
         >
           <TrendingUp size={18} />
           <span>Конвергенция с ЕЗ</span>
@@ -154,21 +154,49 @@ export default function QuantitativeAnalysis({
                      [];
   const activeDataset = rawDataset && rawDataset.length > 0 ? rawDataset : [];
 
-  // Extract all unique dates in active dataset, sorted descending
+  // Extract all unique dates in active dataset where the active indicator has valid data, sorted descending
   const sortedDates = useMemo(() => {
     if (!activeDataset || activeDataset.length === 0) return [];
-    const dates = activeDataset.map(r => r.date).filter(Boolean);
+    
+    let validRows = activeDataset;
+    if (activeSubTab === 'convergence') {
+      const pfx = `${convergenceMaturity}_`;
+      validRows = activeDataset.filter(r => {
+        const bgVal = r[`${pfx}BG`];
+        const ezVal = r[`${pfx}U2`];
+        return (bgVal !== undefined && bgVal !== null && bgVal !== '') ||
+               (ezVal !== undefined && ezVal !== null && ezVal !== '');
+      });
+    } else if (activeSubTab === 'deposits' || activeSubTab === 'mortgages') {
+      const pfx = `${selectedMaturity}_`;
+      validRows = activeDataset.filter(r => {
+        const bgVal = r[`${pfx}BG`];
+        const ezVal = r[`${pfx}U2`];
+        return (bgVal !== undefined && bgVal !== null && bgVal !== '') ||
+               (ezVal !== undefined && ezVal !== null && ezVal !== '');
+      });
+    }
+
+    const dates = validRows.map(r => r.date).filter(Boolean);
     return [...new Set(dates)].sort((a, b) => b.localeCompare(a));
-  }, [activeDataset]);
+  }, [activeDataset, activeSubTab, convergenceMaturity, selectedMaturity]);
 
   // State for reference date
   const [selectedDate, setSelectedDate] = useState<string>('');
   
-  // Set default selected date to the latest available
+  // Set default selected date: if selectedDate is not available in the new tab/indicator,
+  // pick the closest earlier available month (d <= selectedDate).
   useEffect(() => {
     if (sortedDates.length > 0) {
-      if (!selectedDate || !sortedDates.includes(selectedDate)) {
+      if (!selectedDate) {
         setSelectedDate(sortedDates[0]);
+      } else if (!sortedDates.includes(selectedDate)) {
+        const closestEarlier = sortedDates.find(d => d <= selectedDate);
+        if (closestEarlier) {
+          setSelectedDate(closestEarlier);
+        } else {
+          setSelectedDate(sortedDates[sortedDates.length - 1]);
+        }
       }
     }
   }, [sortedDates, selectedDate]);
@@ -852,7 +880,7 @@ export default function QuantitativeAnalysis({
                   </th>
                   {allCountries.map(c => (
                     <th key={c} className="p-3 font-bold text-center text-white border-b border-white/10 min-w-[80px]">
-                      {c}
+                      {getCountryNameBg(c)}
                     </th>
                   ))}
                 </tr>
@@ -914,7 +942,7 @@ export default function QuantitativeAnalysis({
                   </th>
                   {allCountries.map(c => (
                     <th key={c} className="p-3 font-bold text-center text-white border-b border-white/10 min-w-[80px]">
-                      {c}
+                      {getCountryNameBg(c)}
                     </th>
                   ))}
                 </tr>
@@ -993,102 +1021,228 @@ export default function QuantitativeAnalysis({
     const bgCode = availableCountries.includes(convergenceCountry) ? convergenceCountry : (availableCountries.includes('BG') ? 'BG' : availableCountries[0]);
     const u2Code = availableCountries.find(c => c === 'U2' || c === 'Еврозона') || 'U2';
 
+    const formatTick = (d: string) => {
+      const parts = d.split('-');
+      return `${parts[1]}.${parts[0]}`;
+    };
+
     const chartData = filteredConvDataset.map(row => {
       const dateStr = row.date;
-      const displayDate = formatMonthYearBg(dateStr).replace(' г.', '');
+      const displayDate = formatTick(dateStr);
       
-      const rateBg = row[`${convergenceMaturity}_${bgCode}`] || 0;
-      const rateEz = row[`${convergenceMaturity}_${u2Code}`] || 0;
-      const spread = rateBg - rateEz;
+      const rawBg = row[`${convergenceMaturity}_${bgCode}`];
+      const rawEz = row[`${convergenceMaturity}_${u2Code}`];
+      const rateBg = (rawBg !== undefined && rawBg !== null && rawBg !== '' && !isNaN(Number(rawBg))) 
+        ? parseFloat(Number(rawBg).toFixed(2)) 
+        : null;
+      const rateEz = (rawEz !== undefined && rawEz !== null && rawEz !== '' && !isNaN(Number(rawEz))) 
+        ? parseFloat(Number(rawEz).toFixed(2)) 
+        : null;
+      const spread = (rateBg !== null && rateEz !== null) 
+        ? parseFloat((rateBg - rateEz).toFixed(2)) 
+        : null;
       
-      let tpBg = 0;
-      let tpEz = 0;
+      let tpBg: number | null = null;
+      let tpEz: number | null = null;
       
+      const getVal = (key: string): number | null => {
+        const v = row[key];
+        return (v !== undefined && v !== null && v !== '' && !isNaN(Number(v))) ? Number(v) : null;
+      };
+
       if (selectedMaturitySpread === '2y_vs_upTo1y') {
-        tpBg = (row[`over2y_${bgCode}`] || 0) - (row[`upTo1y_${bgCode}`] || 0);
-        tpEz = (row[`over2y_${u2Code}`] || 0) - (row[`upTo1y_${u2Code}`] || 0);
+        const b2 = getVal(`over2y_${bgCode}`);
+        const b1 = getVal(`upTo1y_${bgCode}`);
+        const u2 = getVal(`over2y_${u2Code}`);
+        const u1 = getVal(`upTo1y_${u2Code}`);
+        if (b2 !== null && b1 !== null) tpBg = parseFloat((b2 - b1).toFixed(2));
+        if (u2 !== null && u1 !== null) tpEz = parseFloat((u2 - u1).toFixed(2));
       } else if (selectedMaturitySpread === '1y_vs_upTo1y') {
-        tpBg = (row[`over1y_${bgCode}`] || 0) - (row[`upTo1y_${bgCode}`] || 0);
-        tpEz = (row[`over1y_${u2Code}`] || 0) - (row[`upTo1y_${u2Code}`] || 0);
+        const b2 = getVal(`over1y_${bgCode}`);
+        const b1 = getVal(`upTo1y_${bgCode}`);
+        const u2 = getVal(`over1y_${u2Code}`);
+        const u1 = getVal(`upTo1y_${u2Code}`);
+        if (b2 !== null && b1 !== null) tpBg = parseFloat((b2 - b1).toFixed(2));
+        if (u2 !== null && u1 !== null) tpEz = parseFloat((u2 - u1).toFixed(2));
       } else if (selectedMaturitySpread === '2y_vs_over1y') {
-        tpBg = (row[`over2y_${bgCode}`] || 0) - (row[`over1y_${bgCode}`] || 0);
-        tpEz = (row[`over2y_${u2Code}`] || 0) - (row[`over1y_${u2Code}`] || 0);
+        const b2 = getVal(`over2y_${bgCode}`);
+        const b1 = getVal(`over1y_${bgCode}`);
+        const u2 = getVal(`over2y_${u2Code}`);
+        const u1 = getVal(`over1y_${u2Code}`);
+        if (b2 !== null && b1 !== null) tpBg = parseFloat((b2 - b1).toFixed(2));
+        if (u2 !== null && u1 !== null) tpEz = parseFloat((u2 - u1).toFixed(2));
       }
       
-      const tpSpread = tpBg - tpEz;
+      const tpSpread = (tpBg !== null && tpEz !== null) ? parseFloat((tpBg - tpEz).toFixed(2)) : null;
       
       return {
         date: dateStr,
         displayDate,
-        rateBg: parseFloat(rateBg.toFixed(2)),
-        rateEz: parseFloat(rateEz.toFixed(2)),
-        spread: parseFloat(spread.toFixed(2)),
-        tpBg: parseFloat(tpBg.toFixed(2)),
-        tpEz: parseFloat(tpEz.toFixed(2)),
-        tpSpread: parseFloat(tpSpread.toFixed(2))
+        rateBg,
+        rateEz,
+        spread,
+        tpBg,
+        tpEz,
+        tpSpread
       };
-    }).filter(item => item.rateBg > 0 || item.rateEz > 0);
+    }).filter(item => {
+      if (viewMode === 'absolute') {
+        return item.rateBg !== null && item.rateEz !== null;
+      } else {
+        return item.tpBg !== null && item.tpEz !== null;
+      }
+    });
 
     const finalChartData = convergenceTimeRange === '1y' ? chartData.slice(-12) :
                            convergenceTimeRange === '3y' ? chartData.slice(-36) :
                            convergenceTimeRange === '5y' ? chartData.slice(-60) :
                            chartData;
 
-    let currentSpread = 0;
-    let avg12Spread = 0;
-    let trend = 'Стабилен';
-    let tpDifference = 0;
-    let spreadChg12 = 0;
-    
-    let avg12TpSpread = 0;
-    let tpTrend = 'Стабилен';
-    let tpSpreadChg12 = 0;
+    const parseMonthIndex = (dateStr: string) => {
+      const parts = dateStr.split('-');
+      return parseInt(parts[0], 10) * 12 + parseInt(parts[1], 10);
+    };
 
-    if (chartData.length > 0) {
-      const latest = chartData[chartData.length - 1];
-      currentSpread = latest.spread;
-      tpDifference = latest.tpSpread;
-      
-      const last12 = chartData.slice(-12);
-      avg12Spread = last12.reduce((sum, item) => sum + item.spread, 0) / Math.max(1, last12.length);
-      avg12TpSpread = last12.reduce((sum, item) => sum + item.tpSpread, 0) / Math.max(1, last12.length);
-      
-      const prevYearData = chartData.slice(0, -12);
-      const last12Prev = prevYearData.slice(-12);
-      const avgSpreadPrev = last12Prev.length > 0 
-        ? last12Prev.reduce((sum, item) => sum + item.spread, 0) / last12Prev.length 
-        : avg12Spread;
-      const avgTpSpreadPrev = last12Prev.length > 0
-        ? last12Prev.reduce((sum, item) => sum + item.tpSpread, 0) / last12Prev.length
-        : avg12TpSpread;
-      
-      spreadChg12 = avg12Spread - avgSpreadPrev;
-      tpSpreadChg12 = avg12TpSpread - avgTpSpreadPrev;
-      
-      if (Math.abs(avg12Spread) < 0.15) {
-        trend = 'Пълна конвергенция';
-      } else {
-        const diff = Math.abs(avg12Spread) - Math.abs(avgSpreadPrev);
-        if (diff < -0.05) {
-          trend = 'Конвергенция';
-        } else if (diff > 0.05) {
-          trend = 'Раздалечаване';
-        } else {
-          trend = 'Стабилен';
+    const getCalendarTicks = (data: Array<{ date: string; displayDate: string }>, range: string) => {
+      if (!data || data.length === 0) return [];
+
+      // 1 year: every month is a tick
+      if (range === '1y') {
+        return data.map(d => d.displayDate);
+      }
+
+      const ticks: string[] = [];
+      const tickDates: string[] = [];
+
+      for (let i = 0; i < data.length; i++) {
+        const d = data[i].date;
+        const parts = d.split('-');
+        const m = parts[1];
+
+        let match = false;
+        if (range === 'max') {
+          // 'Всички' -> само януари
+          match = (m === '01');
+        } else if (range === '5y') {
+          // 5 години -> януари и юли
+          match = (m === '01' || m === '07');
+        } else if (range === '3y') {
+          // 3 години -> януари, април, юли, октомври
+          match = (m === '01' || m === '04' || m === '07' || m === '10');
+        }
+
+        if (match) {
+          ticks.push(data[i].displayDate);
+          tickDates.push(d);
         }
       }
 
-      if (Math.abs(avg12TpSpread) < 0.15) {
-        tpTrend = 'Пълна конвергенция';
-      } else {
-        const diff = Math.abs(avg12TpSpread) - Math.abs(avgTpSpreadPrev);
-        if (diff < -0.05) {
-          tpTrend = 'Конвергенция';
-        } else if (diff > 0.05) {
-          tpTrend = 'Раздалечаване';
-        } else {
-          tpTrend = 'Стабилен';
+      const lastItem = data[data.length - 1];
+      const lastDate = lastItem.date;
+      const lastTick = lastItem.displayDate;
+
+      if (ticks.length === 0) {
+        return [lastTick];
+      }
+
+      if (ticks[ticks.length - 1] !== lastTick) {
+        const prevDate = tickDates[tickDates.length - 1];
+        const diffMonths = parseMonthIndex(lastDate) - parseMonthIndex(prevDate);
+        if (diffMonths < 3) {
+          ticks.pop();
+          tickDates.pop();
         }
+        ticks.push(lastTick);
+      }
+
+      return ticks;
+    };
+
+    const chart1Ticks = getCalendarTicks(finalChartData, convergenceTimeRange);
+
+    const tooltipLabelFormatter = (label: any) => {
+      const parts = String(label).split('.');
+      if (parts.length === 2) {
+        const m = parseInt(parts[0], 10);
+        const y = parts[1];
+        const monthsBg = [
+          'Януари', 'Февруари', 'Март', 'Април', 'Май', 'Юни',
+          'Юли', 'Август', 'Септември', 'Октомври', 'Ноември', 'Декември'
+        ];
+        if (m >= 1 && m <= 12) return `${monthsBg[m - 1]} ${y} г.`;
+      }
+      return label;
+    };
+
+    // Target period row matching selectedDate directly
+    const targetPeriodRow = (selectedDate && filteredConvDataset.find(r => r.date === selectedDate)) 
+      || filteredConvDataset[filteredConvDataset.length - 1];
+    const rawTargetBg = targetPeriodRow?.[`${convergenceMaturity}_${bgCode}`];
+    const rawTargetEz = targetPeriodRow?.[`${convergenceMaturity}_${u2Code}`];
+    const targetBgRate = (rawTargetBg !== undefined && rawTargetBg !== null && rawTargetBg !== '' && !isNaN(Number(rawTargetBg))) 
+      ? Number(rawTargetBg) 
+      : null;
+    const targetEzRate = (rawTargetEz !== undefined && rawTargetEz !== null && rawTargetEz !== '' && !isNaN(Number(rawTargetEz))) 
+      ? Number(rawTargetEz) 
+      : null;
+
+    let currentSpread: number | null = null;
+    if (targetBgRate !== null && targetEzRate !== null) {
+      currentSpread = parseFloat((targetBgRate - targetEzRate).toFixed(2));
+    }
+
+    let avg12Spread = 0;
+    let avgSpreadPrev = 0;
+    let trend = 'Без съществена промяна';
+    let tpDifference = 0;
+    
+    let avg12TpSpread = 0;
+    let avgTpSpreadPrev = 0;
+    let tpTrend = 'Без съществена промяна';
+
+    if (chartData.length > 0) {
+      const validSpreads = chartData.filter(d => d.spread !== null);
+      if (currentSpread === null) {
+        const latestSpreadItem = validSpreads[validSpreads.length - 1];
+        currentSpread = latestSpreadItem ? (latestSpreadItem.spread as number) : 0;
+      }
+      
+      const validTpSpreads = chartData.filter(d => d.tpSpread !== null);
+      const latestTpItem = validTpSpreads[validTpSpreads.length - 1];
+      tpDifference = latestTpItem ? (latestTpItem.tpSpread as number) : 0;
+      
+      const last12 = validSpreads.slice(-12);
+      avg12Spread = last12.length > 0 ? last12.reduce((sum, item) => sum + (item.spread as number), 0) / last12.length : 0;
+      
+      const last12Tp = validTpSpreads.slice(-12);
+      avg12TpSpread = last12Tp.length > 0 ? last12Tp.reduce((sum, item) => sum + (item.tpSpread as number), 0) / last12Tp.length : 0;
+      
+      const prevYearData = validSpreads.slice(0, -12);
+      const last12Prev = prevYearData.slice(-12);
+      avgSpreadPrev = last12Prev.length > 0 
+        ? last12Prev.reduce((sum, item) => sum + (item.spread as number), 0) / last12Prev.length 
+        : avg12Spread;
+      avgTpSpreadPrev = last12Prev.length > 0
+        ? last12Prev.reduce((sum, item) => sum + (item.tpSpread as number), 0) / last12Prev.length
+        : avg12TpSpread;
+      
+      // Strict absolute value criterion with 0.05 threshold
+      const dAbs = Math.abs(avg12Spread) - Math.abs(avgSpreadPrev);
+      if (Math.abs(dAbs) < 0.05) {
+        trend = 'Без съществена промяна';
+      } else if (dAbs < -0.05) {
+        trend = 'Конвергенция';
+      } else {
+        trend = 'Дивергенция';
+      }
+
+      const dAbsTp = Math.abs(avg12TpSpread) - Math.abs(avgTpSpreadPrev);
+      if (Math.abs(dAbsTp) < 0.05) {
+        tpTrend = 'Без съществена промяна';
+      } else if (dAbsTp < -0.05) {
+        tpTrend = 'Конвергенция';
+      } else {
+        tpTrend = 'Дивергенция';
       }
     }
 
@@ -1096,64 +1250,142 @@ export default function QuantitativeAnalysis({
     const currentPeriodRow = filteredConvDataset[filteredConvDataset.length - 1];
     
     // Filter Eurozone countries (members only, excluding aggregate U2 and BG/non-EZ)
-    const ezCountryCodes = availableCountries.filter(c => c !== 'U2' && c !== 'BG' && c !== 'България' && c !== 'Еврозона');
+    let rawEzCountryCodes = availableCountries.filter(c => c !== 'U2' && c !== 'BG' && c !== 'България' && c !== 'Еврозона');
+    
+    // Convert to balanced panel: keep only countries that have valid data (> 0) in all rows of filteredConvDataset
+    let balancedCountryCodes = rawEzCountryCodes;
+    if (filteredConvDataset && filteredConvDataset.length > 0) {
+      balancedCountryCodes = rawEzCountryCodes.filter(code => 
+        filteredConvDataset.every(row => {
+          const val = row[`${convergenceMaturity}_${code}`];
+          return val !== undefined && val !== null && val > 0;
+        })
+      );
+    }
+    
+    // Fallback: If balanced panel has too few countries (e.g. < 2), keep countries with valid data in the latest month
+    const latestRow = filteredConvDataset?.[filteredConvDataset.length - 1];
+    if (balancedCountryCodes.length < 2 && latestRow) {
+      balancedCountryCodes = rawEzCountryCodes.filter(code => {
+        const val = latestRow[`${convergenceMaturity}_${code}`];
+        return val !== undefined && val !== null && val > 0;
+      });
+    }
+    
+    const ezCountryCodes = balancedCountryCodes;
     const ezRates = currentPeriodRow 
-      ? ezCountryCodes.map(code => currentPeriodRow[`${convergenceMaturity}_${code}`] || 0).filter(r => r > 0)
+      ? ezCountryCodes
+          .map(code => {
+            const v = currentPeriodRow[`${convergenceMaturity}_${code}`];
+            return (v !== undefined && v !== null && v !== '' && !isNaN(Number(v)) && Number(v) > 0) ? Number(v) : null;
+          })
+          .filter((r): r is number => r !== null)
       : [];
     const ezCount = ezRates.length;
+    const rawU2Curr = currentPeriodRow?.[`${convergenceMaturity}_U2`];
+    const fallbackU2Curr = (rawU2Curr !== undefined && rawU2Curr !== null && rawU2Curr !== '' && !isNaN(Number(rawU2Curr))) ? Number(rawU2Curr) : 0;
     const ezMean = ezCount > 0 
       ? ezRates.reduce((sum, r) => sum + r, 0) / ezCount 
-      : (currentPeriodRow?.[`${convergenceMaturity}_U2`] || 0);
+      : fallbackU2Curr;
     
     const ezVariance = ezCount > 1 
       ? ezRates.reduce((sum, r) => sum + Math.pow(r - ezMean, 2), 0) / (ezCount - 1) 
       : 0;
-    const ezSigma = ezCount > 1 ? Math.sqrt(ezVariance) : 0.20; // fallback to 0.20% if only one country has data
-    const ezCV = ezMean > 0 ? (ezSigma / ezMean) * 100 : 0;
+    const ezSigma = (ezCount >= 10 && ezVariance > 0) ? Math.sqrt(ezVariance) : 0;
+    const ezCV = (ezCount >= 10 && ezMean > 0) ? (ezSigma / ezMean) * 100 : 0;
 
     // Time-series calculations of Sigma (dispersion) historically
     const sigmaHistory = filteredConvDataset.map(row => {
       const dateStr = row.date;
-      const displayDate = formatMonthYearBg(dateStr).replace(' г.', '');
+      const displayDate = formatTick(dateStr);
       
-      const rates = ezCountryCodes.map(code => row[`${convergenceMaturity}_${code}`] || 0).filter(r => r > 0);
+      const rates = ezCountryCodes
+        .map(code => {
+          const val = row[`${convergenceMaturity}_${code}`];
+          return (val !== undefined && val !== null && val !== '' && !isNaN(Number(val)) && Number(val) > 0) ? Number(val) : null;
+        })
+        .filter((r): r is number => r !== null);
       const count = rates.length;
-      const mean = count > 0 ? rates.reduce((sum, r) => sum + r, 0) / count : (row[`${convergenceMaturity}_U2`] || 0);
-      const variance = count > 1 ? rates.reduce((sum, r) => sum + Math.pow(r - mean, 2), 0) / (count - 1) : 0;
-      const sigma = count > 1 ? Math.sqrt(variance) : 0.20;
-      const cv = mean > 0 ? (sigma / mean) * 100 : 0;
       
-      // Track Z-score of selected country historically
-      const bgRate = row[`${convergenceMaturity}_${bgCode}`] || 0;
-      const bgSpread = bgRate - mean;
-      const bgZ = sigma > 0 ? bgSpread / sigma : 0;
+      let mean: number | null = null;
+      let sigma: number | null = null;
+      let cv: number | null = null;
+      let bgZ: number | null = null;
+
+      // Threshold: at least 10 countries required for valid cross-sectional distribution
+      if (count >= 10) {
+        mean = rates.reduce((sum, r) => sum + r, 0) / count;
+        const variance = rates.reduce((sum, r) => sum + Math.pow(r - mean!, 2), 0) / (count - 1);
+        if (variance > 0) {
+          sigma = Math.sqrt(variance);
+          cv = mean > 0 ? (sigma / mean) * 100 : 0;
+          
+          // Leave-one-out Z-score for comparison country (e.g. BG)
+          const rawBgRate = row[`${convergenceMaturity}_${bgCode}`];
+          const bgRate = (rawBgRate !== undefined && rawBgRate !== null && rawBgRate !== '' && !isNaN(Number(rawBgRate))) ? Number(rawBgRate) : null;
+          if (bgRate !== null) {
+            bgZ = (bgRate - mean) / sigma;
+          }
+        }
+      }
 
       return {
         date: dateStr,
         displayDate,
-        sigma: parseFloat(sigma.toFixed(3)),
-        mean: parseFloat(mean.toFixed(2)),
-        cv: parseFloat(cv.toFixed(2)),
-        bgZ: parseFloat(bgZ.toFixed(2))
+        n: count,
+        sigma: sigma !== null ? parseFloat(sigma.toFixed(3)) : null,
+        mean: mean !== null ? parseFloat(mean.toFixed(2)) : null,
+        cv: cv !== null ? parseFloat(cv.toFixed(2)) : null,
+        bgZ: bgZ !== null ? parseFloat(bgZ.toFixed(2)) : null
       };
     });
 
-    const finalSigmaHistory = convergenceTimeRange === '1y' ? sigmaHistory.slice(-12) :
-                               convergenceTimeRange === '3y' ? sigmaHistory.slice(-36) :
-                               convergenceTimeRange === '5y' ? sigmaHistory.slice(-60) :
-                               sigmaHistory;
+    const validSigmaHistory = sigmaHistory.filter(h => h.sigma !== null);
+    const finalSigmaHistory = convergenceTimeRange === '1y' ? validSigmaHistory.slice(-12) :
+                               convergenceTimeRange === '3y' ? validSigmaHistory.slice(-36) :
+                               convergenceTimeRange === '5y' ? validSigmaHistory.slice(-60) :
+                               validSigmaHistory;
+
+    const sigmaTicks = getCalendarTicks(finalSigmaHistory, convergenceTimeRange);
+
+    // 12-month average cross-sectional sigma (σ̄12) over the same 12 months as MA12
+    const last12Sigmas = sigmaHistory.slice(-12).map(h => h.sigma).filter((s): s is number => s !== null && s > 0);
+    const sigmaBar12 = last12Sigmas.length >= 9
+      ? last12Sigmas.reduce((sum, s) => sum + s, 0) / last12Sigmas.length
+      : null;
+
+    const absMa12Spread = Math.abs(avg12Spread);
+    const spreadRatio = (sigmaBar12 !== null && sigmaBar12 > 0) ? absMa12Spread / sigmaBar12 : null;
+    let spreadLevelCategory = 'Няма данни';
+    let spreadLevelBadgeColor = 'bg-gray-800/50 text-gray-300 border border-gray-700/40';
+
+    if (spreadRatio !== null) {
+      if (spreadRatio < 0.5) {
+        spreadLevelCategory = 'В рамките на ЕЗ';
+        spreadLevelBadgeColor = 'bg-emerald-950/50 text-emerald-400 border border-emerald-800/40';
+      } else if (spreadRatio <= 1.0) {
+        spreadLevelCategory = 'В периферията';
+        spreadLevelBadgeColor = 'bg-amber-950/50 text-amber-400 border border-amber-800/40';
+      } else {
+        spreadLevelCategory = 'Извън ЕЗ';
+        spreadLevelBadgeColor = 'bg-rose-950/50 text-rose-400 border border-rose-800/40';
+      }
+    }
 
     // Delta Sigma: current month vs previous month
     let deltaSigma = 0;
     let pctDeltaSigma = 0;
     if (sigmaHistory.length > 1) {
-      const currentSigma = sigmaHistory[sigmaHistory.length - 1].sigma;
-      const prevSigma = sigmaHistory[sigmaHistory.length - 2].sigma;
-      deltaSigma = currentSigma - prevSigma;
-      
-      if (sigmaHistory.length >= 13) {
-        const sigma12Ago = sigmaHistory[sigmaHistory.length - 13].sigma;
-        pctDeltaSigma = sigma12Ago > 0 ? ((currentSigma - sigma12Ago) / sigma12Ago) * 100 : 0;
+      const validSigmas = sigmaHistory.filter(h => h.sigma !== null);
+      if (validSigmas.length > 1) {
+        const currentSigma = validSigmas[validSigmas.length - 1].sigma as number;
+        const prevSigma = validSigmas[validSigmas.length - 2].sigma as number;
+        deltaSigma = currentSigma - prevSigma;
+        
+        if (validSigmas.length >= 13) {
+          const sigma12Ago = validSigmas[validSigmas.length - 13].sigma as number;
+          pctDeltaSigma = sigma12Ago > 0 ? ((currentSigma - sigma12Ago) / sigma12Ago) * 100 : 0;
+        }
       }
     }
 
@@ -1164,37 +1396,43 @@ export default function QuantitativeAnalysis({
     let minZ = 0;
     let maxZ = 0;
     if (sigmaHistory.length > 0) {
-      const latest = sigmaHistory[sigmaHistory.length - 1];
-      currentZ = latest.bgZ;
-      
-      if (sigmaHistory.length >= 13) {
-        z12Ago = sigmaHistory[sigmaHistory.length - 13].bgZ;
-        zChange = currentZ - z12Ago;
+      const validHistoryWithZ = sigmaHistory.filter(h => h.bgZ !== null);
+      if (validHistoryWithZ.length > 0) {
+        const latest = validHistoryWithZ[validHistoryWithZ.length - 1];
+        currentZ = latest.bgZ as number;
+        
+        if (validHistoryWithZ.length >= 13) {
+          z12Ago = validHistoryWithZ[validHistoryWithZ.length - 13].bgZ as number;
+          zChange = currentZ - z12Ago;
+        }
+        
+        const allZValues = validHistoryWithZ.map(h => h.bgZ as number);
+        minZ = Math.min(...allZValues);
+        maxZ = Math.max(...allZValues);
       }
-      
-      const allZValues = sigmaHistory.map(h => h.bgZ);
-      minZ = Math.min(...allZValues);
-      maxZ = Math.max(...allZValues);
     }
 
-    const allAnalysedCountries = availableCountries.filter(c => c !== 'U2' && c !== 'Еврозона');
-    const countryDataList = allAnalysedCountries.map(code => {
-      const rate = currentPeriodRow?.[`${convergenceMaturity}_${code}`] || 0;
+    // 1. Eurozone Panel Countries ONLY (without BG/non-EZ)
+    const ezCountryDataList = rawEzCountryCodes.map(code => {
+      const rawRate = currentPeriodRow?.[`${convergenceMaturity}_${code}`];
+      const rate = (rawRate !== undefined && rawRate !== null && rawRate !== '' && !isNaN(Number(rawRate))) ? Number(rawRate) : null;
+      if (rate === null || rate <= 0) return null;
       const spread = rate - ezMean;
       const zScore = ezSigma > 0 ? spread / ezSigma : 0;
       const absZ = Math.abs(zScore);
       const sqDev = Math.pow(rate - ezMean, 2);
       return { code, rate, spread, zScore, absZ, sqDev };
-    }).filter(item => item.rate > 0);
+    }).filter((item): item is NonNullable<typeof item> => item !== null);
 
-    const totalSqDev = countryDataList.reduce((sum, item) => sum + item.sqDev, 0);
-    
-    // Two separate ranks: Rate Rank (descending) & Proximity Rank (absZ ascending)
-    const sortedByRate = [...countryDataList].sort((a, b) => b.rate - a.rate);
-    const sortedByProximity = [...countryDataList].sort((a, b) => a.absZ - b.absZ);
-    
-    const countryAnalysisList = countryDataList.map(item => {
-      const weight = totalSqDev > 0 ? (item.sqDev / totalSqDev) * 100 : 0;
+    const totalEzSqDev = ezCountryDataList.reduce((sum, item) => sum + item.sqDev, 0);
+
+    // Two separate ranks for Eurozone: Rate Rank (descending) & Proximity Rank (absZ ascending)
+    const sortedEzByRate = [...ezCountryDataList].sort((a, b) => b.rate - a.rate);
+    const sortedEzByProximity = [...ezCountryDataList].sort((a, b) => a.absZ - b.absZ);
+
+    const ezCountryAnalysisList = ezCountryDataList.map(item => {
+      // Contribution to variance (strictly summing to 100.0% over EZ panel countries)
+      const weight = totalEzSqDev > 0 ? (item.sqDev / totalEzSqDev) * 100 : 0;
       let classification: 'green' | 'yellow' | 'red' = 'green';
       if (item.absZ < 1) {
         classification = 'green';
@@ -1203,12 +1441,54 @@ export default function QuantitativeAnalysis({
       } else {
         classification = 'red';
       }
-      const rateRank = sortedByRate.findIndex(x => x.code === item.code) + 1;
-      const proximityRank = sortedByProximity.findIndex(x => x.code === item.code) + 1;
-      return { ...item, weight, classification, rateRank, proximityRank };
+      const rateRank = sortedEzByRate.findIndex(x => x.code === item.code) + 1;
+      const proximityRank = sortedEzByProximity.findIndex(x => x.code === item.code) + 1;
+      return { ...item, weight, classification, rateRank, proximityRank, isComparison: false };
     });
 
-    const maxAbsZ = countryAnalysisList.length > 0 ? Math.max(...countryAnalysisList.map(c => c.absZ)) : 0;
+    // 2. Comparison country (e.g. BG) evaluated against EZ panel (out of sample)
+    const rawBgRateCurrent = currentPeriodRow?.[`${convergenceMaturity}_${bgCode}`];
+    const bgRateCurrent = (rawBgRateCurrent !== undefined && rawBgRateCurrent !== null && rawBgRateCurrent !== '' && !isNaN(Number(rawBgRateCurrent))) ? Number(rawBgRateCurrent) : null;
+    let bgAnalysisItem: {
+      code: string;
+      rate: number;
+      spread: number;
+      zScore: number;
+      absZ: number;
+      sqDev: number;
+      weight: number | null;
+      classification: 'comparison';
+      rateRank: number;
+      proximityRank: number;
+      isComparison: boolean;
+    } | null = null;
+
+    if (bgRateCurrent !== null && bgRateCurrent > 0) {
+      const bgSpread = bgRateCurrent - ezMean;
+      const bgZ = ezSigma > 0 ? bgSpread / ezSigma : 0;
+      const bgAbsZ = Math.abs(bgZ);
+      const bgRateRank = sortedEzByRate.filter(item => item.rate > bgRateCurrent).length + 1;
+      const bgProximityRank = sortedEzByProximity.filter(item => item.absZ < bgAbsZ).length + 1;
+      bgAnalysisItem = {
+        code: bgCode,
+        rate: bgRateCurrent,
+        spread: bgSpread,
+        zScore: bgZ,
+        absZ: bgAbsZ,
+        sqDev: Math.pow(bgRateCurrent - ezMean, 2),
+        weight: null, // Out-of-sample!
+        classification: 'comparison',
+        rateRank: bgRateRank,
+        proximityRank: bgProximityRank,
+        isComparison: true
+      };
+    }
+
+    // maxAbsZ is strictly evaluated over the 18 EZ panel countries
+    const maxAbsZ = ezCountryAnalysisList.length > 0 ? Math.max(...ezCountryAnalysisList.map(c => c.absZ)) : 0;
+    const maxAbsZItem = ezCountryAnalysisList.length > 0 
+      ? [...ezCountryAnalysisList].sort((a, b) => b.absZ - a.absZ)[0] 
+      : null;
 
     return (
       <div className="space-y-6 w-full animate-fade-in">
@@ -1286,7 +1566,7 @@ export default function QuantitativeAnalysis({
 
               {viewMode === 'premiums' && (
                 <div className="flex items-center gap-2">
-                  <span className="text-xs text-gray-400 font-semibold">Спред по срочност:</span>
+                  <span className="text-xs text-gray-400 font-semibold">Срочна премия:</span>
                   <select 
                     value={selectedMaturitySpread}
                     onChange={(e) => setSelectedMaturitySpread(e.target.value as any)}
@@ -1298,6 +1578,8 @@ export default function QuantitativeAnalysis({
                   </select>
                 </div>
               )}
+
+              {/* Period selector removed: top bar is the single source of truth */}
             </div>
 
             {/* Right: Mode Switcher */}
@@ -1322,99 +1604,101 @@ export default function QuantitativeAnalysis({
                 }`}
                 style={{ transition: 'var(--transition-normal)' }}
               >
-                Спредове по срочност
+                Срочни премии
               </button>
             </div>
           </div>
         </div>
 
         {/* Stats Grid */}
-        {/* Stats Grid */}
         {viewMode === 'absolute' ? (
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div className="bg-[#0d131f] border border-[#13b15b]/20 hover:border-[#13b15b]/50 rounded-xl p-4 shadow-[0_4px_20px_-2px_rgba(19,177,91,0.05)] transition-all duration-300">
-              <span className="text-xs text-gray-400 uppercase tracking-wider block mb-1">Текущ лихвен спред</span>
-              <div className="flex items-baseline gap-2">
+            <div className="bg-[#0d131f] border border-[#13b15b]/20 hover:border-[#13b15b]/50 rounded-xl p-5 shadow-[0_4px_20px_-2px_rgba(19,177,91,0.05)] transition-all duration-300 flex flex-col items-center justify-center text-center">
+              <span className="text-xs text-gray-300 font-bold uppercase tracking-wider block mb-2 w-full text-center">Текущ лихвен спред</span>
+              <div className="flex items-center justify-center gap-2 w-full mb-1">
                 <span className="text-2xl font-extrabold text-white">
-                  {currentSpread > 0 ? `+${currentSpread.toFixed(2)}` : currentSpread.toFixed(2)} пр.п.
+                  {currentSpread !== null ? (currentSpread > 0 ? `+${currentSpread.toFixed(2)}` : currentSpread.toFixed(2)) : '—'} пр.п.
                 </span>
               </div>
-              <p className="text-[10px] text-gray-400 mt-2">
-                Разлика спрямо лихвата в Еврозоната ({chartData[chartData.length-1]?.rateEz.toFixed(2)}%)
+              <p className="text-xs text-gray-400 mt-2 w-full text-center">
+                Разлика спрямо агрегат ЕЦБ (U2) ({targetEzRate !== null ? `${targetEzRate.toFixed(2)}%` : '—'}) към {formatMonthYearBg(targetPeriodRow?.date || selectedDate)}
               </p>
             </div>
 
-            <div className="bg-[#0d131f] border border-[#13b15b]/20 hover:border-[#13b15b]/50 rounded-xl p-4 shadow-[0_4px_20px_-2px_rgba(19,177,91,0.05)] transition-all duration-300">
-              <span className="text-xs text-gray-400 uppercase tracking-wider block mb-1">Среден 12М спред</span>
-              <div className="flex items-baseline gap-2">
+            <div className="bg-[#0d131f] border border-[#13b15b]/20 hover:border-[#13b15b]/50 rounded-xl p-5 shadow-[0_4px_20px_-2px_rgba(19,177,91,0.05)] transition-all duration-300 flex flex-col items-center justify-center text-center">
+              <span className="text-xs text-gray-300 font-bold uppercase tracking-wider block mb-2 w-full text-center">Среден 12М спред</span>
+              <div className="flex items-center justify-center gap-2 w-full mb-1">
                 <span className="text-2xl font-extrabold text-[#13b15b]">
                   {avg12Spread > 0 ? `+${avg12Spread.toFixed(2)}` : avg12Spread.toFixed(2)} пр.п.
                 </span>
               </div>
-              <p className="text-[10px] text-gray-400 mt-2">
+              <p className="text-xs text-gray-400 mt-2 w-full text-center">
                 Средна стойност на спреда за последните 12 месеца
               </p>
             </div>
 
-            <div className="bg-[#0d131f] border border-[#13b15b]/20 hover:border-[#13b15b]/50 rounded-xl p-4 shadow-[0_4px_20px_-2px_rgba(19,177,91,0.05)] transition-all duration-300">
-              <span className="text-xs text-gray-400 uppercase tracking-wider block mb-1">Тенденция</span>
-              <div className="flex items-baseline gap-2">
-                <span className={`text-xl font-extrabold px-2 py-0.5 rounded ${
-                  trend === 'Сближаване' || trend === 'Пълно сближаване' 
-                    ? 'bg-emerald-950/40 text-emerald-400 border border-emerald-800/30' 
-                    : trend === 'Раздалечаване' 
-                      ? 'bg-rose-950/40 text-rose-400 border border-rose-800/30' 
-                      : 'bg-gray-800/40 text-gray-400 border border-gray-700/30'
+            <div className="bg-[#0d131f] border border-[#13b15b]/20 hover:border-[#13b15b]/50 rounded-xl p-5 shadow-[0_4px_20px_-2px_rgba(19,177,91,0.05)] transition-all duration-300 flex flex-col items-center justify-center text-center">
+              <span className="text-xs text-gray-300 font-bold uppercase tracking-wider block mb-2 w-full text-center">Тенденция (12М средна)</span>
+              <div className="flex flex-col items-center justify-center gap-1.5 w-full mb-1">
+                <span className={`text-xs md:text-sm font-extrabold px-3 py-1 rounded-full ${
+                  trend === 'Конвергенция'
+                    ? 'bg-emerald-950/50 text-emerald-400 border border-emerald-800/40' 
+                    : trend === 'Дивергенция' 
+                      ? 'bg-rose-950/50 text-rose-400 border border-rose-800/40' 
+                      : 'bg-gray-800/50 text-gray-300 border border-gray-700/40'
                 }`}>
                   {trend}
                 </span>
+                <span className={`text-[11px] md:text-xs font-semibold px-2.5 py-0.5 rounded-full ${spreadLevelBadgeColor}`}>
+                  Ниво: {spreadLevelCategory} ({absMa12Spread.toFixed(2)} / {sigmaBar12 !== null ? sigmaBar12.toFixed(2) : '—'} (σ̄12) = {spreadRatio !== null ? spreadRatio.toFixed(2) : '—'})
+                </span>
               </div>
-              <p className="text-[10px] text-gray-400 mt-2">
-                Спрямо състоянието преди 12 месеца ({spreadChg12 > 0 ? `+${spreadChg12.toFixed(2)}` : spreadChg12.toFixed(2)} пр.п.)
+              <p className="text-xs text-gray-400 mt-2 w-full text-center">
+                |спред| сега {absMa12Spread.toFixed(2)} срещу {Math.abs(avgSpreadPrev).toFixed(2)} преди 12 м.
               </p>
             </div>
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div className="bg-[#0d131f] border border-[#13b15b]/20 hover:border-[#13b15b]/50 rounded-xl p-4 shadow-[0_4px_20px_-2px_rgba(19,177,91,0.05)] transition-all duration-300">
-              <span className="text-xs text-gray-400 uppercase tracking-wider block mb-1">Спред по срочност (Разлика)</span>
-              <div className="flex items-baseline gap-2">
+            <div className="bg-[#0d131f] border border-[#13b15b]/20 hover:border-[#13b15b]/50 rounded-xl p-5 shadow-[0_4px_20px_-2px_rgba(19,177,91,0.05)] transition-all duration-300 flex flex-col items-center justify-center text-center">
+              <span className="text-xs text-gray-300 font-bold uppercase tracking-wider block mb-2 w-full text-center">Срочна премия (Разлика)</span>
+              <div className="flex items-center justify-center gap-2 w-full mb-1">
                 <span className="text-2xl font-extrabold text-white">
                   {tpDifference > 0 ? `+${tpDifference.toFixed(2)}` : tpDifference.toFixed(2)} пр.п.
                 </span>
               </div>
-              <p className="text-[10px] text-gray-400 mt-2">
-                Спред у нас ({chartData[chartData.length-1]?.tpBg.toFixed(2)}%) спрямо Еврозоната ({chartData[chartData.length-1]?.tpEz.toFixed(2)}%)
+              <p className="text-xs text-gray-400 mt-2 w-full text-center">
+                Премия у нас ({chartData[chartData.length-1]?.tpBg != null ? chartData[chartData.length-1].tpBg?.toFixed(2) : '—'}%) спрямо Еврозоната ({chartData[chartData.length-1]?.tpEz != null ? chartData[chartData.length-1].tpEz?.toFixed(2) : '—'}%)
               </p>
             </div>
 
-            <div className="bg-[#0d131f] border border-[#13b15b]/20 hover:border-[#13b15b]/50 rounded-xl p-4 shadow-[0_4px_20px_-2px_rgba(19,177,91,0.05)] transition-all duration-300">
-              <span className="text-xs text-gray-400 uppercase tracking-wider block mb-1">Среден 12М спред по срочност</span>
-              <div className="flex items-baseline gap-2">
+            <div className="bg-[#0d131f] border border-[#13b15b]/20 hover:border-[#13b15b]/50 rounded-xl p-5 shadow-[0_4px_20px_-2px_rgba(19,177,91,0.05)] transition-all duration-300 flex flex-col items-center justify-center text-center">
+              <span className="text-xs text-gray-300 font-bold uppercase tracking-wider block mb-2 w-full text-center">Средна 12М срочна премия</span>
+              <div className="flex items-center justify-center gap-2 w-full mb-1">
                 <span className="text-2xl font-extrabold text-[#13b15b]">
                   {avg12TpSpread > 0 ? `+${avg12TpSpread.toFixed(2)}` : avg12TpSpread.toFixed(2)} пр.п.
                 </span>
               </div>
-              <p className="text-[10px] text-gray-400 mt-2">
-                Средна стойност на спреда по срочност за последните 12 месеца
+              <p className="text-xs text-gray-400 mt-2 w-full text-center">
+                Средна стойност на срочната премия за последните 12 месеца
               </p>
             </div>
 
-            <div className="bg-[#0d131f] border border-[#13b15b]/20 hover:border-[#13b15b]/50 rounded-xl p-4 shadow-[0_4px_20px_-2px_rgba(19,177,91,0.05)] transition-all duration-300">
-              <span className="text-xs text-gray-400 uppercase tracking-wider block mb-1">Тенденция на спреда</span>
-              <div className="flex items-baseline gap-2">
-                <span className={`text-xl font-extrabold px-2 py-0.5 rounded ${
-                  tpTrend === 'Сближаване' || tpTrend === 'Пълно сближаване' 
-                    ? 'bg-emerald-950/40 text-emerald-400 border border-emerald-800/30' 
-                    : tpTrend === 'Раздалечаване' 
-                      ? 'bg-rose-950/40 text-rose-400 border border-rose-800/30' 
-                      : 'bg-gray-800/40 text-gray-400 border border-gray-700/30'
+            <div className="bg-[#0d131f] border border-[#13b15b]/20 hover:border-[#13b15b]/50 rounded-xl p-5 shadow-[0_4px_20px_-2px_rgba(19,177,91,0.05)] transition-all duration-300 flex flex-col items-center justify-center text-center">
+              <span className="text-xs text-gray-300 font-bold uppercase tracking-wider block mb-2 w-full text-center">Тенденция (12М средна)</span>
+              <div className="flex items-center justify-center gap-2 w-full mb-1">
+                <span className={`text-sm md:text-base font-extrabold px-3 py-1 rounded-full ${
+                  tpTrend === 'Конвергенция'
+                    ? 'bg-emerald-950/50 text-emerald-400 border border-emerald-800/40' 
+                    : tpTrend === 'Дивергенция' 
+                      ? 'bg-rose-950/50 text-rose-400 border border-rose-800/40' 
+                      : 'bg-gray-800/50 text-gray-300 border border-gray-700/40'
                 }`}>
                   {tpTrend}
                 </span>
               </div>
-              <p className="text-[10px] text-gray-400 mt-2">
-                Спрямо състоянието преди 12 месеца ({tpSpreadChg12 > 0 ? `+${tpSpreadChg12.toFixed(2)}` : tpSpreadChg12.toFixed(2)} пр.п.)
+              <p className="text-xs text-gray-400 mt-2 w-full text-center">
+                |спред| сега {Math.abs(avg12TpSpread).toFixed(2)} срещу {Math.abs(avgTpSpreadPrev).toFixed(2)} преди 12 м.
               </p>
             </div>
           </div>
@@ -1524,19 +1808,25 @@ export default function QuantitativeAnalysis({
                     <ResponsiveContainer width="100%" height="100%">
                       <LineChart data={finalChartData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
                         <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" />
-                        <XAxis dataKey="displayDate" stroke="#ffffff" tick={{ fill: '#ffffff', fontSize: 10, fontWeight: 'bold' }} />
+                        <XAxis dataKey="displayDate" stroke="#ffffff" tick={{ fill: '#ffffff', fontSize: 10, fontWeight: 'bold' }} ticks={chart1Ticks} />
                         <YAxis stroke="#ffffff" tick={{ fill: '#ffffff', fontSize: 10, fontWeight: 'bold' }} unit="%" />
                         <Tooltip 
                           contentStyle={{ backgroundColor: '#0d131f', borderColor: 'rgba(255,255,255,0.1)', color: '#fff' }}
                           labelStyle={{ fontWeight: 'bold', color: 'var(--primary)' }}
+                          labelFormatter={tooltipLabelFormatter}
                         />
                         <Legend wrapperStyle={{ fontSize: '10px', marginTop: '10px' }} />
-                        <Line type="monotone" name={`${bgCode} лихва (%)`} dataKey="rateBg" stroke="#13b15b" strokeWidth={2.5} dot={false} activeDot={{ r: 6 }} />
-                        <Line type="monotone" name="Еврозона (%)" dataKey="rateEz" stroke="#0859c6" strokeWidth={2} dot={false} />
-                        <Line type="monotone" name="Лихвен спред (пр.п.)" dataKey="spread" stroke="#f43f5e" strokeWidth={1.5} strokeDasharray="4 4" dot={false} />
+                        <Line type="monotone" name={`${bgCode} лихва (%)`} dataKey="rateBg" stroke="#13b15b" strokeWidth={2.5} dot={false} activeDot={{ r: 6 }} connectNulls={false} />
+                        <Line type="monotone" name="Еврозона (%)" dataKey="rateEz" stroke="#0859c6" strokeWidth={2} dot={false} connectNulls={false} />
+                        <Line type="monotone" name="Лихвен спред (пр.п.)" dataKey="spread" stroke="#f43f5e" strokeWidth={1.5} strokeDasharray="4 4" dot={false} connectNulls={false} />
                       </LineChart>
                     </ResponsiveContainer>
                   </div>
+                  {finalChartData.length > 0 && (
+                    <p className="text-[11px] text-gray-400 mt-2 text-right">
+                      Данни от {formatMonthYearBg(finalChartData[0]?.date)}
+                    </p>
+                  )}
                 </div>
               ) : (
                 /* Chart 2: Maturity Spread Gap */
@@ -1544,7 +1834,7 @@ export default function QuantitativeAnalysis({
                   <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-4">
                     <h3 className="text-sm font-bold uppercase tracking-wider flex items-center gap-2 m-0" style={{ color: '#ffffff' }}>
                       <span className="w-1.5 h-3 bg-[var(--primary)] rounded-full"></span>
-                      Динамика на спредовете по срочност {convergenceDatasetType === 'deposits' ? 'по депозити' : 'по кредити'} ({selectedMaturitySpread === '2y_vs_upTo1y' ? 'Над 2г. спрямо До 1г.' : selectedMaturitySpread === '1y_vs_upTo1y' ? 'Над 1г. спрямо До 1г.' : 'Над 2г. спрямо Над 1г.'})
+                      Динамика на срочните премии {convergenceDatasetType === 'deposits' ? 'по депозити' : 'по кредити'} ({selectedMaturitySpread === '2y_vs_upTo1y' ? 'Над 2г. спрямо До 1г.' : selectedMaturitySpread === '1y_vs_upTo1y' ? 'Над 1г. спрямо До 1г.' : 'Над 2г. спрямо Над 1г.'})
                     </h3>
                     {/* Timeframe Selector inside Chart 2 */}
                     <div className="flex bg-[#0d131f]/60 rounded-xl p-1 border border-[#13b15b]/20 shadow-md gap-1 flex-shrink-0">
@@ -1594,19 +1884,25 @@ export default function QuantitativeAnalysis({
                     <ResponsiveContainer width="100%" height="100%">
                       <LineChart data={finalChartData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
                         <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" />
-                        <XAxis dataKey="displayDate" stroke="#ffffff" tick={{ fill: '#ffffff', fontSize: 10, fontWeight: 'bold' }} />
+                        <XAxis dataKey="displayDate" stroke="#ffffff" tick={{ fill: '#ffffff', fontSize: 10, fontWeight: 'bold' }} ticks={chart1Ticks} />
                         <YAxis stroke="#ffffff" tick={{ fill: '#ffffff', fontSize: 10, fontWeight: 'bold' }} unit="%" />
                         <Tooltip 
                           contentStyle={{ backgroundColor: '#0d131f', borderColor: 'rgba(255,255,255,0.1)', color: '#fff' }}
                           labelStyle={{ fontWeight: 'bold', color: 'var(--primary)' }}
+                          labelFormatter={tooltipLabelFormatter}
                         />
                         <Legend wrapperStyle={{ fontSize: '10px', marginTop: '10px' }} />
-                        <Line type="monotone" name={`${bgCode} спред (%)`} dataKey="tpBg" stroke="#00d8d6" strokeWidth={2.5} dot={false} />
-                        <Line type="monotone" name="Еврозона спред (%)" dataKey="tpEz" stroke="#8c7ae6" strokeWidth={2} dot={false} />
-                        <Line type="monotone" name="Разлика в спреда (пр.п.)" dataKey="tpSpread" stroke="#f5cd79" strokeWidth={1.5} strokeDasharray="4 4" dot={false} />
+                        <Line type="monotone" name={`${bgCode} спред (%)`} dataKey="tpBg" stroke="#00d8d6" strokeWidth={2.5} dot={false} connectNulls={false} />
+                        <Line type="monotone" name="Еврозона спред (%)" dataKey="tpEz" stroke="#8c7ae6" strokeWidth={2} dot={false} connectNulls={false} />
+                        <Line type="monotone" name="Разлика в спреда (пр.п.)" dataKey="tpSpread" stroke="#f5cd79" strokeWidth={1.5} strokeDasharray="4 4" dot={false} connectNulls={false} />
                       </LineChart>
                     </ResponsiveContainer>
                   </div>
+                  {finalChartData.length > 0 && (
+                    <p className="text-[11px] text-gray-400 mt-2 text-right">
+                      Данни от {formatMonthYearBg(finalChartData[0]?.date)}
+                    </p>
+                  )}
                 </div>
               )
             )}
@@ -1679,11 +1975,12 @@ export default function QuantitativeAnalysis({
                   <ResponsiveContainer width="100%" height="100%">
                     <LineChart data={finalSigmaHistory} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
                       <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" />
-                      <XAxis dataKey="displayDate" stroke="#ffffff" tick={{ fill: '#ffffff', fontSize: 10, fontWeight: 'bold' }} />
+                      <XAxis dataKey="displayDate" stroke="#ffffff" tick={{ fill: '#ffffff', fontSize: 10, fontWeight: 'bold' }} ticks={sigmaTicks} />
                       <YAxis stroke="#ffffff" tick={{ fill: '#ffffff', fontSize: 10, fontWeight: 'bold' }} unit=" пр.п." />
                       <Tooltip 
                         contentStyle={{ backgroundColor: '#0d131f', borderColor: 'rgba(255,255,255,0.1)', color: '#fff' }}
                         labelStyle={{ fontWeight: 'bold', color: 'var(--primary)' }}
+                        labelFormatter={tooltipLabelFormatter}
                       />
                       <Legend wrapperStyle={{ fontSize: '10px', marginTop: '10px' }} />
                       <Line type="monotone" name="Стандартно отклонение (σ_t, пр.п.)" dataKey="sigma" stroke="#13b15b" strokeWidth={3} dot={false} activeDot={{ r: 6 }} />
@@ -1691,6 +1988,11 @@ export default function QuantitativeAnalysis({
                     </LineChart>
                   </ResponsiveContainer>
                 </div>
+                {finalSigmaHistory.length > 0 && (
+                  <p className="text-[11px] text-gray-400 mt-2 text-right">
+                    Данни от {formatMonthYearBg(finalSigmaHistory[0]?.date)}
+                  </p>
+                )}
               </div>
             )}
 
@@ -1698,16 +2000,21 @@ export default function QuantitativeAnalysis({
               /* Z-scores Horizontal BarChart */
               <div className="glass-panel p-4 md:p-6 flex flex-col min-h-[380px] w-full">
                 <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-4">
-                  <h3 className="text-sm font-bold uppercase tracking-wider flex items-center gap-2 m-0" style={{ color: '#ffffff' }}>
-                    <span className="w-1.5 h-3 bg-[var(--primary)] rounded-full"></span>
-                    Стандартизирани отклонения по държави (Z-scores) към {formatMonthYearBg(selectedDate)}
-                  </h3>
+                  <div>
+                    <h3 className="text-sm font-bold uppercase tracking-wider flex items-center gap-2 m-0" style={{ color: '#ffffff' }}>
+                      <span className="w-1.5 h-3 bg-[var(--primary)] rounded-full"></span>
+                      Стандартизирани отклонения по държави (Z-scores) към {formatMonthYearBg(selectedDate)}
+                    </h3>
+                    <p className="text-[11px] text-gray-400 italic mt-1 mb-0">
+                      Z спрямо разпределението на останалите държави от ЕЗ ({bgCode === 'BG' ? 'България' : bgCode} не участва в μ и σ)
+                    </p>
+                  </div>
                 </div>
                 <div className="h-[300px] w-full">
                   <ResponsiveContainer width="100%" height="100%">
                     <BarChart 
                       layout="vertical" 
-                      data={[...countryAnalysisList].sort((a, b) => b.zScore - a.zScore)} 
+                      data={(bgAnalysisItem ? [...ezCountryAnalysisList, bgAnalysisItem] : [...ezCountryAnalysisList]).sort((a, b) => b.zScore - a.zScore)} 
                       margin={{ top: 10, right: 30, left: 20, bottom: 5 }}
                     >
                       <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" horizontal={false} />
@@ -1717,11 +2024,17 @@ export default function QuantitativeAnalysis({
                         cursor={false}
                         contentStyle={{ backgroundColor: '#0d131f', borderColor: 'rgba(255,255,255,0.1)', color: '#fff' }}
                         labelStyle={{ fontWeight: 'bold', color: 'var(--primary)' }}
+                        labelFormatter={(label) => getCountryNameBg(label)}
+                        formatter={(val: any, _name: any, item: any) => {
+                          const isComp = item?.payload?.isComparison;
+                          return [`${val !== null && !isNaN(val) ? (val > 0 ? `+${Number(val).toFixed(2)}` : Number(val).toFixed(2)) : ''}${isComp ? ' (Референтна / извън панела)' : ''}`, 'Z-score'];
+                        }}
                       />
                       <ReferenceLine x={0} stroke="rgba(255,255,255,0.2)" strokeDasharray="3 3" />
                       <Bar dataKey="zScore" fill="#13b15b" radius={[0, 4, 4, 0]}>
-                        {[...countryAnalysisList].sort((a, b) => b.zScore - a.zScore).map((entry, index) => {
-                          const fill = entry.classification === 'green' ? '#10b981' :
+                        {(bgAnalysisItem ? [...ezCountryAnalysisList, bgAnalysisItem] : [...ezCountryAnalysisList]).sort((a, b) => b.zScore - a.zScore).map((entry, index) => {
+                          const fill = entry.isComparison ? '#00d8d6' :
+                                       entry.classification === 'green' ? '#10b981' :
                                        entry.classification === 'yellow' ? '#f59e0b' : '#f43f5e';
                           return <Cell key={`cell-${index}`} fill={fill} />;
                         })}
@@ -1741,40 +2054,45 @@ export default function QuantitativeAnalysis({
 
             {/* Historical Z-score Position of Selected Country (e.g. BG) */}
             <div className="bg-[#0d131f]/60 border border-white/5 rounded-xl p-4 md:p-6 space-y-4">
-              <div className="flex items-center gap-2">
-                <span className="w-2 h-4 bg-[var(--primary)] rounded-full"></span>
-                <h4 className="text-xs font-bold uppercase tracking-wider text-white m-0">
-                  Историческа Z-позиция на {bgCode === 'BG' ? 'България (BG)' : bgCode} спрямо разпределението
-                </h4>
+              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span className="w-2 h-4 bg-[var(--primary)] rounded-full"></span>
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-white m-0">
+                    Историческа Z-позиция на {bgCode === 'BG' ? 'България (BG)' : bgCode} спрямо разпределението
+                  </h4>
+                </div>
+                <p className="text-[11px] text-gray-400 italic m-0">
+                  Z спрямо разпределението на останалите държави от ЕЗ (BG не участва в μ и σ)
+                </p>
               </div>
               <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                <div className="bg-white/5 rounded-lg p-3">
-                  <span className="text-[10px] text-gray-400 block mb-1">Текущ Z-score</span>
-                  <span className={`text-lg font-extrabold ${currentZ >= 2 || currentZ <= -2 ? 'text-rose-400' : Math.abs(currentZ) < 1 ? 'text-emerald-400' : 'text-amber-400'}`}>
+                <div className="bg-[#0d131f] border border-[#13b15b]/20 hover:border-[#13b15b]/45 rounded-xl p-4 shadow-[0_4px_15px_-2px_rgba(19,177,91,0.03)] transition-all duration-300 flex flex-col items-center justify-center text-center">
+                  <span className="text-xs text-gray-300 font-bold uppercase tracking-wider block mb-2 w-full text-center">Текущ Z-score</span>
+                  <span className={`text-xl font-extrabold text-center block w-full ${currentZ >= 2 || currentZ <= -2 ? 'text-rose-400' : Math.abs(currentZ) < 1 ? 'text-emerald-400' : 'text-amber-400'}`}>
                     {currentZ > 0 ? `+${currentZ.toFixed(2)}` : currentZ.toFixed(2)}
                   </span>
                 </div>
-                <div className="bg-white/5 rounded-lg p-3">
-                  <span className="text-[10px] text-gray-400 block mb-1">Z-score преди 12М</span>
-                  <span className="text-lg font-extrabold text-white">
+                <div className="bg-[#0d131f] border border-[#13b15b]/20 hover:border-[#13b15b]/45 rounded-xl p-4 shadow-[0_4px_15px_-2px_rgba(19,177,91,0.03)] transition-all duration-300 flex flex-col items-center justify-center text-center">
+                  <span className="text-xs text-gray-300 font-bold uppercase tracking-wider block mb-2 text-center w-full">Z-score преди 12М</span>
+                  <span className="text-xl font-extrabold text-white text-center block w-full">
                     {z12Ago > 0 ? `+${z12Ago.toFixed(2)}` : z12Ago.toFixed(2)}
                   </span>
                 </div>
-                <div className="bg-white/5 rounded-lg p-3">
-                  <span className="text-[10px] text-gray-400 block mb-1">Годишна промяна (ΔZ)</span>
-                  <span className={`text-lg font-extrabold ${zChange < 0 ? 'text-emerald-400' : zChange > 0 ? 'text-rose-400' : 'text-gray-400'}`}>
+                <div className="bg-[#0d131f] border border-[#13b15b]/20 hover:border-[#13b15b]/45 rounded-xl p-4 shadow-[0_4px_15px_-2px_rgba(19,177,91,0.03)] transition-all duration-300 flex flex-col items-center justify-center text-center">
+                  <span className="text-xs text-gray-300 font-bold uppercase tracking-wider block mb-2 text-center w-full">Годишна промяна (ΔZ)</span>
+                  <span className={`text-xl font-extrabold text-center block w-full ${zChange < 0 ? 'text-emerald-400' : zChange > 0 ? 'text-rose-400' : 'text-gray-400'}`}>
                     {zChange > 0 ? `+${zChange.toFixed(2)}` : zChange.toFixed(2)}
                   </span>
                 </div>
-                <div className="bg-white/5 rounded-lg p-3">
-                  <span className="text-[10px] text-gray-400 block mb-1">Исторически диапазон (Min/Max Z)</span>
-                  <span className="text-sm font-extrabold text-gray-300 block mt-1">
-                    от {minZ.toFixed(2)} до {maxZ.toFixed(2)}
+                <div className="bg-[#0d131f] border border-[#13b15b]/20 hover:border-[#13b15b]/45 rounded-xl p-4 shadow-[0_4px_15px_-2px_rgba(19,177,91,0.03)] transition-all duration-300 flex flex-col items-center justify-center text-center">
+                  <span className="text-xs text-gray-300 font-bold uppercase tracking-wider block mb-2 text-center w-full">Исторически диапазон (Min/Max Z)</span>
+                  <span className="text-sm font-extrabold text-gray-200 mt-1 text-center block w-full">
+                    от {minZ.toFixed(2)} до +{maxZ.toFixed(2)}
                   </span>
                 </div>
               </div>
-              <p className="text-[9px] text-gray-500 italic m-0">
-                * Отрицателен Z-score обозначава лихвено ниво под средното за Еврозоната; положителен Z-score — над средното.
+              <p className="text-[10px] text-gray-400 italic m-0">
+                * Забележка: Историческият максимум от +{maxZ.toFixed(2)} (Октомври 2021 г.) е реализиран при нисък обем на нов бизнес за България от 62.89 млн. € спрямо 2 646.00 млн. € (2.65 млрд. €) за Германия (серия „Договорен матуритет на депозитите / Deposits Volume Agreed Maturity“).
               </p>
             </div>
           </div>
@@ -1782,47 +2100,94 @@ export default function QuantitativeAnalysis({
 
         {/* ECB Sigma-Convergence & Country Contribution Matrix */}
         <div className="mt-8 glass-panel p-4 md:p-6 space-y-6">
-          <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 border-b border-[#13b15b]/20 pb-4">
-            <div className="flex items-center gap-3">
-              <div className="p-2 bg-[#13b15b]/10 rounded-lg text-[#13b15b]">
-                <Activity size={22} className="animate-pulse" />
-              </div>
-              <div>
-                <h3 className="text-base font-bold uppercase tracking-wider text-white m-0" style={{ color: '#ffffff' }}>
-                  Сигма-конвергенция и национални отклонения
-                </h3>
-                <p className="text-xs text-gray-400 mt-1">
-                  Изследване на пазарната интеграция чрез непретеглена междудържавна дисперсия към {formatMonthYearBg(selectedDate)}
-                </p>
-              </div>
+          <div className="flex flex-col items-center justify-center text-center gap-3 border-b border-[#13b15b]/20 pb-4 w-full">
+            <div className="p-2 bg-[#13b15b]/10 rounded-lg text-[#13b15b] flex items-center justify-center">
+              <Activity size={22} className="animate-pulse" />
+            </div>
+            <div className="flex flex-col items-center justify-center text-center">
+              <h3 className="text-base md:text-lg font-extrabold uppercase tracking-wider m-0" style={{ color: '#13b15b' }}>
+                Сигма-конвергенция и национални отклонения
+              </h3>
+              <p className="text-xs text-gray-400 mt-1">
+                Изследване на пазарната интеграция чрез непретеглена междудържавна дисперсия към {formatMonthYearBg(selectedDate)} (балансиран панел за периода)
+              </p>
             </div>
           </div>
 
-          {/* Sigma Summary stats cards */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="bg-[#0d131f] border border-white/5 rounded-xl p-4">
-              <span className="text-[10px] text-gray-400 uppercase tracking-wider block mb-1">Средна лихва на ЕЗ (Mean)</span>
+          {/* Sigma Summary stats horizontal panel */}
+          <div className="bg-[#0d131f]/80 border border-[#13b15b]/20 rounded-xl p-4 shadow-[0_4px_20px_-2px_rgba(8,29,63,0.05)] w-full flex flex-col sm:flex-row items-center justify-between gap-4 divide-y sm:divide-y-0 sm:divide-x divide-white/10">
+            {/* Sector 1: Mean */}
+            <div className="flex-1 w-full text-center py-2 sm:py-0 px-2 flex flex-col items-center justify-center">
+              <span className="text-[10px] md:text-xs text-gray-300 font-bold uppercase tracking-wider block mb-1">Средна лихва на ЕЗ (Mean)</span>
               <span className="text-xl font-extrabold text-white">{ezMean.toFixed(2)}%</span>
-              <p className="text-[10px] text-gray-500 mt-2">Средна стойност за Еврозоната</p>
+              <p className="text-[10px] text-gray-500 mt-1">Средна стойност за Еврозоната</p>
             </div>
-            <div className="bg-[#0d131f] border border-white/5 rounded-xl p-4">
-              <span className="text-[10px] text-gray-400 uppercase tracking-wider block mb-1">Междудържавно ст. отклонение (Sigma)</span>
+            {/* Sector 2: Sigma */}
+            <div className="flex-1 w-full text-center py-2 sm:py-0 px-2 flex flex-col items-center justify-center">
+              <span className="text-[10px] md:text-xs text-gray-300 font-bold uppercase tracking-wider block mb-1">Междудържавно ст. отклонение (Sigma)</span>
               <span className="text-xl font-extrabold text-[#13b15b]">{ezSigma.toFixed(2)} пр.п.</span>
-              <p className="text-[10px] text-gray-500 mt-2">Непретеглена дисперсия</p>
+              <p className="text-[10px] text-gray-500 mt-1">Непретеглена дисперсия</p>
             </div>
-            <div className="bg-[#0d131f] border border-white/5 rounded-xl p-4">
-              <span className="text-[10px] text-gray-400 uppercase tracking-wider block mb-1">Коефициент на вариация (CV)</span>
+            {/* Sector 3: CV */}
+            <div className="flex-1 w-full text-center py-2 sm:py-0 px-2 flex flex-col items-center justify-center">
+              <span className="text-[10px] md:text-xs text-gray-300 font-bold uppercase tracking-wider block mb-1">Коефициент на вариация (CV)</span>
               <span className="text-xl font-extrabold text-amber-400">{ezCV.toFixed(1)}%</span>
-              <p className="text-[10px] text-gray-500 mt-2">Относителна дисперсия (σ/μ)</p>
+              <p className="text-[10px] text-gray-500 mt-1">Относителна дисперсия (σ/μ)</p>
             </div>
-            <div className="bg-[#0d131f] border border-white/5 rounded-xl p-4">
-              <span className="text-[10px] text-gray-400 uppercase tracking-wider block mb-1">Макс. стандартизирано откл. (Max |Z|)</span>
-              <span className="text-xl font-extrabold text-rose-400">{maxAbsZ.toFixed(2)}</span>
-              <p className="text-[10px] text-gray-500 mt-2">Максимална аномалия в извадката</p>
+            {/* Sector 4: Max Z */}
+            <div className="flex-1 w-full text-center py-2 sm:py-0 px-2 flex flex-col items-center justify-center">
+              <span className="text-[10px] md:text-xs text-gray-300 font-bold uppercase tracking-wider block mb-1">Макс. стандартизирано откл. (Max |Z|)</span>
+              <span className="text-xl font-extrabold text-rose-400">
+                {maxAbsZItem ? `${getCountryNameBg(maxAbsZItem.code)}: ${maxAbsZ.toFixed(2)}` : maxAbsZ.toFixed(2)}
+              </span>
+              <p className="text-[10px] text-gray-500 mt-1">
+                {maxAbsZItem ? `Максимално отклонение (${maxAbsZItem.zScore > 0 ? '+' : ''}${maxAbsZItem.zScore.toFixed(2)})` : 'Максимална аномалия в извадката'}
+              </p>
             </div>
           </div>
 
-          {/* Traffic-light bucket columns */}
+          {/* Comparison country callout banner (e.g. BG) */}
+          {bgAnalysisItem && (
+            <div className="bg-[#13b15b]/10 border border-[#13b15b]/30 rounded-xl p-4 flex flex-wrap items-center justify-between gap-4 shadow-sm">
+              <div className="flex items-center gap-3">
+                <span className="w-3 h-3 bg-[#00d8d6] rounded-full animate-pulse shadow-[0_0_8px_rgba(0,216,214,0.6)]"></span>
+                <div>
+                  <h4 className="text-xs font-bold text-white uppercase tracking-wider m-0">
+                    Референтна държава: <span className="text-[#00d8d6]">{getCountryNameBg(bgCode)} ({bgCode})</span>
+                  </h4>
+                  <p className="text-[11px] text-gray-400 m-0 mt-0.5">
+                    Оценява се чрез Leave-one-out съпоставка спрямо панела от 18-те страни от Еврозоната
+                  </p>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-6 text-xs">
+                <div>
+                  <span className="text-gray-400 block text-[10px] uppercase font-semibold">Национална лихва</span>
+                  <strong className="text-white text-sm">{bgAnalysisItem.rate.toFixed(2)}%</strong>
+                </div>
+                <div>
+                  <span className="text-gray-400 block text-[10px] uppercase font-semibold">Спред спрямо панела</span>
+                  <strong className={`text-sm ${bgAnalysisItem.spread > 0 ? 'text-[#13b15b]' : 'text-rose-400'}`}>
+                    {bgAnalysisItem.spread > 0 ? `+${bgAnalysisItem.spread.toFixed(2)}` : bgAnalysisItem.spread.toFixed(2)} пр.п.
+                  </strong>
+                </div>
+                <div>
+                  <span className="text-gray-400 block text-[10px] uppercase font-semibold">Z-score (отклонение)</span>
+                  <strong className="text-[#00d8d6] text-sm">
+                    {bgAnalysisItem.zScore > 0 ? `+${bgAnalysisItem.zScore.toFixed(2)}` : bgAnalysisItem.zScore.toFixed(2)}
+                  </strong>
+                </div>
+                <div>
+                  <span className="text-gray-400 block text-[10px] uppercase font-semibold">Позиция при съпоставка</span>
+                  <span className="text-gray-300 font-bold">
+                    {bgAnalysisItem.rateRank}-то място по лихва | {bgAnalysisItem.proximityRank}-то по близост
+                  </span>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Traffic-light bucket columns (Eurozone panel countries only) */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             {/* Green bucket: Close to Center */}
             <div className="bg-[#13b15b]/5 border border-[#13b15b]/20 rounded-xl p-4">
@@ -1831,13 +2196,13 @@ export default function QuantitativeAnalysis({
                 <span className="text-xs font-bold text-emerald-400 uppercase tracking-wider">Близо до центъра (|Z| &lt; 1)</span>
               </div>
               <div className="space-y-2">
-                {countryAnalysisList.filter(c => c.classification === 'green').map(c => (
+                {ezCountryAnalysisList.filter(c => c.classification === 'green').map(c => (
                   <div key={c.code} className="flex justify-between items-center bg-[#0d131f]/50 p-2 rounded-lg text-xs">
-                    <span className="font-semibold text-white">{c.code === 'BG' ? 'България (BG)' : c.code}</span>
+                    <span className="font-semibold text-white">{getCountryNameBg(c.code)}</span>
                     <span className="text-emerald-400 font-bold">{c.rate.toFixed(2)}% (Z: {c.zScore > 0 ? `+${c.zScore.toFixed(2)}` : c.zScore.toFixed(2)})</span>
                   </div>
                 ))}
-                {countryAnalysisList.filter(c => c.classification === 'green').length === 0 && (
+                {ezCountryAnalysisList.filter(c => c.classification === 'green').length === 0 && (
                   <p className="text-[10px] text-gray-500 italic text-center py-2">Няма държави в тази група</p>
                 )}
               </div>
@@ -1845,18 +2210,18 @@ export default function QuantitativeAnalysis({
 
             {/* Yellow bucket: Moderate Deviation */}
             <div className="bg-amber-500/5 border border-amber-500/20 rounded-xl p-4">
-              <div className="flex items-center gap-2 mb-3 border-b border-amber-500/10 pb-2">
+              <div className="flex items-center gap-2 mb-3 border-b border-[#13b15b]/10 pb-2">
                 <span className="w-2.5 h-2.5 bg-amber-500 rounded-full"></span>
                 <span className="text-xs font-bold text-amber-400 uppercase tracking-wider">Умерено отклонение (1 ≤ |Z| &lt; 2)</span>
               </div>
               <div className="space-y-2">
-                {countryAnalysisList.filter(c => c.classification === 'yellow').map(c => (
+                {ezCountryAnalysisList.filter(c => c.classification === 'yellow').map(c => (
                   <div key={c.code} className="flex justify-between items-center bg-[#0d131f]/50 p-2 rounded-lg text-xs">
-                    <span className="font-semibold text-white">{c.code === 'BG' ? 'България (BG)' : c.code}</span>
+                    <span className="font-semibold text-white">{getCountryNameBg(c.code)}</span>
                     <span className="text-amber-400 font-bold">{c.rate.toFixed(2)}% (Z: {c.zScore > 0 ? `+${c.zScore.toFixed(2)}` : c.zScore.toFixed(2)})</span>
                   </div>
                 ))}
-                {countryAnalysisList.filter(c => c.classification === 'yellow').length === 0 && (
+                {ezCountryAnalysisList.filter(c => c.classification === 'yellow').length === 0 && (
                   <p className="text-[10px] text-gray-500 italic text-center py-2">Няма държави в тази група</p>
                 )}
               </div>
@@ -1864,18 +2229,18 @@ export default function QuantitativeAnalysis({
 
             {/* Red bucket: Strong Statistical Deviation */}
             <div className="bg-rose-500/5 border border-rose-500/20 rounded-xl p-4">
-              <div className="flex items-center gap-2 mb-3 border-b border-rose-500/10 pb-2">
+              <div className="flex items-center gap-2 mb-3 border-b border-[#13b15b]/10 pb-2">
                 <span className="w-2.5 h-2.5 bg-rose-500 rounded-full"></span>
                 <span className="text-xs font-bold text-rose-400 uppercase tracking-wider">Силно отклонение (|Z| ≥ 2)</span>
               </div>
               <div className="space-y-2">
-                {countryAnalysisList.filter(c => c.classification === 'red').map(c => (
+                {ezCountryAnalysisList.filter(c => c.classification === 'red').map(c => (
                   <div key={c.code} className="flex justify-between items-center bg-[#0d131f]/50 p-2 rounded-lg text-xs">
-                    <span className="font-semibold text-white">{c.code === 'BG' ? 'България (BG)' : c.code}</span>
+                    <span className="font-semibold text-white">{getCountryNameBg(c.code)}</span>
                     <span className="text-rose-400 font-bold">{c.rate.toFixed(2)}% (Z: {c.zScore > 0 ? `+${c.zScore.toFixed(2)}` : c.zScore.toFixed(2)})</span>
                   </div>
                 ))}
-                {countryAnalysisList.filter(c => c.classification === 'red').length === 0 && (
+                {ezCountryAnalysisList.filter(c => c.classification === 'red').length === 0 && (
                   <p className="text-[10px] text-gray-500 italic text-center py-2">Няма държави в тази група</p>
                 )}
               </div>
@@ -1890,18 +2255,43 @@ export default function QuantitativeAnalysis({
             <table className="w-full text-left text-xs whitespace-nowrap bg-[#0d131f]/40">
               <thead className="bg-[#081d3f] text-white">
                 <tr>
-                  <th className="p-3 font-bold border-b border-white/10 text-center w-16">Ранг (Лихва)</th>
-                  <th className="p-3 font-bold border-b border-white/10 text-center w-16">Ранг (|Z|)</th>
-                  <th className="p-3 font-bold border-b border-white/10">Държава</th>
-                  <th className="p-3 font-bold border-b border-white/10 text-center">Национална лихва (%)</th>
-                  <th className="p-3 font-bold border-b border-white/10 text-center">Спред (Dᵢ,ₜ, пр.п.)</th>
-                  <th className="p-3 font-bold border-b border-white/10 text-center">Z-score</th>
-                  <th className="p-3 font-bold border-b border-white/10 text-center">|Z|</th>
-                  <th className="p-3 font-bold border-b border-white/10 text-center">Принос към дисперсията (Cᵢ,ₜ %)</th>
+                  <th className="p-3 font-bold border-b border-white/10 w-[15%]">Държава</th>
+                  <th className="p-3 font-bold border-b border-white/10 text-center w-[12%]">Национална лихва (%)</th>
+                  <th className="p-3 font-bold border-b border-white/10 text-center w-[15%]">Спред спрямо средно за панела (непретеглено, Dᵢ,ₜ, пр.п.)</th>
+                  <th className="p-3 font-bold border-b border-white/10 text-center w-[10%]">Z-score</th>
+                  <th className="p-3 font-bold border-b border-white/10 text-center w-[10%]">|Z|</th>
+                  <th className="p-3 font-bold border-b border-white/10 text-center w-[21%]">Принос към дисперсията (Cᵢ,ₜ %)</th>
+                  <th className="p-3 font-bold border-b border-white/10 text-center border-l border-white/10 w-[10%]">Ранг (Лихва)</th>
+                  <th className="p-3 font-bold border-b border-white/10 text-center border-l border-white/10 w-[10%]">Ранг (|Z|)</th>
                 </tr>
               </thead>
               <tbody>
-                {[...countryAnalysisList].sort((a, b) => a.proximityRank - b.proximityRank).map((item, idx) => {
+                {/* 1. Comparison country row (e.g. BG) placed at the top with distinct highlighted styling */}
+                {bgAnalysisItem && (
+                  <tr className="bg-[#13b15b]/15 border-b-2 border-[#13b15b]/40 font-bold hover:bg-[#13b15b]/25 transition-colors">
+                    <td className="p-3 font-bold text-white flex items-center gap-2">
+                      <span className="w-2.5 h-2.5 rounded-full bg-[#00d8d6] shadow-[0_0_6px_rgba(0,216,214,0.6)]"></span>
+                      {getCountryNameBg(bgAnalysisItem.code)} ({bgAnalysisItem.code})
+                      <span className="text-[10px] text-[#00d8d6] bg-[#00d8d6]/10 px-1.5 py-0.5 rounded border border-[#00d8d6]/30 uppercase font-semibold">
+                        Референтна (извън панела)
+                      </span>
+                    </td>
+                    <td className="p-3 text-center text-white font-bold">{bgAnalysisItem.rate.toFixed(2)}%</td>
+                    <td className="p-3 text-center font-bold text-[#13b15b]">
+                      {bgAnalysisItem.spread > 0 ? `+${bgAnalysisItem.spread.toFixed(2)}` : bgAnalysisItem.spread.toFixed(2)}
+                    </td>
+                    <td className="p-3 text-center font-bold text-[#00d8d6]">{bgAnalysisItem.zScore > 0 ? `+${bgAnalysisItem.zScore.toFixed(2)}` : bgAnalysisItem.zScore.toFixed(2)}</td>
+                    <td className="p-3 text-center font-bold text-[#00d8d6]">{bgAnalysisItem.absZ.toFixed(2)}</td>
+                    <td className="p-3 text-center text-gray-400 italic font-semibold">
+                      — (извън извадката)
+                    </td>
+                    <td className="p-3 text-center text-gray-300 font-bold border-l border-white/10">({bgAnalysisItem.rateRank}-то място)</td>
+                    <td className="p-3 text-center text-gray-300 font-bold border-l border-white/10">({bgAnalysisItem.proximityRank}-то място)</td>
+                  </tr>
+                )}
+
+                {/* 2. Eurozone Panel Countries (strictly summing to 100% variance contribution) */}
+                {[...ezCountryAnalysisList].sort((a, b) => a.proximityRank - b.proximityRank).map((item, idx) => {
                   const isEven = idx % 2 === 0;
                   const rowBg = isEven ? 'bg-[#0d131f]/20' : 'bg-transparent';
                   
@@ -1914,20 +2304,20 @@ export default function QuantitativeAnalysis({
 
                   return (
                     <tr key={item.code} className={`border-b border-white/5 hover:bg-white/5 ${rowBg} transition-colors`}>
-                      <td className="p-3 text-center text-gray-400 font-bold border-r border-white/5">{item.rateRank}</td>
-                      <td className="p-3 text-center text-gray-400 font-bold border-r border-white/5">{item.proximityRank}</td>
                       <td className="p-3 font-semibold text-white flex items-center gap-2">
                         <span className={`w-2 h-2 rounded-full ${
                           item.classification === 'green' ? 'bg-emerald-500' :
                           item.classification === 'yellow' ? 'bg-amber-500' : 'bg-rose-500'
                         }`}></span>
-                        {item.code === 'BG' ? 'България (BG)' : item.code}
+                        {getCountryNameBg(item.code)}
                       </td>
                       <td className="p-3 text-center text-white">{item.rate.toFixed(2)}%</td>
                       <td className={`p-3 text-center font-bold ${colorClass}`}>
                         {item.spread > 0 ? `+${item.spread.toFixed(2)}` : item.spread.toFixed(2)}
                       </td>
-                      <td className={`p-3 text-center font-semibold ${colorClass}`}>{item.zScore.toFixed(2)}</td>
+                      <td className={`p-3 text-center font-semibold ${colorClass}`}>
+                        {item.zScore > 0 ? `+${item.zScore.toFixed(2)}` : item.zScore.toFixed(2)}
+                      </td>
                       <td className={`p-3 text-center font-semibold ${colorClass}`}>{item.absZ.toFixed(2)}</td>
                       <td className="p-3 text-center">
                         <div className="flex items-center justify-center gap-2">
@@ -1937,6 +2327,8 @@ export default function QuantitativeAnalysis({
                           </div>
                         </div>
                       </td>
+                      <td className="p-3 text-center text-gray-400 font-bold border-l border-white/5">{item.rateRank}</td>
+                      <td className="p-3 text-center text-gray-400 font-bold border-l border-white/5">{item.proximityRank}</td>
                     </tr>
                   );
                 })}
