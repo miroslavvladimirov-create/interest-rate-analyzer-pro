@@ -60,11 +60,12 @@ export default function TwoTierSegmentedControl({
                 key={opt.id}
                 type="button"
                 onClick={() => onTier2Change(opt.id)}
-                className={`seg-btn flex-1 min-w-0 basis-0 flex items-center justify-center text-center py-1 px-2 rounded-lg text-[11px] font-semibold transition-all duration-150 cursor-pointer border ${
+                className={`flex-1 min-w-0 basis-0 h-[26px] flex items-center justify-center text-center px-2 rounded-lg text-[11px] font-bold transition-all duration-150 cursor-pointer border ${
                   isActive
-                    ? 'border-[var(--border-hover)] bg-[var(--accent-green)]/15 text-white font-bold'
-                    : 'border-transparent bg-transparent text-[var(--text-muted)] hover:text-white hover:bg-white/5'
+                    ? 'border-[#34d399] bg-[#22c55e]/15 text-[#ffffff]'
+                    : 'border-[#1d3127] bg-transparent text-[#8aa095] hover:text-[#ffffff] hover:border-[#2a4034]'
                 }`}
+                style={{ height: '26px' }}
               >
                 <span className="truncate text-center w-full">{opt.label}</span>
               </button>

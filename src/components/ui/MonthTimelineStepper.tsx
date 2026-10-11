@@ -1,4 +1,4 @@
-import { useEffect, useCallback } from 'react';
+import { useEffect, useCallback, useMemo } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 
 interface MonthTimelineStepperProps {
@@ -16,27 +16,32 @@ export default function MonthTimelineStepper({
   label = 'ОТЧЕТЕН МЕСЕЦ',
   enableKeyboard = true
 }: MonthTimelineStepperProps) {
-  const currentIndex = availableDates.indexOf(selectedDate);
-  const safeIndex = currentIndex >= 0 ? currentIndex : availableDates.length - 1;
-  const isLatest = safeIndex === availableDates.length - 1;
+  const chronologicalDates = useMemo(() => {
+    if (!availableDates || availableDates.length === 0) return [];
+    return [...availableDates].sort((a, b) => a.localeCompare(b));
+  }, [availableDates]);
+
+  const currentIndex = chronologicalDates.indexOf(selectedDate);
+  const safeIndex = currentIndex >= 0 ? currentIndex : chronologicalDates.length - 1;
+  const isLatest = safeIndex === chronologicalDates.length - 1;
 
   const handlePrev = useCallback(() => {
     if (safeIndex > 0) {
-      onSelectDate(availableDates[safeIndex - 1]);
+      onSelectDate(chronologicalDates[safeIndex - 1]);
     }
-  }, [safeIndex, availableDates, onSelectDate]);
+  }, [safeIndex, chronologicalDates, onSelectDate]);
 
   const handleNext = useCallback(() => {
-    if (safeIndex < availableDates.length - 1) {
-      onSelectDate(availableDates[safeIndex + 1]);
+    if (safeIndex < chronologicalDates.length - 1) {
+      onSelectDate(chronologicalDates[safeIndex + 1]);
     }
-  }, [safeIndex, availableDates, onSelectDate]);
+  }, [safeIndex, chronologicalDates, onSelectDate]);
 
   const handleLatest = useCallback(() => {
-    if (availableDates.length > 0) {
-      onSelectDate(availableDates[availableDates.length - 1]);
+    if (chronologicalDates.length > 0) {
+      onSelectDate(chronologicalDates[chronologicalDates.length - 1]);
     }
-  }, [availableDates, onSelectDate]);
+  }, [chronologicalDates, onSelectDate]);
 
   // Keyboard navigation with Left and Right arrow keys
   useEffect(() => {
@@ -78,12 +83,20 @@ export default function MonthTimelineStepper({
     return dateStr;
   };
 
-  const isStartOfYear = (dateStr: string, idx: number) => {
+  const isStartOfYear = (dateStr: string, idx: number, arr: string[]) => {
     if (idx === 0) return true;
     const currentYear = dateStr.slice(0, 4);
-    const prevYear = availableDates[idx - 1]?.slice(0, 4);
+    const prevYear = arr[idx - 1]?.slice(0, 4);
     return currentYear !== prevYear;
   };
+
+  // Timeline display window: 28 bars for crisp, visible capsules matching the mock
+  const visibleTimelineDates = useMemo(() => {
+    if (chronologicalDates.length <= 28) return chronologicalDates;
+    const endIdx = Math.min(chronologicalDates.length, Math.max(28, safeIndex + 3));
+    const startIdx = Math.max(0, endIdx - 28);
+    return chronologicalDates.slice(startIdx, endIdx);
+  }, [chronologicalDates, safeIndex]);
 
   return (
     <div className="flex flex-col gap-1.5 flex-1 min-w-[260px] max-w-[420px]">
@@ -107,14 +120,14 @@ export default function MonthTimelineStepper({
 
         {/* Date Display */}
         <div className="flex-1 text-center font-bold text-xs text-[var(--text-primary)] select-none">
-          {formatDateLabel(selectedDate || availableDates[safeIndex])}
+          {formatDateLabel(selectedDate || chronologicalDates[safeIndex])}
         </div>
 
         {/* Next button */}
         <button
           type="button"
           onClick={handleNext}
-          disabled={safeIndex >= availableDates.length - 1}
+          disabled={safeIndex >= chronologicalDates.length - 1}
           className="p-1 rounded-lg text-[var(--text-muted)] hover:text-white hover:bg-white/5 disabled:opacity-30 disabled:pointer-events-none transition-all cursor-pointer"
           title="Следващ месец (Стрелка надясно)"
           aria-label="Следващ месец"
@@ -137,24 +150,31 @@ export default function MonthTimelineStepper({
         </button>
       </div>
 
-      {/* Thin Interactive Timeline Bar */}
+      {/* Interactive Month Timeline Bar */}
       <div 
-        className="flex items-end gap-1 h-3.5 px-2 py-0.5 bg-[var(--bg-panel)] border border-[var(--border-subtle)] rounded-lg overflow-x-auto custom-scrollbar"
-        title="Кликнете на точка за избор на месец"
+        className="w-full bg-[var(--bg-panel)] border border-[var(--border-subtle)] rounded-lg overflow-hidden"
+        style={{
+          display: 'flex',
+          alignItems: 'flex-end',
+          gap: '3px',
+          height: '26px',
+          padding: '0 4px'
+        }}
+        title="Кликнете на стълбче за избор на месец"
       >
-        {availableDates.map((dateStr, idx) => {
-          const isSelected = idx === safeIndex;
-          const yearStart = isStartOfYear(dateStr, idx);
+        {visibleTimelineDates.map((dateStr: string, idx: number) => {
+          const isSelected = dateStr === (selectedDate || chronologicalDates[safeIndex]);
+          const yearStart = isStartOfYear(dateStr, idx, visibleTimelineDates);
           
-          let heightClass = 'h-1.5';
-          let bgClass = 'bg-[var(--border-strong)]';
+          let height = '8px';
+          let background = '#1d3127'; // Visible dark emerald slate
 
           if (isSelected) {
-            heightClass = 'h-3';
-            bgClass = 'bg-[var(--accent-green)] shadow-[0_0_6px_rgba(34,197,94,0.6)]';
+            height = '26px';
+            background = '#22c55e';
           } else if (yearStart) {
-            heightClass = 'h-2.5';
-            bgClass = 'bg-[var(--text-faint)]';
+            height = '14px';
+            background = '#2a4034'; // border-strong for year start
           }
 
           return (
@@ -162,7 +182,15 @@ export default function MonthTimelineStepper({
               key={dateStr}
               type="button"
               onClick={() => onSelectDate(dateStr)}
-              className={`flex-1 min-w-[5px] max-w-[12px] rounded-full transition-all duration-150 cursor-pointer hover:scale-150 hover:bg-[var(--border-hover)] ${heightClass} ${bgClass}`}
+              className="transition-all duration-150 cursor-pointer hover:brightness-150 hover:scale-y-110 active:scale-95"
+              style={{
+                flex: '1 1 0%',
+                minWidth: 0,
+                borderRadius: '2px',
+                height,
+                background,
+                boxShadow: isSelected ? '0 0 8px rgba(34, 197, 94, 0.5)' : 'none'
+              }}
               title={formatDateLabel(dateStr)}
               aria-label={formatDateLabel(dateStr)}
             />

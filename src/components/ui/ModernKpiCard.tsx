@@ -36,25 +36,25 @@ export default function ModernKpiCard({
 }: ModernKpiCardProps) {
   const [showTooltip, setShowTooltip] = useState(false);
 
-  // Color mapping based on semantic tokens
-  const getColorClass = (t: KpiColorTheme) => {
+  // Color mapping based on semantic tokens: 1=purple #a78bfa, 2=green #22c55e, 3=blue #3b9df5, 4=gold #fbbf24
+  const getColorStyle = (t: KpiColorTheme) => {
     switch (t) {
-      case 'purple': return 'text-[var(--accent-purple)]';
-      case 'green': return 'text-[var(--accent-green)]';
-      case 'blue': return 'text-[var(--accent-blue)]';
-      case 'gold': return 'text-[var(--accent-gold)]';
-      default: return 'text-[var(--text-primary)]';
+      case 'purple': return { color: '#a78bfa' };
+      case 'green': return { color: '#22c55e' };
+      case 'blue': return { color: '#3b9df5' };
+      case 'gold': return { color: '#fbbf24' };
+      default: return { color: '#ffffff' };
     }
   };
 
   const effectiveContext = context || contextText;
 
   return (
-    <div className="kpi-card relative bg-[var(--bg-card)] border border-[var(--border-subtle)] hover:border-[var(--border-default)] rounded-2xl p-5 shadow-sm transition-all duration-200 flex flex-col justify-between min-h-[115px] box-border">
+    <div className="kpi-card relative">
       
       {/* Top Row: Label & Info Tooltip Trigger */}
-      <div className="flex items-center justify-between gap-2 mb-2">
-        <span className="text-[10px] font-bold tracking-[0.14em] uppercase text-[var(--text-faint)] truncate">
+      <div className="flex items-center justify-between gap-2">
+        <span className="kpi-label truncate">
           {label}
         </span>
 
@@ -65,7 +65,7 @@ export default function ModernKpiCard({
               onClick={() => setShowTooltip(!showTooltip)}
               onMouseEnter={() => setShowTooltip(true)}
               onMouseLeave={() => setShowTooltip(false)}
-              className="text-[var(--text-faint)] hover:text-[var(--text-primary)] p-0.5 rounded transition-colors cursor-pointer"
+              className="text-[#6b7f74] hover:text-[#ffffff] p-0.5 rounded transition-colors cursor-pointer"
               title="Пояснение"
             >
               <Info size={13} />
@@ -73,9 +73,9 @@ export default function ModernKpiCard({
 
             {/* Hover Tooltip Dropdown */}
             {showTooltip && (
-              <div className="absolute right-0 top-full mt-1.5 z-50 w-64 bg-[var(--bg-panel)] border border-[var(--border-default)] rounded-xl p-3 shadow-2xl text-xs text-[var(--text-body)] backdrop-blur-xl animate-fade-in pointer-events-auto">
+              <div className="absolute right-0 top-full mt-1.5 z-50 w-64 bg-[#0d1611] border border-[#1d3127] rounded-xl p-3 shadow-2xl text-xs text-[#d7e3dc] backdrop-blur-xl animate-fade-in pointer-events-auto">
                 <div className="font-bold text-white mb-1">{infoTitle}</div>
-                <div className="text-[11px] leading-relaxed text-[var(--text-muted)] mb-2">
+                <div className="text-[11px] leading-relaxed text-[#8aa095] mb-2">
                   {infoDefinition}
                 </div>
                 {onAskAi && (
@@ -85,7 +85,7 @@ export default function ModernKpiCard({
                       setShowTooltip(false);
                       onAskAi(`Какво означава показателят „${infoTitle}“ в банковата статистика на ЕЦБ/БНБ?`);
                     }}
-                    className="w-full flex items-center justify-center gap-1.5 py-1 px-2 rounded-lg bg-[var(--accent-green)]/10 hover:bg-[var(--accent-green)]/20 text-[var(--accent-green)] text-[10px] font-bold transition-all cursor-pointer"
+                    className="w-full flex items-center justify-center gap-1.5 py-1 px-2 rounded-lg bg-[#22c55e]/10 hover:bg-[#22c55e]/20 text-[#22c55e] text-[10px] font-bold transition-all cursor-pointer"
                   >
                     <Sparkles size={11} />
                     <span>Попитай AI за детайли</span>
@@ -97,19 +97,22 @@ export default function ModernKpiCard({
         )}
       </div>
 
-      {/* Middle Row: Big JetBrains Mono Number + Diff Badge */}
-      <div className="my-1 flex items-baseline gap-2 flex-wrap">
-        <div className={`text-2xl sm:text-3xl font-extrabold font-mono tracking-tight leading-none ${getColorClass(theme)}`}>
+      {/* Middle Row: Big JetBrains Mono 32px Number + Diff Badge */}
+      <div className="flex items-baseline gap-2 flex-wrap">
+        <div 
+          className="kpi-value font-mono"
+          style={getColorStyle(theme)}
+        >
           {prefix}{value}{suffix}
         </div>
 
         {diff && (
           <span className={`inline-flex items-center gap-0.5 text-[10px] font-mono font-bold px-1.5 py-0.5 rounded border ${
             diffType === 'up'
-              ? 'text-[var(--accent-green)] bg-[var(--accent-green)]/10 border-[var(--accent-green)]/20'
+              ? 'text-[#22c55e] bg-[#22c55e]/10 border-[#22c55e]/20'
               : diffType === 'down'
-                ? 'text-[var(--accent-blue)] bg-[var(--accent-blue)]/10 border-[var(--accent-blue)]/20'
-                : 'text-[var(--text-muted)] bg-[var(--border-subtle)] border-[var(--border-default)]'
+                ? 'text-[#3b9df5] bg-[#3b9df5]/10 border-[#3b9df5]/20'
+                : 'text-[#8aa095] bg-[#16241c] border-[#1d3127]'
           }`}>
             {diffType === 'up' && <TrendingUp size={10} />}
             {diffType === 'down' && <TrendingDown size={10} />}
@@ -121,7 +124,7 @@ export default function ModernKpiCard({
 
       {/* Bottom Row: Context description */}
       {effectiveContext && (
-        <div className="text-[11px] text-[var(--text-muted)] mt-1.5 leading-snug line-clamp-2">
+        <div className="kpi-context">
           {effectiveContext}
         </div>
       )}

@@ -126,9 +126,66 @@ h1, h2, h3, h4, h5, h6 {
   min-height: 80px;
 }
 
-.glass-panel:hover, .stat-card:hover, .kpi-card:hover {
+.glass-panel:hover, .stat-card:hover {
   border-color: var(--border-default);
   box-shadow: 0 10px 30px -5px rgba(0, 0, 0, 0.8), 0 0 15px rgba(34, 197, 94, 0.04);
+}
+
+/* Exact Dark Emerald KPI Card & Grid System */
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+@media (max-width: 1024px) {
+  .kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .kpi-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.kpi-card {
+  padding: 18px 20px !important;
+  border-radius: 14px !important;
+  border: 1px solid #16241c !important;
+  background: #0b1410 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 6px !important;
+  box-sizing: border-box !important;
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.kpi-card:hover {
+  border-color: var(--border-default) !important;
+  box-shadow: 0 8px 25px -4px rgba(0, 0, 0, 0.7);
+}
+
+.kpi-label {
+  font-size: 10px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.14em !important;
+  color: #6b7f74 !important;
+  text-transform: uppercase !important;
+}
+
+.kpi-value {
+  font-family: 'JetBrains Mono', monospace !important;
+  font-size: 32px !important;
+  font-weight: 600 !important;
+  line-height: 1.15 !important;
+}
+
+.kpi-context {
+  font-size: 11px !important;
+  color: #8aa095 !important;
+  line-height: 1.4 !important;
 }
 
 /* Tactile press on buttons and clickable tabs */
@@ -249,7 +306,9 @@ input[type="date"]:focus, select:focus, input[type="text"]:focus {
 
 .ticker-wrap {
   width: 100%;
-  overflow: hidden;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
   height: 2.65rem;
   background: rgba(13, 22, 17, 0.85);
   backdrop-filter: blur(12px);
@@ -261,9 +320,11 @@ input[type="date"]:focus, select:focus, input[type="text"]:focus {
   border-radius: 0;
   margin-bottom: 1.25rem;
   position: relative;
-  mask-image: linear-gradient(to right, transparent, black 2.5%, black 97.5%, transparent);
-  -webkit-mask-image: linear-gradient(to right, transparent, black 2.5%, black 97.5%, transparent);
-  cursor: default;
+  cursor: grab;
+}
+
+.ticker-wrap::-webkit-scrollbar {
+  display: none;
 }
 
 .ticker-wrap:hover .ticker-content {
