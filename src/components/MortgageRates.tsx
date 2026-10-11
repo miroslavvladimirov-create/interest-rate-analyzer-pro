@@ -1,12 +1,17 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { 
-  LineChart, Line, BarChart, Bar, Cell, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, LabelList
+  LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer
 } from 'recharts';
 import { 
-  Landmark, Info, Sparkles, Calendar, AlertCircle, TrendingUp, TrendingDown, Coins, Globe,
-  Layers, Wallet, BarChart3, ChevronDown, ChevronUp, Percent, ArrowUpRight
+  Calendar, AlertCircle, ChevronDown, ChevronUp, TrendingUp, TrendingDown
 } from 'lucide-react';
 import AiAnalysisPanel from './common/AiAnalysisPanel';
+import CountrySelectPopover, { type CountryItem } from './ui/CountrySelectPopover';
+import MonthTimelineStepper from './ui/MonthTimelineStepper';
+import TwoTierSegmentedControl, { type SegmentOption } from './ui/TwoTierSegmentedControl';
+import FilterRail from './ui/FilterRail';
+import ModernKpiCard from './ui/ModernKpiCard';
+import ModernBenchmarkBarChart from './ui/ModernBenchmarkBarChart';
 
 // Authentic/Realistic Mortgage interest rates, APRC and lending volumes history (ECB / BNB statistics)
 const mockMortgageHistory = [
@@ -127,54 +132,7 @@ export const COUNTRIES_LIST = [
 
 type FixationKey = 'upTo1y' | '1to5y' | '5to10y' | 'over10y';
 
-// Custom label for European BarChart
-const renderCustomBarLabel = (barColor: string, unit: string = '%') => (props: any) => {
-  const { x, y, width, value, payload } = props;
-  if (value === undefined || value === null) return null;
 
-  const val = Number(value);
-  const formattedValue = unit === '%' ? `${val.toFixed(2)}%` : `${val.toFixed(0)} млн.`;
-  
-  let badgeBorderColor = barColor;
-  if (payload && (payload.name === 'Еврозона' || payload.code === 'U2')) {
-    badgeBorderColor = '#0ea5e9';
-  } else if (payload && (payload.name === 'България' || payload.code === 'BG')) {
-    badgeBorderColor = '#10b981';
-  }
-
-  const badgeWidth = unit === '%' ? 34 : 46;
-  const badgeHeight = 14;
-  const badgeX = x + width / 2 - badgeWidth / 2;
-  const badgeY = y - 18;
-
-  const pointerPath = `M ${x + width / 2 - 3} ${badgeY + badgeHeight} L ${x + width / 2} ${badgeY + badgeHeight + 3} L ${x + width / 2 + 3} ${badgeY + badgeHeight} Z`;
-
-  return (
-    <g style={{ pointerEvents: 'none' }}>
-      <path d={pointerPath} fill="#081d3f" />
-      <rect
-        x={badgeX}
-        y={badgeY}
-        width={badgeWidth}
-        height={badgeHeight}
-        rx={3}
-        fill="#081d3f"
-        stroke={badgeBorderColor}
-        strokeWidth={1}
-      />
-      <text
-        x={x + width / 2}
-        y={badgeY + badgeHeight / 2 + 1}
-        fill="#ffffff"
-        textAnchor="middle"
-        dominantBaseline="middle"
-        style={{ fontSize: '8px', fontWeight: 'bold' }}
-      >
-        {formattedValue}
-      </text>
-    </g>
-  );
-};
 
 export default function MortgageRates({ 
   ratesData, 
@@ -185,7 +143,7 @@ export default function MortgageRates({
   setRatesData: React.Dispatch<React.SetStateAction<any[]>>, 
   onAskAi?: (query: string) => void 
 }) {
-  const [loading, setLoading] = useState<boolean>(false);
+  const [, setLoading] = useState<boolean>(false);
   const [usingMock, setUsingMock] = useState<boolean>(ratesData.length === 0);
   
   // Unified Sub-Tabs: Rates vs Volumes
@@ -614,708 +572,472 @@ export default function MortgageRates({
     return list.sort((a, b) => (a.value ?? 0) - (b.value ?? 0));
   }, [activeRow, currentCost, currentAprc, currentFixationRate, activeSubTab, selectedFixation, selectedRateMetric, selectedVolumeMetric]);
 
-  // Trend diff helper
-  const getDiffBadge = (current?: number | null, prev?: number | null, isPercentagePoint: boolean = true) => {
-    if (current === null || current === undefined || prev === null || prev === undefined) return null;
-    const diff = current - prev;
-    if (Math.abs(diff) < 0.001) return <span className="text-[10px] text-gray-500 font-semibold">— 0.00</span>;
-    const isUp = diff > 0;
-    return (
-      <span className={`inline-flex items-center gap-0.5 text-[10px] font-bold px-1.5 py-0.5 rounded border ${
-        isUp 
-          ? 'text-amber-400 bg-amber-500/10 border-amber-500/20' 
-          : 'text-[var(--primary)] bg-[var(--primary)]/10 border-[var(--primary)]/20'
-      }`}>
-        {isUp ? <TrendingUp size={10} /> : <TrendingDown size={10} />}
-        <span>{isUp ? '+' : ''}{diff.toFixed(2)}{isPercentagePoint ? ' п.п.' : '%'}</span>
-      </span>
-    );
+
+  const [comparedCountry, setComparedCountry] = useState<string | null>(null);
+  const [selectedCategory, setSelectedCategory] = useState<string>('floating');
+
+  const tier1Options: SegmentOption[] = useMemo(() => {
+    if (activeSubTab === 'rates') {
+      return [
+        { id: 'floating', label: 'Плаваща' },
+        { id: 'fixed', label: 'Фиксирана' },
+        { id: 'cost', label: 'Цена на фин.' },
+        { id: 'aprc', label: 'ГПР' }
+      ];
+    }
+    return [
+      { id: 'total', label: 'Общ обем' },
+      { id: 'floating', label: 'Плаваща' },
+      { id: 'fixed', label: 'Фиксирана' }
+    ];
+  }, [activeSubTab]);
+
+  const tier2Options: SegmentOption[] = useMemo(() => [
+    { id: '1to5y', label: '1 - 5 г.' },
+    { id: '5to10y', label: '5 - 10 г.' },
+    { id: 'over10y', label: 'над 10 г.' }
+  ], []);
+
+  const handleCategoryChange = (catId: string) => {
+    setSelectedCategory(catId);
+    if (activeSubTab === 'rates') {
+      if (catId === 'floating') {
+        setSelectedFixation('upTo1y');
+        handleRateMetricChange('upTo1y');
+      } else if (catId === 'fixed') {
+        setSelectedFixation('1to5y');
+        handleRateMetricChange('1to5y');
+      } else if (catId === 'cost') {
+        handleRateMetricChange('cost');
+      } else if (catId === 'aprc') {
+        handleRateMetricChange('aprc');
+      }
+    } else {
+      if (catId === 'total') {
+        handleRateMetricChange('volume_total');
+      } else if (catId === 'floating') {
+        handleRateMetricChange('volume_upTo1y');
+      } else if (catId === 'fixed') {
+        handleRateMetricChange('volume_1to5y');
+      }
+    }
+  };
+
+  const handleFixationSubChange = (fix: string) => {
+    if (activeSubTab === 'rates') {
+      setSelectedFixation(fix as FixationKey);
+      handleRateMetricChange(fix);
+    } else {
+      handleRateMetricChange(`volume_${fix}`);
+    }
+  };
+
+  const countriesWithCurrentValues: CountryItem[] = useMemo(() => {
+    return COUNTRIES_LIST.map(c => {
+      let val: number | null = null;
+      if (activeSubTab === 'rates') {
+        val = getValueForCountry(activeRow, selectedRateMetric, c.code);
+      } else {
+        val = getVolumeForCountry(activeRow, selectedVolumeMetric, c.code);
+      }
+      return {
+        code: c.code,
+        name: c.name,
+        value: val,
+        formattedValue: val !== null ? (activeSubTab === 'rates' ? `${val.toFixed(2)}%` : `${val.toFixed(1)} млн. €`) : '—'
+      };
+    });
+  }, [activeRow, selectedRateMetric, activeSubTab, selectedVolumeMetric]);
+
+  const euRank = useMemo(() => {
+    if (!euCrossSectionData || euCrossSectionData.length === 0) return 3;
+    const index = euCrossSectionData.findIndex(item => item.code === selectedCountry);
+    return index >= 0 ? index + 1 : 1;
+  }, [euCrossSectionData, selectedCountry]);
+
+  const diffCost = (currentCost !== null && prevCost !== null)
+    ? currentCost - prevCost
+    : null;
+
+  const dynamicBreadcrumbText = useMemo(() => {
+    const cName = selectedCountryName;
+    const parts = activeDate.split('-');
+    let dateFormatted = activeDate;
+    if (parts.length >= 2) {
+      const months = ['Яну', 'Фев', 'Мар', 'Апр', 'Май', 'Юни', 'Юли', 'Авг', 'Сеп', 'Окт', 'Ное', 'Дек'];
+      const mIdx = parseInt(parts[1], 10) - 1;
+      dateFormatted = `${months[mIdx] || ''} ${parts[0]}`;
+    }
+    const metricLabel = activeSubTab === 'rates'
+      ? (selectedCategory === 'fixed' ? `Фиксирана (${getFixationLabel(selectedFixation)})` : getSelectedRateLabel())
+      : (selectedVolumeMetric === 'volume_total' ? 'Общ обем' : 'Кредитен обем');
+    return `${cName} · ${dateFormatted} · ${metricLabel}`;
+  }, [selectedCountryName, activeDate, activeSubTab, selectedCategory, selectedFixation, selectedRateMetric, selectedVolumeMetric]);
+
+  const handleResetFilters = () => {
+    setSelectedCountry('BG');
+    setComparedCountry(null);
+    setSelectedCategory('floating');
+    setSelectedFixation('upTo1y');
+    setSelectedRateMetric('upTo1y');
+    if (availableDates.length > 0) {
+      setSelectedDate(availableDates[availableDates.length - 1]);
+    }
+  };
+
+  const handleCopyLink = () => {
+    const url = new URL(window.location.href);
+    url.searchParams.set('tab', 'mortgages');
+    url.searchParams.set('country', selectedCountry);
+    if (comparedCountry) url.searchParams.set('compare', comparedCountry);
+    url.searchParams.set('date', activeDate);
+    url.searchParams.set('metric', selectedRateMetric);
+    navigator.clipboard.writeText(url.toString());
   };
 
   return (
     <div className="space-y-6 animate-fade-in pb-10">
       
-      {/* 1. Title Header */}
-      <div className="glass-panel flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+      {/* 1. Modern Section Title Header */}
+      <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 mb-1">
+        <div>
+          <div className="flex items-center gap-2.5">
+            <div className="w-1.5 h-6 bg-[var(--accent-green)] rounded-full shadow-[0_0_10px_rgba(34,197,94,0.4)]"></div>
+            <h1 className="text-xl sm:text-2xl font-extrabold text-white tracking-wide uppercase">
+              ИПОТЕЧЕН ПАЗАР И КРЕДИТНИ ЛИХВИ
+            </h1>
+          </div>
+          <p className="text-xs text-[var(--text-muted)] font-medium mt-1 pl-4">
+            Официални статистически данни за лихвени нива, ГПР и кредитни обеми (ЕЦБ / БНБ)
+          </p>
+        </div>
+
         <div className="flex items-center gap-3">
-          <div className="w-2.5 h-8 bg-[var(--primary)] rounded-full shadow-[0_0_12px_var(--primary-glow)]"></div>
-          <div>
-            <h2 className="text-lg md:text-xl font-extrabold !text-white uppercase tracking-wider m-0">
-              Ипотечен пазар
-            </h2>
-            <p className="text-xs text-gray-400 font-semibold mt-1">
-              Официални статистически данни за лихвени нива, ГПР и кредитни обеми (ЕЦБ / БНБ)
-            </p>
+          {/* Sub-tab toggle: Rates vs Volumes */}
+          <div className="flex items-center bg-[var(--bg-panel)] p-1 rounded-xl border border-[var(--border-subtle)]">
+            <button
+              type="button"
+              onClick={() => setActiveSubTab('rates')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                activeSubTab === 'rates'
+                  ? 'bg-[var(--accent-green)] text-[var(--accent-green-dark)] font-bold shadow-sm'
+                  : 'text-[var(--text-muted)] hover:text-white'
+              }`}
+            >
+              Лихвени проценти
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveSubTab('volumes')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                activeSubTab === 'volumes'
+                  ? 'bg-[var(--accent-green)] text-[var(--accent-green-dark)] font-bold shadow-sm'
+                  : 'text-[var(--text-muted)] hover:text-white'
+              }`}
+            >
+              Кредитни обеми
+            </button>
           </div>
-        </div>
-        {loading && (
-          <div className="flex items-center gap-1.5 px-3 py-1 bg-purple-500/10 border border-purple-500/20 text-purple-400 rounded-full text-[10px] font-semibold">
-            <span className="w-1.5 h-1.5 rounded-full bg-purple-400 animate-pulse"></span>
-            <span>Синхронизиране...</span>
-          </div>
-        )}
 
-        {usingMock && (
-          <div className="flex items-center gap-1.5 px-3 py-1 bg-yellow-500/10 border border-yellow-500/20 text-yellow-500 rounded-full text-[10px] font-semibold">
-            <AlertCircle size={12} />
-            <span>Демонстрационни данни. Можете да качите реални данни от „Администрация“.</span>
-          </div>
-        )}
+          {usingMock && (
+            <div className="flex items-center gap-1.5 px-3 py-1 bg-[var(--accent-amber)]/10 border border-[var(--accent-amber)]/20 text-[var(--accent-amber)] rounded-full text-[10px] font-semibold">
+              <AlertCircle size={12} />
+              <span>Демо данни (ЕЦБ)</span>
+            </div>
+          )}
+        </div>
       </div>
 
-      {/* 2. Контролен панел с филтри (Държава, Месец и Избор на лихва) */}
-      <div className="glass-panel grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 p-4 border border-white/5 relative z-30">
-        
-        {/* Филтър за държава */}
-        <div className="flex flex-col gap-2">
-          <span className="text-[10px] md:text-xs font-bold uppercase tracking-wider text-gray-300 flex items-center gap-1.5">
-            <Globe size={13} className="text-[var(--primary)]" />
-            Фокусна държава
-          </span>
-          <div className="relative">
-            <select
-              value={selectedCountry}
-              onChange={(e) => setSelectedCountry(e.target.value)}
-              className="w-full bg-[#081d3f]/60 text-white rounded-lg border border-white/10 p-2.5 focus:border-[var(--primary)] focus:ring-1 focus:ring-[var(--primary)] outline-none transition-all duration-300 text-sm font-semibold cursor-pointer appearance-none pr-10"
-              style={{ colorScheme: 'dark' }}
-            >
-              {COUNTRIES_LIST.map((c) => (
-                <option key={c.code} value={c.code} className="bg-[#081d3f] text-white">
-                  {c.name} ({c.code})
-                </option>
-              ))}
-            </select>
-            <div className="absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none text-gray-400 text-xs">
-              ▼
-            </div>
-          </div>
-        </div>
+      {/* 2. Unified Filter Rail Container */}
+      <FilterRail
+        breadcrumbText={dynamicBreadcrumbText}
+        sourceText={`БНБ/ЕЦБ към ${formatDateBg(activeDate)}`}
+        onReset={handleResetFilters}
+        onCopyLink={handleCopyLink}
+      >
+        {/* Country Filter Chip + Popover */}
+        <CountrySelectPopover
+          countries={countriesWithCurrentValues}
+          selectedCountry={selectedCountry}
+          onSelectCountry={setSelectedCountry}
+          comparedCountry={comparedCountry}
+          onSelectComparedCountry={setComparedCountry}
+          label="ФОКУСНА ДЪРЖАВА"
+          unit={activeSubTab === 'rates' ? '%' : ' млн. €'}
+        />
 
-        {/* Филтър за период (Конкретен месец) */}
-        <div className="flex flex-col gap-2">
-          <span className="text-[10px] md:text-xs font-bold uppercase tracking-wider text-gray-300 flex items-center gap-1.5">
-            <Calendar size={13} className="text-purple-400" />
-            Избор на отчетен месец
-          </span>
-          <div className="relative">
-            <select
-              value={activeDate}
-              onChange={(e) => setSelectedDate(e.target.value)}
-              className="w-full bg-[#081d3f]/60 text-white rounded-lg border border-white/10 p-2.5 focus:border-[var(--primary)] focus:ring-1 focus:ring-[var(--primary)] outline-none transition-all duration-300 text-sm font-semibold cursor-pointer appearance-none pr-10"
-              style={{ colorScheme: 'dark' }}
-            >
-              {availableDates.map((dateStr) => {
-                const parts = dateStr.split('-');
-                let label = dateStr;
-                if (parts.length >= 2) {
-                  const dateObj = new Date(parseInt(parts[0]), parseInt(parts[1]) - 1, 1);
-                  const monthName = dateObj.toLocaleDateString('bg-BG', { month: 'long', year: 'numeric' });
-                  label = monthName.charAt(0).toUpperCase() + monthName.slice(1);
-                }
-                return (
-                  <option key={dateStr} value={dateStr} className="bg-[#081d3f] text-white">
-                    {label}
-                  </option>
-                );
-              })}
-            </select>
-            <div className="absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none text-gray-400 text-xs">
-              ▼
-            </div>
-          </div>
-        </div>
+        {/* Month Stepper & Interactive Timeline */}
+        <MonthTimelineStepper
+          availableDates={availableDates}
+          selectedDate={activeDate}
+          onSelectDate={setSelectedDate}
+          label="ОТЧЕТЕН МЕСЕЦ"
+        />
 
-        {/* Филтър за конкретна лихва / кредитен показател */}
-        <div className="flex flex-col gap-2">
-          <span className="text-[10px] md:text-xs font-bold uppercase tracking-wider text-gray-300 flex items-center gap-1.5">
-            <Percent size={13} className="text-emerald-400" />
-            {activeSubTab === 'rates' ? 'Избор на лихва' : 'Избор на кредитен показател'}
-          </span>
-          <div className="relative">
-            <select
-              value={activeSubTab === 'rates' ? selectedRateMetric : selectedVolumeMetric}
-              onChange={(e) => handleRateMetricChange(e.target.value)}
-              className="w-full bg-[#081d3f]/60 text-white rounded-lg border border-white/10 p-2.5 focus:border-[var(--primary)] focus:ring-1 focus:ring-[var(--primary)] outline-none transition-all duration-300 text-sm font-semibold cursor-pointer appearance-none pr-10"
-              style={{ colorScheme: 'dark' }}
-            >
-              {activeSubTab === 'rates' ? (
-                <>
-                  <option value="upTo1y" className="bg-[#081d3f] text-white">Плаваща лихва / до 1 г. (Основен стандарт)</option>
-                  <option value="1to5y" className="bg-[#081d3f] text-white">Фиксирана лихва: 1 до 5 години</option>
-                  <option value="5to10y" className="bg-[#081d3f] text-white">Фиксирана лихва: 5 до 10 години</option>
-                  <option value="over10y" className="bg-[#081d3f] text-white">Фиксирана лихва: над 10 години</option>
-                  <option value="cost" className="bg-[#081d3f] text-white">Цена на финансиране (Cost of Borrowing)</option>
-                  <option value="aprc" className="bg-[#081d3f] text-white">ГПР (Пълна цена на кредита / APRC)</option>
-                </>
-              ) : (
-                <>
-                  <option value="volume_total" className="bg-[#081d3f] text-white">Общ обем новоотпуснати кредити</option>
-                  <option value="volume_upTo1y" className="bg-[#081d3f] text-white">Обем с плаваща лихва (до 1 г.)</option>
-                  <option value="volume_1to5y" className="bg-[#081d3f] text-white">Обем с фиксирана лихва (1 до 5 г.)</option>
-                  <option value="volume_5to10y" className="bg-[#081d3f] text-white">Обем с фиксирана лихва (5 до 10 г.)</option>
-                  <option value="volume_over10y" className="bg-[#081d3f] text-white">Обем с фиксирана лихва (над 10 г.)</option>
-                </>
-              )}
-            </select>
-            <div className="absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none text-gray-400 text-xs">
-              ▼
-            </div>
-          </div>
-        </div>
-
-      </div>
-
-      {/* 3. Единни Под-табове: Лихви vs Обеми */}
-      <div className="flex items-center gap-2 p-1.5 bg-[#081d3f]/40 backdrop-blur-md border border-white/10 rounded-xl max-w-md">
-        <button
-          onClick={() => setActiveSubTab('rates')}
-          className={`flex-1 flex items-center justify-center gap-2 py-2 px-3 rounded-lg text-xs font-bold uppercase tracking-wider transition-all duration-200 cursor-pointer ${
-            activeSubTab === 'rates'
-              ? 'bg-[var(--primary)] text-[#081d3f] shadow-[0_0_12px_rgba(19,177,91,0.3)]'
-              : 'text-[var(--text-muted)] hover:text-white hover:bg-white/5'
-          }`}
-        >
-          <Percent size={14} />
-          <span>Лихвени проценти</span>
-        </button>
-
-        <button
-          onClick={() => setActiveSubTab('volumes')}
-          className={`flex-1 flex items-center justify-center gap-2 py-2 px-3 rounded-lg text-xs font-bold uppercase tracking-wider transition-all duration-200 cursor-pointer ${
-            activeSubTab === 'volumes'
-              ? 'bg-sky-500 text-[#081d3f] shadow-[0_0_12px_rgba(14,165,233,0.3)]'
-              : 'text-[var(--text-muted)] hover:text-white hover:bg-white/5'
-          }`}
-        >
-          <Wallet size={14} />
-          <span>Кредитни обеми</span>
-        </button>
-      </div>
+        {/* Two-Tier Segmented Indicator Filter */}
+        <TwoTierSegmentedControl
+          label={activeSubTab === 'rates' ? 'ЛИХВА / ГПР' : 'ОБЕМ'}
+          tier1Options={tier1Options}
+          tier1Selected={selectedCategory}
+          onTier1Change={handleCategoryChange}
+          tier2Options={selectedCategory === 'fixed' ? tier2Options : undefined}
+          tier2Selected={selectedFixation}
+          onTier2Change={handleFixationSubChange}
+        />
+      </FilterRail>
 
       {/* 4. 4 KPI Cards Grid */}
       {activeSubTab === 'rates' ? (
-        /* RATES MODE KPIS */
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          
-          {/* Card 1: Цена на ипотечното финансиране */}
-          <div className="stat-card relative">
-            <div className="flex items-start justify-between">
-              <div className="flex-1 min-w-0 mr-1">
-                <div className="flex items-center gap-1 mb-1">
-                  <span className="text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-wider block truncate">
-                    Цена на финансиране
-                  </span>
-                  <InfoTooltip 
-                    title="Цена на финансиране (Cost of Borrowing)"
-                    definition="Общият претеглен лихвен процент по жилищни кредити за новоотпуснати обеми, съгласуван с дефиницията на ЕЦБ за цена на финансиране за домакинствата."
-                    onAskAi={onAskAi}
-                  />
-                </div>
-                <div className="flex items-baseline gap-2">
-                  <span className="text-2xl font-extrabold tracking-tight block truncate text-purple-400">
-                    {typeof currentCost === 'number' ? `${currentCost.toFixed(2)}%` : '--%'}
-                  </span>
-                  {getDiffBadge(currentCost, prevCost)}
-                </div>
-              </div>
-              <div className="p-2.5 rounded-lg border bg-purple-500/10 border-purple-500/20 flex items-center justify-center flex-shrink-0">
-                <Coins size={20} className="text-purple-400" />
-              </div>
-            </div>
-            <div className="border-t border-[var(--border-color)] mt-3 pt-2">
-              <span className="text-[10px] text-[var(--text-muted)] block font-medium truncate">
-                {selectedCountryName} • Към: {formatDateBg(activeDate)}
-              </span>
-            </div>
-          </div>
-
-          {/* Card 2: Средна ипотечна лихва (нов бизнес) */}
-          <div className="stat-card relative">
-            <div className="flex items-start justify-between">
-              <div className="flex-1 min-w-0 mr-1">
-                <div className="flex items-center gap-1 mb-1">
-                  <span className="text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-wider block truncate">
-                    Средна лихва (нов бизнес)
-                  </span>
-                  <InfoTooltip 
-                    title="Средна ипотечна лихва (Нов бизнес)"
-                    definition="Средният претеглен лихвен процент по изплатените жилищни кредити за съответния месец, съгласно класификацията на ЕЦБ/MIR."
-                    onAskAi={onAskAi}
-                  />
-                </div>
-                <div className="flex items-baseline gap-2">
-                  <span className="text-2xl font-extrabold tracking-tight block truncate text-[var(--primary)]">
-                    {typeof currentNewBusiness === 'number' ? `${currentNewBusiness.toFixed(2)}%` : '--%'}
-                  </span>
-                  {getDiffBadge(currentNewBusiness, prevNewBusiness)}
-                </div>
-              </div>
-              <div className="p-2.5 rounded-lg border bg-[rgba(19,177,91,0.07)] border-[rgba(19,177,91,0.2)] flex items-center justify-center flex-shrink-0">
-                <Landmark size={20} className="text-[var(--primary)]" />
-              </div>
-            </div>
-            <div className="border-t border-[var(--border-color)] mt-3 pt-2">
-              <span className="text-[10px] text-[var(--text-muted)] block font-medium truncate">
-                ЕЦБ статистика към: {formatDateBg(activeDate)}
-              </span>
-            </div>
-          </div>
-
-          {/* Card 3: Fixation selector card split horizontally */}
-          <div className="stat-card relative p-0 flex flex-col overflow-hidden">
-            <div className="p-5 flex-1">
-              <div className="flex items-start justify-between">
-                <div className="flex-1 min-w-0 mr-1">
-                  <div className="flex items-center gap-1 mb-1">
-                    <span className="text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-wider block truncate">
-                      Фиксация: {getFixationLabel(selectedFixation)}
-                    </span>
-                    <InfoTooltip 
-                      title="Срочност на фиксация"
-                      definition="Периодът, за който първоначалният лихвен процент е гарантирано фиксиран. В България преобладават кредитите с плаваща лихва (до 1 г.)."
-                      onAskAi={onAskAi}
-                    />
-                  </div>
-                  <span className="text-2xl font-extrabold tracking-tight block truncate text-emerald-400">
-                    {typeof currentFixationRate === 'number' ? `${currentFixationRate.toFixed(2)}%` : '--%'}
-                  </span>
-                </div>
-                <div className="p-2.5 rounded-lg border bg-emerald-500/10 border-emerald-500/20 flex items-center justify-center flex-shrink-0">
-                  <Calendar size={20} className="text-emerald-400" />
-                </div>
-              </div>
-              <div className="mt-1">
-                <span className="text-[9px] text-[var(--text-muted)] block font-medium">
-                  {selectedCountryName} • Изберете матуритет:
-                </span>
-              </div>
-            </div>
-            
-            {/* 4 Segmented Buttons */}
-            <div className="bg-white/2 border-t border-[var(--border-color)] px-3 py-2 flex items-center justify-between gap-1">
-              {(['upTo1y', '1to5y', '5to10y', 'over10y'] as const).map((fix) => (
-                <button
-                  key={fix}
-                  onClick={() => {
-                    setSelectedFixation(fix);
-                    setSelectedRateMetric(fix);
-                  }}
-                  className={`flex-1 text-[10px] font-bold py-1.5 rounded transition-all duration-150 active:scale-95 cursor-pointer text-center whitespace-nowrap ${
-                    selectedFixation === fix
-                      ? 'bg-[var(--primary)] text-[#081d3f] shadow-[0_0_8px_rgba(19,177,91,0.25)]'
-                      : 'text-[var(--text-muted)] hover:text-white hover:bg-white/5'
-                  }`}
-                >
-                  {fix === 'upTo1y' ? 'до 1 г.' : (fix === '1to5y' ? '1-5 г.' : (fix === '5to10y' ? '5-10 г.' : 'над 10 г.'))}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Card 4: Годишен процент на разходите (ГПР / APRC) */}
-          <div className="stat-card relative">
-            <div className="flex items-start justify-between">
-              <div className="flex-1 min-w-0 mr-1">
-                <div className="flex items-center gap-1 mb-1">
-                  <span className="text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-wider block truncate">
-                    ГПР (Пълна цена)
-                  </span>
-                  <InfoTooltip 
-                    title="ГПР (Годишен Процент на Разходите)"
-                    definition="Пълната цена на кредита за потребителя, изразена като годишен процент, включваща лихва, такси, комисиони и застраховки."
-                    onAskAi={onAskAi}
-                  />
-                </div>
-                <div className="flex items-baseline gap-2">
-                  <span className="text-2xl font-extrabold tracking-tight block truncate text-sky-400">
-                    {typeof currentAprc === 'number' ? `${currentAprc.toFixed(2)}%` : '--%'}
-                  </span>
-                  {getDiffBadge(currentAprc, prevAprc)}
-                </div>
-              </div>
-              <div className="p-2.5 rounded-lg border bg-sky-500/10 border-sky-500/20 flex items-center justify-center flex-shrink-0">
-                <TrendingUp size={20} className="text-sky-400" />
-              </div>
-            </div>
-            <div className="border-t border-[var(--border-color)] mt-3 pt-2">
-              <span className="text-[10px] text-[var(--text-muted)] block font-medium truncate">
-                {selectedCountryName} • Към: {formatDateBg(activeDate)}
-              </span>
-            </div>
-          </div>
-
+          <ModernKpiCard
+            label="ЦЕНА НА ФИНАНСИРАНЕ (COST)"
+            value={typeof currentCost === 'number' ? `${currentCost.toFixed(2)}%` : '--%'}
+            diff={diffCost !== null ? `${diffCost >= 0 ? '+' : ''}${diffCost.toFixed(2)} п.п.` : undefined}
+            diffType={diffCost !== null ? (diffCost >= 0 ? 'up' : 'down') : undefined}
+            diffLabel="MoM"
+            context="Общ претеглен лихвен процент за нови ипотеки"
+            theme="purple"
+            infoTitle="Цена на финансиране (Cost of Borrowing)"
+            infoDefinition="Общият претеглен лихвен процент по жилищни кредити за новоотпуснати обеми, съгласуван с дефиницията на ЕЦБ за цена на финансиране за домакинствата."
+            onAskAi={onAskAi}
+          />
+          <ModernKpiCard
+            label="СРЕДНА ЛИХВА (НОВ БИЗНЕС)"
+            value={typeof currentNewBusiness === 'number' ? `${currentNewBusiness.toFixed(2)}%` : '--%'}
+            diff={(currentNewBusiness !== null && prevNewBusiness !== null) ? `${(currentNewBusiness - prevNewBusiness) >= 0 ? '+' : ''}${(currentNewBusiness - prevNewBusiness).toFixed(2)} п.п.` : undefined}
+            diffType={(currentNewBusiness !== null && prevNewBusiness !== null) ? ((currentNewBusiness - prevNewBusiness) >= 0 ? 'up' : 'down') : undefined}
+            diffLabel="MoM"
+            context="Среднопретеглена лихва по изплатени жилищни заеми"
+            theme="green"
+            infoTitle="Средна ипотечна лихва (Нов бизнес)"
+            infoDefinition="Средният претеглен лихвен процент по изплатените жилищни кредити за съответния месец, съгласно класификацията на ЕЦБ/MIR."
+            onAskAi={onAskAi}
+          />
+          <ModernKpiCard
+            label="ГПР (ПЪЛНА ЦЕНА / APRC)"
+            value={typeof currentAprc === 'number' ? `${currentAprc.toFixed(2)}%` : '--%'}
+            diff={(currentAprc !== null && prevAprc !== null) ? `${(currentAprc - prevAprc) >= 0 ? '+' : ''}${(currentAprc - prevAprc).toFixed(2)} п.п.` : undefined}
+            diffType={(currentAprc !== null && prevAprc !== null) ? ((currentAprc - prevAprc) >= 0 ? 'up' : 'down') : undefined}
+            diffLabel="MoM"
+            context="Включва лихви, такси, комисиони и застраховки"
+            theme="blue"
+            infoTitle="ГПР (Годишен Процент на Разходите)"
+            infoDefinition="Пълната цена на кредита за потребителя, изразена като годишен процент, включваща лихва, такси, комисиони и застраховки."
+            onAskAi={onAskAi}
+          />
+          <ModernKpiCard
+            label="ЕС РАНГ / ПОЗИЦИЯ"
+            value={`#${euRank} от ${euCrossSectionData.length || 27}`}
+            context={euRank <= 5 ? "Сред най-ниските лихви в ЕС" : (euRank >= 20 ? "Сред най-високите лихви в ЕС" : "Около средното равнище в ЕС")}
+            theme="gold"
+            infoTitle="Позиция в Европейския съюз"
+            infoDefinition="Подреждане на държавите в ЕС по възходяща стойност на избрания ипотечен показател."
+            onAskAi={onAskAi}
+          />
         </div>
       ) : (
-        /* VOLUMES MODE KPIS */
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          
-          {/* Vol Card 1: Total Volume */}
-          <div className="stat-card relative">
-            <div className="flex items-start justify-between">
-              <div className="flex-1 min-w-0 mr-1">
-                <div className="flex items-center gap-1 mb-1">
-                  <span className="text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-wider block truncate">
-                    Обем новоотпуснати кредити
-                  </span>
-                  <InfoTooltip 
-                    title="Общ обем на нов бизнес"
-                    definition="Общата сума на новите жилищни кредити, отпуснати от банковата система през разглеждания месец."
-                    onAskAi={onAskAi}
-                  />
-                </div>
-                <span className="text-2xl font-extrabold tracking-tight block truncate text-sky-400">
-                  {currentVolumeTotal.toFixed(1)} млн. €
-                </span>
-              </div>
-              <div className="p-2.5 rounded-lg border bg-sky-500/10 border-sky-500/20 flex items-center justify-center flex-shrink-0">
-                <Wallet size={20} className="text-sky-400" />
-              </div>
-            </div>
-            <div className="border-t border-[var(--border-color)] mt-3 pt-2">
-              <span className="text-[10px] text-[var(--text-muted)] block font-medium truncate">
-                {selectedCountryName} • За месеца: {formatDateBg(activeDate)}
-              </span>
-            </div>
-          </div>
-
-          {/* Vol Card 2: MoM Change */}
-          <div className="stat-card relative">
-            <div className="flex items-start justify-between">
-              <div className="flex-1 min-w-0 mr-1">
-                <div className="flex items-center gap-1 mb-1">
-                  <span className="text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-wider block truncate">
-                    Месечен растеж (MoM)
-                  </span>
-                  <InfoTooltip 
-                    title="Месечен растеж на обемите"
-                    definition="Процентното изменение на кредитния обем спрямо предходния календарен месец."
-                    onAskAi={onAskAi}
-                  />
-                </div>
-                <div className="flex items-baseline gap-2">
-                  <span className={`text-2xl font-extrabold tracking-tight block truncate ${
-                    volumeMoM !== null && volumeMoM >= 0 ? 'text-[var(--primary)]' : 'text-amber-400'
-                  }`}>
-                    {volumeMoM !== null ? `${volumeMoM >= 0 ? '+' : ''}${volumeMoM.toFixed(1)}%` : '--%'}
-                  </span>
-                </div>
-              </div>
-              <div className="p-2.5 rounded-lg border bg-[rgba(19,177,91,0.07)] border-[rgba(19,177,91,0.2)] flex items-center justify-center flex-shrink-0">
-                <TrendingUp size={20} className="text-[var(--primary)]" />
-              </div>
-            </div>
-            <div className="border-t border-[var(--border-color)] mt-3 pt-2">
-              <span className="text-[10px] text-[var(--text-muted)] block font-medium truncate">
-                Спрямо предходен месец
-              </span>
-            </div>
-          </div>
-
-          {/* Vol Card 3: YoY Change */}
-          <div className="stat-card relative">
-            <div className="flex items-start justify-between">
-              <div className="flex-1 min-w-0 mr-1">
-                <div className="flex items-center gap-1 mb-1">
-                  <span className="text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-wider block truncate">
-                    Годишен растеж (YoY)
-                  </span>
-                  <InfoTooltip 
-                    title="Годишен растеж на обемите"
-                    definition="Темпът на растеж на новоотпуснатите кредити спрямо същия месец на предходната година."
-                    onAskAi={onAskAi}
-                  />
-                </div>
-                <div className="flex items-baseline gap-2">
-                  <span className={`text-2xl font-extrabold tracking-tight block truncate ${
-                    volumeYoY !== null && volumeYoY >= 0 ? 'text-purple-400' : 'text-amber-400'
-                  }`}>
-                    {volumeYoY !== null ? `${volumeYoY >= 0 ? '+' : ''}${volumeYoY.toFixed(1)}%` : '--%'}
-                  </span>
-                </div>
-              </div>
-              <div className="p-2.5 rounded-lg border bg-purple-500/10 border-purple-500/20 flex items-center justify-center flex-shrink-0">
-                <ArrowUpRight size={20} className="text-purple-400" />
-              </div>
-            </div>
-            <div className="border-t border-[var(--border-color)] mt-3 pt-2">
-              <span className="text-[10px] text-[var(--text-muted)] block font-medium truncate">
-                Спрямо същия месец преди 1 г.
-              </span>
-            </div>
-          </div>
-
-          {/* Vol Card 4: Floating Rate Share */}
-          <div className="stat-card relative">
-            <div className="flex items-start justify-between">
-              <div className="flex-1 min-w-0 mr-1">
-                <div className="flex items-center gap-1 mb-1">
-                  <span className="text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-wider block truncate">
-                    Дял с плаваща лихва (до 1г.)
-                  </span>
-                  <InfoTooltip 
-                    title="Дял на кредитите с плаваща лихва"
-                    definition="Процент от общия обем, който е договорен с плаваща лихва или първоначална фиксация до 1 година. В България този дял традиционно надхвърля 90%."
-                    onAskAi={onAskAi}
-                  />
-                </div>
-                <span className="text-2xl font-extrabold tracking-tight block truncate text-emerald-400">
-                  {floatingShare.toFixed(1)}%
-                </span>
-              </div>
-              <div className="p-2.5 rounded-lg border bg-emerald-500/10 border-emerald-500/20 flex items-center justify-center flex-shrink-0">
-                <Layers size={20} className="text-emerald-400" />
-              </div>
-            </div>
-            <div className="border-t border-[var(--border-color)] mt-3 pt-2">
-              <span className="text-[10px] text-[var(--text-muted)] block font-medium truncate">
-                Структура по матуритет на новия бизнес
-              </span>
-            </div>
-          </div>
-
+          <ModernKpiCard
+            label="ОБЕМ НОВООТПУСНАТИ КРЕДИТИ"
+            value={`${currentVolumeTotal.toFixed(1)} млн. €`}
+            context={`${selectedCountryName} • За месеца: ${formatDateBg(activeDate)}`}
+            theme="blue"
+            infoTitle="Общ обем на нов бизнес"
+            infoDefinition="Общата сума на новите жилищни кредити, отпуснати от банковата система през разглеждания месец."
+            onAskAi={onAskAi}
+          />
+          <ModernKpiCard
+            label="МЕСЕЧЕН РАСТЕЖ (MOM)"
+            value={volumeMoM !== null ? `${volumeMoM >= 0 ? '+' : ''}${volumeMoM.toFixed(1)}%` : '--%'}
+            diff={volumeMoM !== null ? `${volumeMoM >= 0 ? '+' : ''}${volumeMoM.toFixed(1)}%` : undefined}
+            diffType={volumeMoM !== null ? (volumeMoM >= 0 ? 'up' : 'down') : undefined}
+            diffLabel="MoM"
+            context="Спрямо предходен календарен месец"
+            theme="green"
+            infoTitle="Месечен растеж на обемите"
+            infoDefinition="Процентното изменение на кредитния обем спрямо предходния календарен месец."
+            onAskAi={onAskAi}
+          />
+          <ModernKpiCard
+            label="ГОДИШЕН РАСТЕЖ (YOY)"
+            value={volumeYoY !== null ? `${volumeYoY >= 0 ? '+' : ''}${volumeYoY.toFixed(1)}%` : '--%'}
+            diff={volumeYoY !== null ? `${volumeYoY >= 0 ? '+' : ''}${volumeYoY.toFixed(1)}%` : undefined}
+            diffType={volumeYoY !== null ? (volumeYoY >= 0 ? 'up' : 'down') : undefined}
+            diffLabel="YoY"
+            context="Спрямо същия месец на предходната година"
+            theme="purple"
+            infoTitle="Годишен растеж на обемите"
+            infoDefinition="Темпът на растеж на новоотпуснатите кредити спрямо същия месец на предходната година."
+            onAskAi={onAskAi}
+          />
+          <ModernKpiCard
+            label="ДЯЛ С ПЛАВАЩА ЛИХВА"
+            value={`${floatingShare.toFixed(1)}%`}
+            context="Структура по матуритет на новия бизнес"
+            theme="gold"
+            infoTitle="Дял на кредитите с плаваща лихва"
+            infoDefinition="Процент от общия обем, който е договорен с плаваща лихва или първоначална фиксация до 1 година. В България този дял традиционно надхвърля 90%."
+            onAskAi={onAskAi}
+          />
         </div>
       )}
 
-      {/* 5. Unified Graphic Panel with View Switcher (Trend vs EU Comparison) */}
-      <div className="glass-panel p-6 flex flex-col">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between border-b border-[var(--border-color)] pb-4 mb-4 gap-3">
-          <div className="flex items-center gap-2">
-            <span className="w-1.5 h-4 bg-[var(--primary)] rounded-full shadow-[0_0_10px_var(--primary-glow)]"></span>
-            <h3 className="text-xs font-bold text-[var(--primary)] uppercase tracking-wider">
-              {chartViewMode === 'trend'
-                ? `Историческа траектория — ${selectedCountryName} (${activeSubTab === 'rates' ? 'Лихвени нива' : 'Обеми нов бизнес'})`
-                : `Европейски бенчмарк: ${getSelectedRateLabel()} (ЕС към ${formatDateBg(activeDate)})`}
-            </h3>
-          </div>
-
-          {/* View Switcher: Line Trend vs Bar Comparison */}
-          <div className="flex items-center gap-1.5 bg-[#081d3f]/60 p-1 rounded-lg border border-white/10 self-start sm:self-auto">
-            <button
-              onClick={() => setChartViewMode('trend')}
-              className={`flex items-center gap-1.5 px-3 py-1 rounded text-xs font-bold transition-all cursor-pointer ${
-                chartViewMode === 'trend'
-                  ? 'bg-[var(--primary)] text-[#081d3f] shadow-[0_0_8px_rgba(19,177,91,0.25)]'
-                  : 'text-gray-400 hover:text-white hover:bg-white/5'
-              }`}
-            >
-              <TrendingUp size={12} />
-              <span>Исторически тренд</span>
-            </button>
-            <button
-              onClick={() => setChartViewMode('eu_comparison')}
-              className={`flex items-center gap-1.5 px-3 py-1 rounded text-xs font-bold transition-all cursor-pointer ${
-                chartViewMode === 'eu_comparison'
-                  ? 'bg-[var(--primary)] text-[#081d3f] shadow-[0_0_8px_rgba(19,177,91,0.25)]'
-                  : 'text-gray-400 hover:text-white hover:bg-white/5'
-              }`}
-            >
-              <BarChart3 size={12} />
-              <span>Сравнение в ЕС</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Dynamic Display Area */}
-        <div className="h-[340px] w-full min-h-0 relative">
-          
-          {chartViewMode === 'trend' ? (
-            /* TIME-SERIES LINE CHART */
-            <>
-              {/* Floating controls on top of linechart */}
-              <div className="absolute top-0 left-12 right-2 z-10 flex items-center justify-between gap-2 pointer-events-none">
-                {activeSubTab === 'rates' ? (
-                  <div className="flex items-center gap-3 bg-[rgba(13,19,31,0.85)] backdrop-blur px-2.5 py-1 rounded-lg border border-white/5 pointer-events-auto">
-                    <label className="flex items-center gap-1.5 text-[10px] font-bold cursor-pointer select-none text-white hover:text-purple-400 transition-colors">
-                      <input 
-                        type="checkbox" 
-                        checked={showCost} 
-                        onChange={(e) => setShowCost(e.target.checked)}
-                        className="w-3.5 h-3.5 rounded bg-[#0d131f] border-[var(--border-color)] text-purple-500 focus:ring-purple-500 cursor-pointer"
-                      />
-                      <span className="flex items-center gap-1">
-                        <span className="w-1.5 h-1.5 rounded bg-purple-500 inline-block"></span>
-                        Цена на финансиране
-                      </span>
-                    </label>
-
-                    <label className="flex items-center gap-1.5 text-[10px] font-bold cursor-pointer select-none text-white hover:text-[var(--primary)] transition-colors">
-                      <input 
-                        type="checkbox" 
-                        checked={showInterest} 
-                        onChange={(e) => setShowInterest(e.target.checked)}
-                        className="w-3.5 h-3.5 rounded bg-[#0d131f] border-[var(--border-color)] text-[var(--primary)] focus:ring-[var(--primary)] cursor-pointer"
-                      />
-                      <span className="flex items-center gap-1">
-                        <span className="w-1.5 h-1.5 rounded bg-[var(--primary)] inline-block"></span>
-                        Средна лихва
-                      </span>
-                    </label>
-
-                    <label className="flex items-center gap-1.5 text-[10px] font-bold cursor-pointer select-none text-white hover:text-sky-400 transition-colors">
-                      <input 
-                        type="checkbox" 
-                        checked={showAprc} 
-                        onChange={(e) => setShowAprc(e.target.checked)}
-                        className="w-3.5 h-3.5 rounded bg-[#0d131f] border-[var(--border-color)] text-sky-400 focus:ring-sky-500 cursor-pointer"
-                      />
-                      <span className="flex items-center gap-1">
-                        <span className="w-1.5 h-1.5 rounded bg-sky-400 inline-block"></span>
-                        ГПР / APRC
-                      </span>
-                    </label>
-                  </div>
-                ) : (
-                  <div className="flex items-center gap-2 bg-[rgba(13,19,31,0.85)] backdrop-blur px-2.5 py-1 rounded-lg border border-white/5 pointer-events-auto">
-                    <span className="text-[10px] font-bold text-sky-400 flex items-center gap-1">
-                      <span className="w-1.5 h-1.5 rounded bg-sky-400 inline-block"></span>
-                      Обем новоотпуснати кредити (млн. €)
-                    </span>
-                  </div>
-                )}
-
-                {/* Timeframe buttons */}
-                <div className="flex items-center gap-2 pointer-events-auto">
-                  <TimeframeButton active={timeframe === '1y'} label="1 г." onClick={() => setTimeframe('1y')} />
-                  <TimeframeButton active={timeframe === '3y'} label="3 г." onClick={() => setTimeframe('3y')} />
-                  <TimeframeButton active={timeframe === 'all'} label="Макс" onClick={() => setTimeframe('all')} />
-                </div>
-              </div>
-
-              <ResponsiveContainer width="100%" height="100%">
-                <LineChart data={chartData} margin={{ top: 35, right: 10, left: 10, bottom: 10 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.03)" vertical={false} />
-                  <XAxis 
-                    dataKey="date" 
-                    stroke="var(--text-muted)" 
-                    tick={{ fill: 'var(--text-muted)', fontSize: 10, fontWeight: 500 }} 
-                    tickFormatter={formatDateBg}
-                    tickLine={false}
-                    axisLine={false}
-                    dy={10}
-                    minTickGap={50}
-                  />
-                  <YAxis 
-                    stroke="var(--text-muted)" 
-                    tick={{ fill: 'var(--text-muted)', fontSize: 10, fontWeight: 500 }}
-                    tickFormatter={(val) => activeSubTab === 'rates' ? `${val.toFixed(2)}%` : `${val}M €`}
-                    tickLine={false}
-                    axisLine={false}
-                    domain={['auto', 'auto']}
-                  />
-                  <Tooltip content={<CustomChartTooltip selectedCountryName={selectedCountryName} isVolume={activeSubTab === 'volumes'} />} />
-                  
-                  {activeSubTab === 'rates' ? (
-                    <>
-                      {showCost && (
-                        <Line 
-                          type="monotone" 
-                          dataKey="chartCost" 
-                          name="Цена на финансиране" 
-                          stroke="#a855f7" 
-                          strokeWidth={2.5} 
-                          dot={false}
-                          activeDot={{ r: 5, strokeWidth: 0 }}
-                          isAnimationActive={false}
-                          connectNulls={true}
-                        />
-                      )}
-                      {showInterest && (
-                        <Line 
-                          type="monotone" 
-                          dataKey="chartInterest" 
-                          name="Средна лихва" 
-                          stroke="var(--primary)" 
-                          strokeWidth={3} 
-                          dot={false}
-                          activeDot={{ r: 6, strokeWidth: 0 }}
-                          isAnimationActive={false}
-                          connectNulls={true}
-                        />
-                      )}
-                      {showAprc && (
-                        <Line 
-                          type="monotone" 
-                          dataKey="chartAprc" 
-                          name="ГПР / APRC" 
-                          stroke="#38bdf8" 
-                          strokeWidth={2.5} 
-                          dot={false}
-                          activeDot={{ r: 5, strokeWidth: 0 }}
-                          isAnimationActive={false}
-                          connectNulls={true}
-                        />
-                      )}
-                    </>
-                  ) : (
-                    <Line 
-                      type="monotone" 
-                      dataKey="chartVolume" 
-                      name="Обем новоотпуснати кредити" 
-                      stroke="#0ea5e9" 
-                      strokeWidth={3} 
-                      dot={{ r: 3, fill: '#0ea5e9' }}
-                      activeDot={{ r: 6, strokeWidth: 0 }}
-                      isAnimationActive={false}
-                      connectNulls={true}
+      {/* 5. Modern Benchmark Bar Chart & Historical Trend */}
+      <ModernBenchmarkBarChart
+        title={dynamicBreadcrumbText}
+        data={euCrossSectionData.map(d => ({ code: d.code, name: d.name, value: d.value }))}
+        selectedCountry={selectedCountry}
+        comparedCountry={comparedCountry}
+        unit={activeSubTab === 'rates' ? '%' : 'M'}
+        valueDecimals={activeSubTab === 'rates' ? 2 : 1}
+        sourceText={`Източник: ECB Data Portal & БНБ (${selectedCountryName})`}
+        activeView={chartViewMode}
+        onViewChange={setChartViewMode}
+        trendContent={
+          <>
+            {/* Floating controls on top of linechart */}
+            <div className="absolute top-0 left-12 right-2 z-10 flex items-center justify-between gap-2 pointer-events-none">
+              {activeSubTab === 'rates' ? (
+                <div className="flex items-center gap-3 bg-[var(--bg-panel)]/90 backdrop-blur px-2.5 py-1 rounded-lg border border-[var(--border-subtle)] pointer-events-auto">
+                  <label className="flex items-center gap-1.5 text-[10px] font-bold cursor-pointer select-none text-white hover:text-[var(--accent-purple)] transition-colors">
+                    <input 
+                      type="checkbox" 
+                      checked={showCost} 
+                      onChange={(e) => setShowCost(e.target.checked)}
+                      className="w-3.5 h-3.5 rounded bg-[var(--bg-card)] border-[var(--border-default)] text-[var(--accent-purple)] focus:ring-[var(--accent-purple)] cursor-pointer"
                     />
-                  )}
-                </LineChart>
-              </ResponsiveContainer>
-            </>
-          ) : (
-            /* CROSS-SECTIONAL EU BENCHMARK BARCHART */
+                    <span className="flex items-center gap-1">
+                      <span className="w-1.5 h-1.5 rounded bg-[var(--accent-purple)] inline-block"></span>
+                      Цена на фин.
+                    </span>
+                  </label>
+
+                  <label className="flex items-center gap-1.5 text-[10px] font-bold cursor-pointer select-none text-white hover:text-[var(--accent-green)] transition-colors">
+                    <input 
+                      type="checkbox" 
+                      checked={showInterest} 
+                      onChange={(e) => setShowInterest(e.target.checked)}
+                      className="w-3.5 h-3.5 rounded bg-[var(--bg-card)] border-[var(--border-default)] text-[var(--accent-green)] focus:ring-[var(--accent-green)] cursor-pointer"
+                    />
+                    <span className="flex items-center gap-1">
+                      <span className="w-1.5 h-1.5 rounded bg-[var(--accent-green)] inline-block"></span>
+                      Лихва
+                    </span>
+                  </label>
+
+                  <label className="flex items-center gap-1.5 text-[10px] font-bold cursor-pointer select-none text-white hover:text-[var(--accent-blue)] transition-colors">
+                    <input 
+                      type="checkbox" 
+                      checked={showAprc} 
+                      onChange={(e) => setShowAprc(e.target.checked)}
+                      className="w-3.5 h-3.5 rounded bg-[var(--bg-card)] border-[var(--border-default)] text-[var(--accent-blue)] focus:ring-[var(--accent-blue)] cursor-pointer"
+                    />
+                    <span className="flex items-center gap-1">
+                      <span className="w-1.5 h-1.5 rounded bg-[var(--accent-blue)] inline-block"></span>
+                      ГПР
+                    </span>
+                  </label>
+                </div>
+              ) : (
+                <div className="flex items-center gap-2 bg-[var(--bg-panel)]/90 backdrop-blur px-2.5 py-1 rounded-lg border border-[var(--border-subtle)] pointer-events-auto">
+                  <span className="text-[10px] font-bold text-[var(--accent-blue)] flex items-center gap-1">
+                    <span className="w-1.5 h-1.5 rounded bg-[var(--accent-blue)] inline-block"></span>
+                    Обем новоотпуснати кредити (млн. €)
+                  </span>
+                </div>
+              )}
+
+              {/* Timeframe buttons */}
+              <div className="flex items-center gap-2 pointer-events-auto">
+                <TimeframeButton active={timeframe === '1y'} label="1 г." onClick={() => setTimeframe('1y')} />
+                <TimeframeButton active={timeframe === '3y'} label="3 г." onClick={() => setTimeframe('3y')} />
+                <TimeframeButton active={timeframe === 'all'} label="Макс" onClick={() => setTimeframe('all')} />
+              </div>
+            </div>
+
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={euCrossSectionData} margin={{ top: 25, right: 20, left: 10, bottom: 40 }}>
+              <LineChart data={chartData} margin={{ top: 35, right: 10, left: 10, bottom: 10 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.03)" vertical={false} />
                 <XAxis 
-                  dataKey="name" 
-                  stroke="rgba(255,255,255,0.1)" 
-                  tick={{ fill: '#ffffff', fontSize: 10 }}
-                  angle={-45} 
-                  textAnchor="end" 
-                  interval={0} 
-                  tickMargin={15}
-                  height={60}
+                  dataKey="date" 
+                  stroke="var(--text-muted)" 
+                  tick={{ fill: 'var(--text-muted)', fontSize: 10, fontWeight: 500 }} 
+                  tickFormatter={formatDateBg}
+                  tickLine={false}
+                  axisLine={false}
+                  dy={10}
+                  minTickGap={50}
                 />
                 <YAxis 
-                  stroke="rgba(255,255,255,0.1)" 
-                  tick={{ fill: '#ffffff', fontSize: 11 }} 
-                  tickFormatter={(val) => activeSubTab === 'rates' ? `${val}%` : `${val}M`} 
-                  width={50}
+                  stroke="var(--text-muted)" 
+                  tick={{ fill: 'var(--text-muted)', fontSize: 10, fontWeight: 500 }}
+                  tickFormatter={(val) => activeSubTab === 'rates' ? `${val.toFixed(2)}%` : `${val}M`}
+                  tickLine={false}
+                  axisLine={false}
+                  domain={['auto', 'auto']}
                 />
-                <Tooltip 
-                  contentStyle={{ backgroundColor: 'rgba(13,19,31,0.95)', borderColor: 'rgba(255,255,255,0.1)', borderRadius: '8px', fontSize: '11px' }}
-                  itemStyle={{ color: '#fff', fontWeight: 'bold' }}
-                  cursor={{ fill: 'rgba(255,255,255,0.05)' }}
-                  formatter={(value: any) => [
-                    activeSubTab === 'rates' ? `${Number(value).toFixed(2)}%` : `${Number(value).toFixed(1)} млн. €`,
-                    activeSubTab === 'rates' ? 'Лихва / Цена' : 'Обем'
-                  ]}
-                />
-                <Bar dataKey="value" radius={[3, 3, 0, 0]}>
-                  {euCrossSectionData.map((entry, index) => {
-                    let cellColor = activeSubTab === 'rates' ? 'rgba(168,85,247,0.7)' : 'rgba(14,165,233,0.7)';
-                    if (entry.code === 'U2' || entry.name === 'Еврозона') cellColor = '#0ea5e9';
-                    if (entry.code === selectedCountry || entry.name === selectedCountryName) cellColor = '#10b981';
-                    return <Cell key={`cell-${index}`} fill={cellColor} />;
-                  })}
-                  <LabelList 
-                    dataKey="value" 
-                    content={renderCustomBarLabel(
-                      activeSubTab === 'rates' ? 'rgba(168,85,247,0.7)' : 'rgba(14,165,233,0.7)',
-                      activeSubTab === 'rates' ? '%' : 'M'
-                    )} 
+                <Tooltip content={<CustomChartTooltip selectedCountryName={selectedCountryName} isVolume={activeSubTab === 'volumes'} />} />
+                
+                {activeSubTab === 'rates' ? (
+                  <>
+                    {showCost && (
+                      <Line 
+                        type="monotone" 
+                        dataKey="chartCost" 
+                        name="Цена на финансиране" 
+                        stroke="#a78bfa" 
+                        strokeWidth={2.5} 
+                        dot={false}
+                        activeDot={{ r: 5, strokeWidth: 0 }}
+                        isAnimationActive={false}
+                        connectNulls={true}
+                      />
+                    )}
+                    {showInterest && (
+                      <Line 
+                        type="monotone" 
+                        dataKey="chartInterest" 
+                        name="Средна лихва" 
+                        stroke="#22c55e" 
+                        strokeWidth={3} 
+                        dot={false}
+                        activeDot={{ r: 6, strokeWidth: 0 }}
+                        isAnimationActive={false}
+                        connectNulls={true}
+                      />
+                    )}
+                    {showAprc && (
+                      <Line 
+                        type="monotone" 
+                        dataKey="chartAprc" 
+                        name="ГПР / APRC" 
+                        stroke="#3b9df5" 
+                        strokeWidth={2.5} 
+                        dot={false}
+                        activeDot={{ r: 5, strokeWidth: 0 }}
+                        isAnimationActive={false}
+                        connectNulls={true}
+                      />
+                    )}
+                  </>
+                ) : (
+                  <Line 
+                    type="monotone" 
+                    dataKey="chartVolume" 
+                    name="Обем новоотпуснати кредити" 
+                    stroke="#3b9df5" 
+                    strokeWidth={3} 
+                    dot={{ r: 3, fill: '#3b9df5' }}
+                    activeDot={{ r: 6, strokeWidth: 0 }}
+                    isAnimationActive={false}
+                    connectNulls={true}
                   />
-                </Bar>
-              </BarChart>
+                )}
+              </LineChart>
             </ResponsiveContainer>
-          )}
-
-        </div>
-        <div className="mt-3 text-right text-[10px] text-[var(--text-muted)] italic font-medium">
-          Източник: ECB Data Portal & БНБ ({selectedCountryName});
-        </div>
-      </div>
+          </>
+        }
+      />
 
       {/* 6. Dynamic AI Analysis Panel */}
       <AiAnalysisPanel data={displayData} type="mortgages" />
@@ -1477,40 +1199,6 @@ export default function MortgageRates({
         </div>
       )}
 
-    </div>
-  );
-}
-
-// Sub-component: Tooltip for info
-function InfoTooltip({ title, definition, onAskAi }: { title: string, definition: string, onAskAi?: (query: string) => void }) {
-  const [showTooltip, setShowTooltip] = useState(false);
-  return (
-    <div className="relative inline-block flex-shrink-0">
-      <button 
-        onClick={() => setShowTooltip(!showTooltip)}
-        onBlur={() => setTimeout(() => setShowTooltip(false), 200)}
-        className="text-gray-500 hover:text-white transition-colors p-0.5 rounded-full hover:bg-white/5 flex items-center justify-center cursor-pointer"
-      >
-        <Info size={11} />
-      </button>
-      {showTooltip && (
-        <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-56 p-3 bg-[#0f172a]/95 border border-white/10 rounded-lg shadow-2xl backdrop-blur-md text-xs text-white z-50 pointer-events-auto">
-          <p className="mb-2 font-medium leading-relaxed text-left text-[11px]">{definition}</p>
-          {onAskAi && (
-            <button
-              onMouseDown={(e) => {
-                e.preventDefault();
-                onAskAi(`Дай ми подробен финансов анализ на показателя "${title}".`);
-                setShowTooltip(false);
-              }}
-              className="w-full flex items-center justify-center gap-1.5 py-1 px-2 rounded bg-gradient-to-r from-[var(--primary)] to-[#0ea5e9] text-[#0a0e17] font-bold text-[9px] uppercase hover:brightness-110 transition-all cursor-pointer"
-            >
-              <Sparkles size={10} />
-              Попитай AI
-            </button>
-          )}
-        </div>
-      )}
     </div>
   );
 }
