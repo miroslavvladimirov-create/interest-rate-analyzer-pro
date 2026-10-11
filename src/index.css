@@ -355,6 +355,8 @@ input[type="date"]:focus, select:focus, input[type="text"]:focus {
   margin-bottom: 1.25rem;
   position: relative;
   cursor: grab;
+  mask-image: linear-gradient(to right, transparent 0%, black 2%, black 98%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to right, transparent 0%, black 2%, black 98%, transparent 100%);
 }
 
 .ticker-wrap::-webkit-scrollbar {

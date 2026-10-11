@@ -166,15 +166,15 @@ export default function MonthTimelineStepper({
           const isSelected = dateStr === (selectedDate || chronologicalDates[safeIndex]);
           const yearStart = isStartOfYear(dateStr, idx, visibleTimelineDates);
           
-          let height = '8px';
-          let background = '#1d3127'; // Visible dark emerald slate
+          let height = '10px';
+          let background = '#233d30'; // Clearly visible dark emerald bar
 
           if (isSelected) {
             height = '26px';
             background = '#22c55e';
           } else if (yearStart) {
-            height = '14px';
-            background = '#2a4034'; // border-strong for year start
+            height = '16px';
+            background = '#3c5d4b'; // Enhanced contrast for year start
           }
 
           return (
@@ -185,11 +185,11 @@ export default function MonthTimelineStepper({
               className="transition-all duration-150 cursor-pointer hover:brightness-150 hover:scale-y-110 active:scale-95"
               style={{
                 flex: '1 1 0%',
-                minWidth: 0,
+                minWidth: '4px',
                 borderRadius: '2px',
                 height,
                 background,
-                boxShadow: isSelected ? '0 0 8px rgba(34, 197, 94, 0.5)' : 'none'
+                boxShadow: isSelected ? '0 0 10px rgba(34, 197, 94, 0.6)' : 'none'
               }}
               title={formatDateLabel(dateStr)}
               aria-label={formatDateLabel(dateStr)}
