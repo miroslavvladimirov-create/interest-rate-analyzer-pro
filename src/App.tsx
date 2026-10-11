@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { Landmark, Home, Coins, TrendingUp, Calculator, Upload, Sparkles, X, Send, Bot, User, Info, PiggyBank, Loader2, Tv, LogOut, Lock, Unlock } from 'lucide-react';
 import AdminPanel from './components/AdminPanel';
 import Dashboard from './components/Dashboard';
@@ -316,6 +316,121 @@ function App() {
     year: 'numeric'
   });
 
+  // Dynamic Real Rates & Directional Trends for the Ticker Tape
+  const tickerItems = useMemo(() => {
+    // 1. ECB Policy Rates
+    const ecbHist = (ecbRatesData || []).filter((r: any) => r && (r.dfr != null || r.mro != null));
+    const latestEcb = ecbHist[ecbHist.length - 1] || { dfr: 2.50, mro: 2.65, mlf: 2.90, date: '2026-06-17' };
+    const prevEcb = ecbHist[ecbHist.length - 2] || latestEcb;
+
+    // 2. Market Rates
+    const marketHist = (marketRatesData || []).filter((r: any) => r && r.type === 'history');
+    const latestMarket = marketHist[marketHist.length - 1] || {
+      estr: 2.44, euribor1m: 2.414, euribor3m: 2.635, euribor6m: 2.922, euribor12m: 3.247, euribor1y: 3.247, date: '2026-10-01'
+    };
+    const prevMarket = marketHist[marketHist.length - 2] || latestMarket;
+
+    const calcTrend = (cur?: number | null, prev?: number | null) => {
+      if (cur == null || prev == null) {
+        return {
+          icon: '●',
+          badgeClass: 'bg-sky-500/10 border-sky-500/20 text-sky-400',
+          diff: null
+        };
+      }
+      const diff = Number((cur - prev).toFixed(3));
+      if (diff > 0.001) {
+        return {
+          icon: '▲',
+          badgeClass: 'bg-amber-500/15 border-amber-500/30 text-amber-400',
+          diff: `+${diff.toFixed(2)}%`
+        };
+      }
+      if (diff < -0.001) {
+        return {
+          icon: '▼',
+          badgeClass: 'bg-emerald-500/15 border-emerald-500/30 text-emerald-400',
+          diff: `${diff.toFixed(2)}%`
+        };
+      }
+      return {
+        icon: '●',
+        badgeClass: 'bg-sky-500/10 border-sky-500/20 text-sky-400',
+        diff: '0.00%'
+      };
+    };
+
+    const e12 = latestMarket.euribor12m ?? latestMarket.euribor1y;
+    const prevE12 = prevMarket.euribor12m ?? prevMarket.euribor1y;
+
+    return [
+      {
+        id: 'dfr',
+        category: 'ЕЦБ',
+        name: 'Депозитно улеснение (DFR)',
+        val: latestEcb.dfr != null ? `${Number(latestEcb.dfr).toFixed(2)}%` : '--%',
+        trend: calcTrend(latestEcb.dfr, prevEcb.dfr),
+        icon: '🏛️'
+      },
+      {
+        id: 'mro',
+        category: 'ЕЦБ',
+        name: 'Рефинансиране (MRO)',
+        val: latestEcb.mro != null ? `${Number(latestEcb.mro).toFixed(2)}%` : '--%',
+        trend: calcTrend(latestEcb.mro, prevEcb.mro),
+        icon: '🏛️'
+      },
+      {
+        id: 'mlf',
+        category: 'ЕЦБ',
+        name: 'Пределно кредитиране (MLF)',
+        val: latestEcb.mlf != null ? `${Number(latestEcb.mlf).toFixed(2)}%` : '--%',
+        trend: calcTrend(latestEcb.mlf, prevEcb.mlf),
+        icon: '🏛️'
+      },
+      {
+        id: 'estr',
+        category: 'Пазар',
+        name: '€STR (Овърнайт)',
+        val: latestMarket.estr != null ? `${Number(latestMarket.estr).toFixed(2)}%` : '--%',
+        trend: calcTrend(latestMarket.estr, prevMarket.estr),
+        icon: '⚡'
+      },
+      {
+        id: 'eur1m',
+        category: 'EURIBOR',
+        name: 'Euribor 1M',
+        val: latestMarket.euribor1m != null ? `${Number(latestMarket.euribor1m).toFixed(3)}%` : '--%',
+        trend: calcTrend(latestMarket.euribor1m, prevMarket.euribor1m),
+        icon: '📈'
+      },
+      {
+        id: 'eur3m',
+        category: 'EURIBOR',
+        name: 'Euribor 3M',
+        val: latestMarket.euribor3m != null ? `${Number(latestMarket.euribor3m).toFixed(3)}%` : '--%',
+        trend: calcTrend(latestMarket.euribor3m, prevMarket.euribor3m),
+        icon: '📈'
+      },
+      {
+        id: 'eur6m',
+        category: 'EURIBOR',
+        name: 'Euribor 6M',
+        val: latestMarket.euribor6m != null ? `${Number(latestMarket.euribor6m).toFixed(3)}%` : '--%',
+        trend: calcTrend(latestMarket.euribor6m, prevMarket.euribor6m),
+        icon: '📈'
+      },
+      {
+        id: 'eur12m',
+        category: 'EURIBOR',
+        name: 'Euribor 12M',
+        val: e12 != null ? `${Number(e12).toFixed(3)}%` : '--%',
+        trend: calcTrend(e12, prevE12),
+        icon: '📈'
+      },
+    ];
+  }, [ecbRatesData, marketRatesData]);
+
   if (isObsMode) {
     return (
       <ObsPrompter 
@@ -446,25 +561,42 @@ function App() {
             </div>
           </header>
 
-          {/* Seamless News/Stats Ticker (Scrolling tape with neon cyan line) */}
-          <div className="ticker-wrap flex-shrink-0 z-20 relative px-4">
+          {/* Seamless Real Rates & Benchmarks Ticker Tape */}
+          <div className="ticker-wrap flex-shrink-0 z-20 relative px-4" title="Пауза при посочване с мишката">
             <div className="ticker-content py-2">
               {[1, 2].map((group) => (
                 <React.Fragment key={group}>
-                  <span className="ticker-item">
-                    <span className="ticker-icon">🧮</span> {t('ticker.calculator')}
-                  </span>
-                  <span className="ticker-item">
-                    <span className="ticker-icon">📊</span> {t('ticker.segments')}
-                  </span>
-                  <span className="ticker-item">
-                    <span className="ticker-icon">🏢</span> {t('ticker.business')}
-                  </span>
-                  <span className="ticker-item">
-                    <span className="ticker-icon">🏠</span> {t('ticker.mortgage')}
-                  </span>
-                  <span className="ticker-item">
-                    <span className="ticker-icon">📢</span> {t('ticker.market')} <span className="ticker-value">{todayStr}</span>
+                  {tickerItems.map((item: any) => (
+                    <span className="ticker-item cursor-default" key={`${group}-${item.id}`}>
+                      <span className="text-xs select-none">{item.icon}</span>
+                      <span className="text-[9px] font-bold uppercase tracking-wider text-purple-300/80 bg-purple-500/10 px-1.5 py-0.5 rounded border border-purple-500/20">
+                        {item.category}
+                      </span>
+                      <span className="text-xs font-semibold text-gray-200">
+                        {item.name}:
+                      </span>
+                      <span className="ticker-value text-xs font-extrabold text-[var(--primary)]">
+                        {item.val}
+                      </span>
+                      <span className={`inline-flex items-center gap-0.5 text-[9px] font-bold px-1.5 py-0.5 rounded border ${item.trend.badgeClass}`}>
+                        <span>{item.trend.icon}</span>
+                        {item.trend.diff && <span>{item.trend.diff}</span>}
+                      </span>
+                      <span className="text-white/20 select-none ml-1">│</span>
+                    </span>
+                  ))}
+                  <span className="ticker-item cursor-default" key={`${group}-update`}>
+                    <span className="text-xs select-none">📢</span>
+                    <span className="text-[9px] font-bold uppercase tracking-wider text-sky-300/80 bg-sky-500/10 px-1.5 py-0.5 rounded border border-sky-500/20">
+                      Синхронизация
+                    </span>
+                    <span className="text-xs font-semibold text-gray-300">
+                      Последна актуализация:
+                    </span>
+                    <span className="ticker-value text-xs font-bold text-sky-400">
+                      {todayStr}
+                    </span>
+                    <span className="text-white/20 select-none ml-1">│</span>
                   </span>
                 </React.Fragment>
               ))}

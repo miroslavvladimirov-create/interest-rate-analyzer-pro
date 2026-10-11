@@ -161,7 +161,7 @@ input[type="date"]:focus, select:focus, input[type="text"]:focus {
   outline: none !important;
 }
 
-/* Ticker Tape Animation */
+/* Ticker Tape Animation with pause on hover */
 @keyframes ticker {
   0% { transform: translate3d(0, 0, 0); }
   100% { transform: translate3d(-50%, 0, 0); }
@@ -170,34 +170,53 @@ input[type="date"]:focus, select:focus, input[type="text"]:focus {
 .ticker-wrap {
   width: 100%;
   overflow: hidden;
-  height: 2.5rem;
-  background: rgba(10, 14, 23, 0.8);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  border: 1px solid var(--border-color);
+  height: 2.65rem;
+  background: rgba(8, 29, 63, 0.75);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
   border-bottom: 2px solid var(--primary);
   display: flex;
   align-items: center;
   border-radius: 8px;
   box-shadow: 0 4px 20px rgba(0, 0, 0, 0.25);
-  margin-bottom: 1rem;
+  margin-bottom: 1.25rem;
+  position: relative;
+  mask-image: linear-gradient(to right, transparent, black 2.5%, black 97.5%, transparent);
+  -webkit-mask-image: linear-gradient(to right, transparent, black 2.5%, black 97.5%, transparent);
+  cursor: default;
+}
+
+.ticker-wrap:hover .ticker-content {
+  animation-play-state: paused;
 }
 
 .ticker-content {
   display: flex;
+  align-items: center;
   white-space: nowrap;
   animation: ticker 45s linear infinite;
   width: max-content;
+  will-change: transform;
+}
+
+.ticker-content:hover {
+  animation-play-state: paused;
 }
 
 .ticker-item {
   display: inline-flex;
   align-items: center;
-  gap: 0.6rem;
-  margin-right: 4rem;
-  font-size: 0.85rem;
+  gap: 0.5rem;
+  margin-right: 2.25rem;
+  font-size: 0.82rem;
   font-weight: 500;
   color: var(--text-main);
+  transition: transform 0.15s ease;
+}
+
+.ticker-item:hover {
+  transform: translateY(-1px);
 }
 
 .ticker-value {
