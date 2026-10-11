@@ -593,9 +593,9 @@ export default function MortgageRates({
   }, [activeSubTab]);
 
   const tier2Options: SegmentOption[] = useMemo(() => [
-    { id: '1to5y', label: '1 - 5 г.' },
-    { id: '5to10y', label: '5 - 10 г.' },
-    { id: 'over10y', label: 'над 10 г.' }
+    { id: 'upTo1y', label: 'до 1 г.' },
+    { id: '1to5y', label: '1 - 2 г.' },
+    { id: 'over10y', label: 'над 2 г.' }
   ], []);
 
   const handleCategoryChange = (catId: string) => {
@@ -780,7 +780,7 @@ export default function MortgageRates({
           tier1Options={tier1Options}
           tier1Selected={selectedCategory}
           onTier1Change={handleCategoryChange}
-          tier2Options={selectedCategory === 'fixed' ? tier2Options : undefined}
+          tier2Options={activeSubTab === 'rates' ? tier2Options : undefined}
           tier2Selected={selectedFixation}
           onTier2Change={handleFixationSubChange}
         />
@@ -788,7 +788,7 @@ export default function MortgageRates({
 
       {/* 4. 4 KPI Cards Grid */}
       {activeSubTab === 'rates' ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="kpi-grid">
           <ModernKpiCard
             label="ЦЕНА НА ФИНАНСИРАНЕ (COST)"
             value={typeof currentCost === 'number' ? `${currentCost.toFixed(2)}%` : '--%'}
@@ -836,7 +836,7 @@ export default function MortgageRates({
           />
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="kpi-grid">
           <ModernKpiCard
             label="ОБЕМ НОВООТПУСНАТИ КРЕДИТИ"
             value={`${currentVolumeTotal.toFixed(1)} млн. €`}
