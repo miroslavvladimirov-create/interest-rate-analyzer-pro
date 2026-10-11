@@ -103,7 +103,7 @@ export default function CountrySelectPopover({
   };
 
   return (
-    <div className="flex flex-col gap-1.5 relative">
+    <div className="filter-country flex flex-col gap-1.5 relative">
       <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-faint)]">
         {label}
       </span>

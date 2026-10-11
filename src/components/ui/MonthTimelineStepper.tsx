@@ -99,7 +99,7 @@ export default function MonthTimelineStepper({
   }, [chronologicalDates, safeIndex]);
 
   return (
-    <div className="flex flex-col gap-1.5 flex-1 min-w-[260px] max-w-[420px]">
+    <div className="filter-month flex flex-col gap-1.5 min-w-0">
       <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-faint)]">
         {label}
       </span>

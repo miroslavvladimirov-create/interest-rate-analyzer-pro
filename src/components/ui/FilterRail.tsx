@@ -68,7 +68,7 @@ export default function FilterRail({
         </div>
 
         {/* Desktop Controls Row (>= 768px) */}
-        <div className="hidden md:flex flex-wrap items-start justify-between gap-4">
+        <div className="filter-rail-controls hidden md:flex flex-wrap items-start justify-between gap-4 w-full">
           {children}
         </div>
 
