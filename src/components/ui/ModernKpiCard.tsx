@@ -1,12 +1,16 @@
 import { useState, type ReactNode } from 'react';
-import { Info, Sparkles } from 'lucide-react';
+import { Info, Sparkles, TrendingUp, TrendingDown } from 'lucide-react';
 
 export type KpiColorTheme = 'purple' | 'green' | 'blue' | 'gold' | 'default';
 
-interface ModernKpiCardProps {
+export interface ModernKpiCardProps {
   label: string;
   value: string | number;
   contextText?: string | ReactNode;
+  context?: string | ReactNode;
+  diff?: string;
+  diffType?: 'up' | 'down' | 'neutral';
+  diffLabel?: string;
   theme?: KpiColorTheme;
   infoTitle?: string;
   infoDefinition?: string;
@@ -19,6 +23,10 @@ export default function ModernKpiCard({
   label,
   value,
   contextText,
+  context,
+  diff,
+  diffType,
+  diffLabel,
   theme = 'green',
   infoTitle,
   infoDefinition,
@@ -38,6 +46,8 @@ export default function ModernKpiCard({
       default: return 'text-[var(--text-primary)]';
     }
   };
+
+  const effectiveContext = context || contextText;
 
   return (
     <div className="relative bg-[var(--bg-card)] border border-[var(--border-subtle)] hover:border-[var(--border-default)] rounded-2xl p-5 shadow-sm transition-all duration-200 flex flex-col justify-between min-h-[115px]">
@@ -87,17 +97,32 @@ export default function ModernKpiCard({
         )}
       </div>
 
-      {/* Middle Row: Big JetBrains Mono Number */}
-      <div className="my-1">
+      {/* Middle Row: Big JetBrains Mono Number + Diff Badge */}
+      <div className="my-1 flex items-baseline gap-2 flex-wrap">
         <div className={`text-2xl sm:text-3xl font-extrabold font-mono tracking-tight leading-none ${getColorClass(theme)}`}>
           {prefix}{value}{suffix}
         </div>
+
+        {diff && (
+          <span className={`inline-flex items-center gap-0.5 text-[10px] font-mono font-bold px-1.5 py-0.5 rounded border ${
+            diffType === 'up'
+              ? 'text-[var(--accent-green)] bg-[var(--accent-green)]/10 border-[var(--accent-green)]/20'
+              : diffType === 'down'
+                ? 'text-[var(--accent-blue)] bg-[var(--accent-blue)]/10 border-[var(--accent-blue)]/20'
+                : 'text-[var(--text-muted)] bg-[var(--border-subtle)] border-[var(--border-default)]'
+          }`}>
+            {diffType === 'up' && <TrendingUp size={10} />}
+            {diffType === 'down' && <TrendingDown size={10} />}
+            <span>{diff}</span>
+            {diffLabel && <span className="opacity-70 font-sans text-[9px] ml-0.5">{diffLabel}</span>}
+          </span>
+        )}
       </div>
 
-      {/* Bottom Row: Context description / trend */}
-      {contextText && (
+      {/* Bottom Row: Context description */}
+      {effectiveContext && (
         <div className="text-[11px] text-[var(--text-muted)] mt-1.5 leading-snug line-clamp-2">
-          {contextText}
+          {effectiveContext}
         </div>
       )}
     </div>

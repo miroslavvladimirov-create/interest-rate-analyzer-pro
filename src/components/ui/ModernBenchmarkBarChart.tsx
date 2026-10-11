@@ -7,14 +7,18 @@ export interface EuBenchmarkEntry {
   value: number | null;
 }
 
-interface ModernBenchmarkBarChartProps {
+export interface ModernBenchmarkBarChartProps {
   data: EuBenchmarkEntry[];
   selectedCountry: string;
   comparedCountry?: string | null;
   title: string;
-  viewMode: 'trend' | 'eu_comparison';
-  onViewModeChange: (mode: 'trend' | 'eu_comparison') => void;
+  viewMode?: 'trend' | 'eu_comparison';
+  activeView?: 'trend' | 'eu_comparison';
+  onViewModeChange?: (mode: 'trend' | 'eu_comparison') => void;
+  onViewChange?: (mode: 'trend' | 'eu_comparison') => void;
   unit?: string;
+  valueDecimals?: number;
+  sourceText?: string;
   trendContent?: ReactNode;
 }
 
@@ -24,10 +28,19 @@ export default function ModernBenchmarkBarChart({
   comparedCountry,
   title,
   viewMode,
+  activeView,
   onViewModeChange,
+  onViewChange,
   unit = '%',
+  valueDecimals,
+  sourceText,
   trendContent
 }: ModernBenchmarkBarChartProps) {
+  const currentView = activeView || viewMode || 'eu_comparison';
+  const handleViewChange = (v: 'trend' | 'eu_comparison') => {
+    if (onViewChange) onViewChange(v);
+    if (onViewModeChange) onViewModeChange(v);
+  };
   
   // Custom label on top of each bar
   const renderCustomBarLabel = (props: any) => {
@@ -35,7 +48,8 @@ export default function ModernBenchmarkBarChart({
     if (value === undefined || value === null) return null;
 
     const val = Number(value);
-    const formatted = unit === '%' ? `${val.toFixed(2)}%` : `${val.toFixed(0)}`;
+    const decimals = valueDecimals !== undefined ? valueDecimals : (unit === '%' ? 2 : 0);
+    const formatted = unit === '%' ? `${val.toFixed(decimals)}%` : `${val.toFixed(decimals)}`;
 
     const isFocus = payload?.code === selectedCountry;
     const isComp = payload?.code === comparedCountry;
@@ -58,17 +72,18 @@ export default function ModernBenchmarkBarChart({
           width={pillW}
           height={pillH}
           rx={4}
-          fill="#0d1611"
+          fill="#16241c"
           stroke={strokeColor}
           strokeWidth={1}
         />
         <text
           x={x + width / 2}
-          y={pillY + pillH / 2 + 1}
+          y={pillY + 11}
           fill="#ffffff"
+          fontSize={9}
+          fontWeight={600}
+          fontFamily="JetBrains Mono, monospace"
           textAnchor="middle"
-          dominantBaseline="middle"
-          style={{ fontSize: '9px', fontFamily: 'JetBrains Mono, monospace', fontWeight: 'bold' }}
         >
           {formatted}
         </text>
@@ -76,47 +91,45 @@ export default function ModernBenchmarkBarChart({
     );
   };
 
+  // Determine bar color by country role
   const getBarColor = (code: string) => {
-    if (code === selectedCountry) return '#22c55e'; // Focus country: green
-    if (comparedCountry && code === comparedCountry) return '#3b9df5'; // Compared: blue
-    if (code === 'U2' || code === 'EZ') return '#3b9df5'; // Eurozone: blue
-    return '#d9a63a'; // All others: bright amber
+    if (code === selectedCountry) return '#22c55e'; // accent-green (active focus)
+    if (comparedCountry && code === comparedCountry) return '#3b9df5'; // accent-blue (comparison)
+    if (code === 'U2') return '#3b9df5'; // accent-blue (Eurozone)
+    return '#d9a63a'; // accent-amber (all other benchmark bars)
   };
 
   return (
-    <div className="bg-[var(--bg-card)] border border-[var(--border-subtle)] rounded-2xl p-5 shadow-sm space-y-4">
-      
-      {/* Header Row: Title & Tabs */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 border-b border-[var(--border-subtle)] pb-4">
-        <div>
-          <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--accent-green)]">
-            Европейски Бенчмарк
-          </span>
-          <h3 className="text-sm font-bold text-white mt-0.5">
+    <div className="bg-[var(--bg-panel)] border border-[var(--border-default)] rounded-2xl p-5 shadow-sm">
+      {/* Top Header: Title & View Tabs */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 mb-4 border-b border-[var(--border-subtle)]">
+        <div className="flex items-center gap-2">
+          <div className="w-2 h-2 rounded-full bg-[var(--accent-green)] animate-pulse" />
+          <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--text-primary)]">
             {title}
           </h3>
         </div>
 
-        {/* View Mode Tabs */}
-        <div className="flex items-center gap-1 p-1 bg-[var(--bg-panel)] border border-[var(--border-default)] rounded-xl">
+        {/* Tab Controls: Trend vs EU Comparison */}
+        <div className="flex items-center bg-[var(--bg-card)] border border-[var(--border-subtle)] rounded-xl p-1 gap-1 self-start sm:self-auto">
           <button
             type="button"
-            onClick={() => onViewModeChange('trend')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-              viewMode === 'trend'
-                ? 'bg-[var(--accent-green)] text-[var(--accent-green-dark)] shadow-[0_2px_8px_rgba(34,197,94,0.3)]'
-                : 'text-[var(--text-muted)] hover:text-white'
+            onClick={() => handleViewChange('trend')}
+            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+              currentView === 'trend'
+                ? 'bg-[var(--accent-green)] text-[var(--accent-green-dark)] font-bold shadow-sm'
+                : 'text-[var(--text-muted)] hover:text-white hover:bg-[var(--bg-panel)]'
             }`}
           >
             Исторически тренд
           </button>
           <button
             type="button"
-            onClick={() => onViewModeChange('eu_comparison')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-              viewMode === 'eu_comparison'
-                ? 'bg-[var(--accent-green)] text-[var(--accent-green-dark)] shadow-[0_2px_8px_rgba(34,197,94,0.3)]'
-                : 'text-[var(--text-muted)] hover:text-white'
+            onClick={() => handleViewChange('eu_comparison')}
+            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+              currentView === 'eu_comparison'
+                ? 'bg-[var(--accent-green)] text-[var(--accent-green-dark)] font-bold shadow-sm'
+                : 'text-[var(--text-muted)] hover:text-white hover:bg-[var(--bg-panel)]'
             }`}
           >
             Сравнение в ЕС
@@ -124,29 +137,32 @@ export default function ModernBenchmarkBarChart({
         </div>
       </div>
 
-      {/* Main Content Area */}
-      {viewMode === 'trend' ? (
-        <div>
+      {/* Chart View Content */}
+      {currentView === 'trend' ? (
+        <div className="w-full h-[360px] relative">
           {trendContent}
         </div>
       ) : (
-        <div className="h-[360px] sm:h-[400px] w-full pt-4">
+        <div className="w-full h-[360px]">
           <ResponsiveContainer width="100%" height="100%">
-            <BarChart
-              data={data}
-              margin={{ top: 25, right: 10, left: -15, bottom: 25 }}
+            <BarChart 
+              data={data} 
+              margin={{ top: 25, right: 10, left: 10, bottom: 40 }}
             >
-              <CartesianGrid stroke="#16241c" strokeDasharray="3 3" vertical={false} />
+              <CartesianGrid strokeDasharray="3 3" stroke="#16241c" vertical={false} />
               <XAxis 
                 dataKey="code" 
+                stroke="#6b7f74" 
                 tick={{ fill: '#a7b8af', fontSize: 10, fontWeight: 700 }}
                 interval={0}
                 tickLine={false}
                 axisLine={{ stroke: '#1d3127' }}
+                dy={6}
               />
               <YAxis 
-                tick={{ fill: '#6b7f74', fontSize: 10, fontFamily: 'JetBrains Mono' }}
-                tickFormatter={(val) => `${val}${unit === '%' ? '%' : ''}`}
+                stroke="#6b7f74" 
+                tick={{ fill: '#8aa095', fontSize: 10, fontFamily: 'JetBrains Mono, monospace' }}
+                tickFormatter={(val) => unit === '%' ? `${val}%` : `${val}`}
                 tickLine={false}
                 axisLine={{ stroke: '#1d3127' }}
               />
@@ -163,7 +179,7 @@ export default function ModernBenchmarkBarChart({
                           <span>{item.name}</span>
                         </div>
                         <div className="text-[var(--text-muted)] font-mono font-bold text-sm">
-                          {item.value !== null ? `${item.value.toFixed(2)}${unit}` : 'Няма данни'}
+                          {item.value !== null ? `${item.value.toFixed(valueDecimals ?? 2)}${unit}` : 'Няма данни'}
                         </div>
                       </div>
                     );
@@ -185,6 +201,12 @@ export default function ModernBenchmarkBarChart({
               </Bar>
             </BarChart>
           </ResponsiveContainer>
+        </div>
+      )}
+
+      {sourceText && (
+        <div className="mt-3 text-right text-[10px] text-[var(--text-muted)] font-mono">
+          {sourceText}
         </div>
       )}
     </div>
