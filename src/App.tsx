@@ -375,7 +375,7 @@ function App() {
       {
         id: 'mro',
         category: 'ЕЦБ',
-        name: 'Рефинансиране (MRO)',
+        name: 'Основни операции по рефинансиране (MRO)',
         val: latestEcb.mro != null ? `${Number(latestEcb.mro).toFixed(2)}%` : '--%',
         trend: calcTrend(latestEcb.mro, prevEcb.mro),
         icon: '🏛️'
@@ -383,7 +383,7 @@ function App() {
       {
         id: 'mlf',
         category: 'ЕЦБ',
-        name: 'Пределно кредитиране (MLF)',
+        name: 'Пределно кредитно улеснение (MLF)',
         val: latestEcb.mlf != null ? `${Number(latestEcb.mlf).toFixed(2)}%` : '--%',
         trend: calcTrend(latestEcb.mlf, prevEcb.mlf),
         icon: '🏛️'
