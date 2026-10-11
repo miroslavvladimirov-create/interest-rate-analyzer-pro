@@ -235,12 +235,12 @@ export default function EcbRates({
       </FilterRail>
 
       {/* 3. 4 Modern KPI Cards Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="kpi-grid">
         <ModernKpiCard
           label="ОСНОВНО РЕФИНАНСИРАНЕ (MRO)"
           value={typeof activeRates.mro === 'number' ? `${activeRates.mro.toFixed(2)}%` : '--%'}
           context="Референтна лихва за регулярна ликвидност на банките"
-          theme="green"
+          theme="purple"
           infoTitle="Лихва по основните операции по рефинансиране (MRO)"
           infoDefinition="Лихвеният процент, по който кредитните институции в еврозоната получават едноседмично рефинансиране от ЕЦБ срещу обезпечение."
           onAskAi={onAskAi}
@@ -249,7 +249,7 @@ export default function EcbRates({
           label="ДЕПОЗИТНО УЛЕСНЕНИЕ (DFR)"
           value={typeof activeRates.dfr === 'number' ? `${activeRates.dfr.toFixed(2)}%` : '--%'}
           context="Ключова водеща ставка за цената на парите в еврозоната"
-          theme="blue"
+          theme="green"
           infoTitle="Лихва по депозитното улеснение (DFR)"
           infoDefinition="Лихвеният процент, който банките получават за овърнайт депозити в ЕЦБ. Определя долната граница на пазарните лихви."
           onAskAi={onAskAi}
@@ -258,7 +258,7 @@ export default function EcbRates({
           label="ПРЕДЕЛНО КРЕДИТНО (MLF)"
           value={typeof activeRates.mlf === 'number' ? `${activeRates.mlf.toFixed(2)}%` : '--%'}
           context="Горна граница за овърнайт овърдрафт ликвидност"
-          theme="gold"
+          theme="blue"
           infoTitle="Лихва по пределното кредитно улеснение (MLF)"
           infoDefinition="Лихвеният процент, по който банките теглят спешна овърнайт ликвидност от ЕЦБ. Формира тавана на лихвения коридор."
           onAskAi={onAskAi}
@@ -270,7 +270,7 @@ export default function EcbRates({
           diffType="neutral"
           diffLabel="размах"
           context="Общ обхват на оперативния диапазон на паричната политика"
-          theme="purple"
+          theme="gold"
           infoTitle="Ширина на лихвения коридор на ЕЦБ"
           infoDefinition="Разликата между горната ставка (MLF) и долната ставка (DFR), определяща допустимия диапазон на колебания на овърнайт лихвите."
           onAskAi={onAskAi}
