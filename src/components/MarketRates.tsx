@@ -2,33 +2,27 @@ import { useState, useEffect, useMemo } from 'react';
 import { 
   LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer
 } from 'recharts';
-import { Landmark, Info, Sparkles, Calendar, AlertCircle, ArrowUpRight } from 'lucide-react';
+import { Landmark, Info, Sparkles, Calendar, AlertCircle, ArrowUpRight, Activity, ChevronDown, ChevronUp } from 'lucide-react';
 import AiAnalysisPanel from './common/AiAnalysisPanel';
 
-// Authentic/Realistic Market interest rates historical and projection dataset
+// Authentic Market interest rates historical dataset
 const mockMarketHistory = [
   // Past (2024)
-  { date: '2024-01-15', estr: 3.90, euribor1m: 3.85, euribor3m: 3.92, euribor6m: 3.90, euribor9m: 3.88, euribor12m: 3.82, forward3m: null, type: 'history' },
-  { date: '2024-03-15', estr: 3.91, euribor1m: 3.86, euribor3m: 3.93, euribor6m: 3.89, euribor9m: 3.85, euribor12m: 3.75, forward3m: null, type: 'history' },
-  { date: '2024-06-15', estr: 3.66, euribor1m: 3.68, euribor3m: 3.72, euribor6m: 3.70, euribor9m: 3.68, euribor12m: 3.60, forward3m: null, type: 'history' },
-  { date: '2024-09-15', estr: 3.40, euribor1m: 3.43, euribor3m: 3.48, euribor6m: 3.42, euribor9m: 3.35, euribor12m: 3.28, forward3m: null, type: 'history' },
-  { date: '2024-12-15', estr: 3.02, euribor1m: 3.05, euribor3m: 3.12, euribor6m: 3.08, euribor9m: 3.00, euribor12m: 2.92, forward3m: null, type: 'history' },
+  { date: '2024-01-15', estr: 3.90, euribor1m: 3.85, euribor3m: 3.92, euribor6m: 3.90, euribor12m: 3.82, type: 'history' },
+  { date: '2024-03-15', estr: 3.91, euribor1m: 3.86, euribor3m: 3.93, euribor6m: 3.89, euribor12m: 3.75, type: 'history' },
+  { date: '2024-06-15', estr: 3.66, euribor1m: 3.68, euribor3m: 3.72, euribor6m: 3.70, euribor12m: 3.60, type: 'history' },
+  { date: '2024-09-15', estr: 3.40, euribor1m: 3.43, euribor3m: 3.48, euribor6m: 3.42, euribor12m: 3.28, type: 'history' },
+  { date: '2024-12-15', estr: 3.02, euribor1m: 3.05, euribor3m: 3.12, euribor6m: 3.08, euribor12m: 2.92, type: 'history' },
   
   // Past/Present (2025)
-  { date: '2025-02-15', estr: 2.90, euribor1m: 2.92, euribor3m: 2.98, euribor6m: 2.94, euribor9m: 2.88, euribor12m: 2.80, forward3m: null, type: 'history' },
-  { date: '2025-04-15', estr: 2.40, euribor1m: 2.45, euribor3m: 2.48, euribor6m: 2.43, euribor9m: 2.38, euribor12m: 2.30, forward3m: null, type: 'history' },
-  { date: '2025-06-15', estr: 2.15, euribor1m: 2.18, euribor3m: 2.22, euribor6m: 2.17, euribor9m: 2.12, euribor12m: 2.05, forward3m: null, type: 'history' },
-  { date: '2025-09-15', estr: 2.16, euribor1m: 2.20, euribor3m: 2.25, euribor6m: 2.22, euribor9m: 2.18, euribor12m: 2.12, forward3m: null, type: 'history' },
-  { date: '2025-12-15', estr: 2.18, euribor1m: 2.22, euribor3m: 2.28, euribor6m: 2.25, euribor9m: 2.20, euribor12m: 2.15, forward3m: null, type: 'history' },
+  { date: '2025-02-15', estr: 2.90, euribor1m: 2.92, euribor3m: 2.98, euribor6m: 2.94, euribor12m: 2.80, type: 'history' },
+  { date: '2025-04-15', estr: 2.40, euribor1m: 2.45, euribor3m: 2.48, euribor6m: 2.43, euribor12m: 2.30, type: 'history' },
+  { date: '2025-06-15', estr: 2.15, euribor1m: 2.18, euribor3m: 2.22, euribor6m: 2.17, euribor12m: 2.05, type: 'history' },
+  { date: '2025-09-15', estr: 2.16, euribor1m: 2.20, euribor3m: 2.25, euribor6m: 2.22, euribor12m: 2.12, type: 'history' },
+  { date: '2025-12-15', estr: 2.18, euribor1m: 2.22, euribor3m: 2.28, euribor6m: 2.25, euribor12m: 2.15, type: 'history' },
   
-  // Present/Future boundary (June 2026)
-  { date: '2026-06-17', estr: 2.41, euribor1m: 2.45, euribor3m: 2.52, euribor6m: 2.50, euribor9m: 2.45, euribor12m: 2.38, forward3m: 2.52, type: 'history' },
-  
-  // Future expectations (Forward curve projection points)
-  { date: '2026-09-15', estr: null, euribor1m: null, euribor3m: null, euribor6m: null, euribor9m: null, euribor12m: null, forward3m: 2.45, type: 'forward' },
-  { date: '2026-12-15', estr: null, euribor1m: null, euribor3m: null, euribor6m: null, euribor9m: null, euribor12m: null, forward3m: 2.35, type: 'forward' },
-  { date: '2027-03-15', estr: null, euribor1m: null, euribor3m: null, euribor6m: null, euribor9m: null, euribor12m: null, forward3m: 2.22, type: 'forward' },
-  { date: '2027-06-15', estr: null, euribor1m: null, euribor3m: null, euribor6m: null, euribor9m: null, euribor12m: null, forward3m: 2.15, type: 'forward' },
+  // Latest (June 2026)
+  { date: '2026-06-17', estr: 2.41, euribor1m: 2.45, euribor3m: 2.52, euribor6m: 2.50, euribor12m: 2.38, type: 'history' },
 ];
 
 export default function MarketRates({ 
@@ -44,34 +38,28 @@ export default function MarketRates({
 }) {
   const [loading, setLoading] = useState<boolean>(false);
   const [usingMock, setUsingMock] = useState<boolean>(ratesData.length === 0);
-  const [selectedMaturity, setSelectedMaturity] = useState<'1m' | '3m' | '6m' | '9m' | '12m'>('3m');
+  const [selectedMaturity, setSelectedMaturity] = useState<'1m' | '3m' | '6m' | '12m'>('3m');
+  const [isTableExpanded, setIsTableExpanded] = useState<boolean>(false);
 
   const rawDisplayData = ratesData.length > 0 ? ratesData : mockMarketHistory;
 
-  // Normalize data ensuring euribor9m is populated via linear interpolation (6M - 12M per ISDA standard) if missing
   const displayData = useMemo(() => {
-    return rawDisplayData.map(item => {
-      let euribor9m = item.euribor9m;
-      if (euribor9m === undefined || euribor9m === null || isNaN(euribor9m)) {
-        const e6 = item.euribor6m;
-        const e12 = item.euribor12m ?? item.euribor1y;
-        if (typeof e6 === 'number' && typeof e12 === 'number') {
-          euribor9m = Number(((e6 + e12) / 2).toFixed(3));
-        } else {
-          euribor9m = null;
-        }
-      }
-      return {
-        ...item,
-        euribor9m
-      };
-    });
+    return rawDisplayData
+      .filter(item => item && item.type !== 'forward' && (
+        typeof item.estr === 'number' || 
+        typeof item.euribor1m === 'number' || 
+        typeof item.euribor3m === 'number' || 
+        typeof item.euribor6m === 'number' || 
+        typeof item.euribor12m === 'number'
+      ))
+      .map(item => ({
+        ...item
+      }));
   }, [rawDisplayData]);
 
   // Filter states
   const [showEstr, setShowEstr] = useState<boolean>(true);
   const [showEuribor, setShowEuribor] = useState<boolean>(true);
-  const [showForward, setShowForward] = useState<boolean>(true);
   const [timeframe, setTimeframe] = useState<string>('all'); // 'all', '3y', '1y'
 
   useEffect(() => {
@@ -113,8 +101,7 @@ export default function MarketRates({
 
     const cutoffDateStr = `${cutoffYear}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
     
-    // We keep forward data points anyway so the curve can be seen, but filter history
-    return displayData.filter(item => item.type === 'forward' || item.date >= cutoffDateStr);
+    return displayData.filter(item => item.date >= cutoffDateStr);
   };
 
   const filteredData = getFilteredData();
@@ -132,7 +119,7 @@ export default function MarketRates({
   // Get current rates (latest values in historical data)
   const historicalData = displayData.filter(item => item.type === 'history');
   const currentRates = historicalData[historicalData.length - 1] || {
-    date: '2026-06-17', estr: 2.41, euribor1m: 2.45, euribor3m: 2.52, euribor6m: 2.50, euribor9m: 2.45, euribor12m: 2.38
+    date: '2026-06-17', estr: 2.41, euribor1m: 2.45, euribor3m: 2.52, euribor6m: 2.50, euribor12m: 2.38
   };
 
   // Helper to get active EURIBOR value
@@ -142,15 +129,6 @@ export default function MarketRates({
       case '1m': return ratesObj.euribor1m;
       case '3m': return ratesObj.euribor3m;
       case '6m': return ratesObj.euribor6m;
-      case '9m': {
-        if (typeof ratesObj.euribor9m === 'number') return ratesObj.euribor9m;
-        const e6 = ratesObj.euribor6m;
-        const e12 = ratesObj.euribor12m ?? ratesObj.euribor1y;
-        if (typeof e6 === 'number' && typeof e12 === 'number') {
-          return Number(((e6 + e12) / 2).toFixed(3));
-        }
-        return undefined;
-      }
       case '12m': return ratesObj.euribor12m ?? ratesObj.euribor1y;
       default: return ratesObj.euribor3m;
     }
@@ -172,11 +150,23 @@ export default function MarketRates({
       case '1m': return '1 Месец';
       case '3m': return '3 Месеца';
       case '6m': return '6 Месеца';
-      case '9m': return '9 Месеца';
       case '12m': return '12 Месеца';
       default: return '3 Месеца';
     }
   };
+
+  // Active rates & spread calculations
+  const activeEuriborVal = typeof latestEuriborInfo.value === 'number' 
+    ? latestEuriborInfo.value 
+    : (typeof getEuriborValue(currentRates, selectedMaturity) === 'number'
+        ? getEuriborValue(currentRates, selectedMaturity)
+        : null);
+
+  const activeEstrVal = typeof currentRates.estr === 'number' ? currentRates.estr : null;
+  const spreadEuriborEstr = (activeEuriborVal !== null && activeEstrVal !== null)
+    ? activeEuriborVal - activeEstrVal
+    : null;
+  const spreadEuriborEstrBps = spreadEuriborEstr !== null ? Math.round(spreadEuriborEstr * 100) : null;
 
   // Get active DFR for spread calculations
   const getLatestDfr = () => {
@@ -197,10 +187,10 @@ export default function MarketRates({
           <div className="w-2.5 h-8 bg-purple-500 rounded-full shadow-[0_0_12px_rgba(168,85,247,0.5)]"></div>
           <div>
             <h2 className="text-lg md:text-xl font-extrabold !text-white uppercase tracking-wider m-0">
-              Пазарни лихвени проценти (€STR, EURIBOR & Forward)
+              Пазарни лихвени проценти (€STR & EURIBOR)
             </h2>
             <p className="text-xs text-gray-400 font-semibold mt-1">
-              Текущи бенчмаркови лихви и пазарни очаквания в еврозоната
+              Официални бенчмаркови лихви на паричния пазар в еврозоната
             </p>
           </div>
         </div>
@@ -213,7 +203,7 @@ export default function MarketRates({
         )}
       </div>
 
-      {/* KPI Cards Grid */}
+      {/* KPI Cards Grid (Balanced 3-Column Layout) */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         
         {/* Card 1: €STR */}
@@ -245,7 +235,7 @@ export default function MarketRates({
           </div>
         </div>
 
-        {/* Card 2: EURIBOR with Split Horizontal Maturity Selector */}
+        {/* Card 2: EURIBOR with 4-way Segmented Maturity Selector (1M, 3M, 6M, 12M) */}
         <div className="stat-card relative p-0 flex flex-col overflow-hidden">
           {/* Top Half */}
           <div className="p-5 flex-1">
@@ -255,16 +245,9 @@ export default function MarketRates({
                   <span className="text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-wider block truncate">
                     EURIBOR ({getMaturityLabel(selectedMaturity)})
                   </span>
-                  {selectedMaturity === '9m' && (
-                    <span className="text-[9px] bg-purple-500/15 text-purple-400 border border-purple-500/25 px-1.5 py-0.5 rounded font-semibold whitespace-nowrap">
-                      Интерполиран
-                    </span>
-                  )}
                   <InfoTooltip 
-                    title={selectedMaturity === '9m' ? 'EURIBOR 9M (Интерполиран)' : `EURIBOR ${selectedMaturity.toUpperCase()}`}
-                    definition={selectedMaturity === '9m'
-                      ? "След 2013 г. EMMI прекрати ежедневното самостоятелно котиране на 9-месечния EURIBOR. Стойността се изчислява по установения ISDA стандарт чрез линейна интерполация между активните бенчмаркове 6M и 12M."
-                      : "EURIBOR (Euro Interbank Offered Rate) е средното лихвено ниво, при което банките в еврозоната си предоставят необезпечени кредити."}
+                    title={`EURIBOR ${selectedMaturity.toUpperCase()}`}
+                    definition="EURIBOR (Euro Interbank Offered Rate) е средното лихвено ниво, при което първокласни банки в еврозоната си предоставят необезпечени срочни кредити на междубанковия пазар."
                     onAskAi={onAskAi}
                   />
                 </div>
@@ -283,14 +266,13 @@ export default function MarketRates({
             <div className="mt-1">
               <span className="text-[9px] text-[var(--text-muted)] block font-medium">
                 Фиксинг от: {formatDateBg(latestEuriborInfo.date || currentRates.date)}
-                {selectedMaturity === '9m' && ' (6M–12M интерполация)'}
               </span>
             </div>
           </div>
           
-          {/* Bottom Half: Split Segmented Row */}
+          {/* Bottom Half: 4 Equal Symmetric Buttons */}
           <div className="bg-white/2 border-t border-[var(--border-color)] px-3 py-2 flex items-center justify-between gap-1">
-            {(['1m', '3m', '6m', '9m', '12m'] as const).map((mat) => (
+            {(['1m', '3m', '6m', '12m'] as const).map((mat) => (
               <button
                 key={mat}
                 onClick={() => setSelectedMaturity(mat)}
@@ -306,38 +288,42 @@ export default function MarketRates({
           </div>
         </div>
 
-        {/* Card 3: Forward expectations */}
+        {/* Card 3: Market Spread EURIBOR vs €STR (Liquidity & Term Premium) */}
         <div className="stat-card relative">
           <div className="flex items-start justify-between">
             <div className="flex-1 min-w-0 mr-1">
               <div className="flex items-center gap-1 mb-1">
                 <span className="text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-wider block truncate">
-                  3M Forward (1 Year Out)
+                  Спред EURIBOR vs €STR
                 </span>
                 <InfoTooltip 
-                  title="Forward 3M EURIBOR (1Y)"
-                  definition="Показва очакваната стойност на 3-месечния EURIBOR след точно 1 година, изчислена на база форуърдни суапови сделки."
+                  title={`Спред EURIBOR ${selectedMaturity.toUpperCase()} vs €STR`}
+                  definition={`Отразява разликата (премията) между срочния междубанков процент (EURIBOR ${selectedMaturity.toUpperCase()}) и безрисковата овърнайт лихва (€STR). Измерва цената на срочността и кредитния риск на паричния пазар.`}
                   onAskAi={onAskAi}
                 />
               </div>
-              <span className="text-2xl font-extrabold tracking-tight block truncate text-sky-400">
-                {/* Find the forward projection 1 year out (approx June 2027) */}
-                {(() => {
-                  const lastItem = mockMarketHistory[mockMarketHistory.length - 1];
-                  const lastForwardVal = lastItem ? lastItem.forward3m : null;
-                  return typeof lastForwardVal === 'number'
-                    ? `${lastForwardVal.toFixed(2)}%`
-                    : '--%';
-                })()}
-              </span>
+              <div className="flex items-baseline gap-2">
+                <span className={`text-2xl font-extrabold tracking-tight block truncate ${
+                  spreadEuriborEstr !== null && spreadEuriborEstr >= 0 ? 'text-sky-400' : 'text-amber-400'
+                }`}>
+                  {spreadEuriborEstr !== null 
+                    ? `${spreadEuriborEstr >= 0 ? '+' : ''}${spreadEuriborEstr.toFixed(2)}%` 
+                    : '--%'}
+                </span>
+                {spreadEuriborEstrBps !== null && (
+                  <span className="text-xs font-bold text-sky-400/80">
+                    ({spreadEuriborEstrBps >= 0 ? `+${spreadEuriborEstrBps}` : `${spreadEuriborEstrBps}`} bps)
+                  </span>
+                )}
+              </div>
             </div>
             <div className="p-2.5 rounded-lg border bg-[rgba(14,165,233,0.07)] border-[rgba(14,165,233,0.2)] flex items-center justify-center flex-shrink-0">
-              <Sparkles size={20} className="text-sky-400" />
+              <Activity size={20} className="text-sky-400" />
             </div>
           </div>
           <div className="border-t border-[var(--border-color)] mt-3 pt-2">
             <span className="text-[10px] text-[var(--text-muted)] block font-medium truncate">
-              Пазарен консенсус за средата на 2027 г.
+              Срочна надбавка над овърнайт за {getMaturityLabel(selectedMaturity)}
             </span>
           </div>
         </div>
@@ -349,7 +335,7 @@ export default function MarketRates({
         <div className="flex items-center justify-between border-b border-[var(--border-color)] pb-4 mb-4 flex-shrink-0">
           <h3 className="text-xs font-bold text-purple-400 uppercase tracking-wider flex items-center gap-2">
             <span className="w-1.5 h-4 bg-purple-500 rounded-full shadow-[0_0_10px_rgba(168,85,247,0.4)]"></span>
-            Сравнение на бенчмаркове и пазарни криви
+            Сравнение на бенчмаркове (€STR & EURIBOR)
           </h3>
           <div className="flex items-center gap-2">
             {loading && (
@@ -392,19 +378,6 @@ export default function MarketRates({
                   <span className="flex items-center gap-1">
                     <span className="w-1.5 h-1.5 rounded bg-[var(--primary)] inline-block"></span>
                     EURIBOR {selectedMaturity.toUpperCase()}
-                  </span>
-                </label>
-
-                <label className="flex items-center gap-1.5 text-[10px] font-bold cursor-pointer select-none text-white hover:text-sky-400 transition-colors">
-                  <input 
-                    type="checkbox" 
-                    checked={showForward} 
-                    onChange={(e) => setShowForward(e.target.checked)}
-                    className="w-3.5 h-3.5 rounded bg-[#0d131f] border-[var(--border-color)] text-sky-400 focus:ring-sky-500 cursor-pointer"
-                  />
-                  <span className="flex items-center gap-1">
-                    <span className="w-2.5 h-0.5 border-t-2 border-dashed border-sky-400 inline-block"></span>
-                    Forward 3M
                   </span>
                 </label>
               </div>
@@ -465,98 +438,97 @@ export default function MarketRates({
                     connectNulls={true}
                   />
                 )}
-                {showForward && (
-                  <Line 
-                    type="monotone" 
-                    dataKey="forward3m" 
-                    name="Forward 3M Curve" 
-                    stroke="#38bdf8" 
-                    strokeWidth={2.5} 
-                    strokeDasharray="5 5"
-                    dot={false}
-                    activeDot={{ r: 5, strokeWidth: 0 }}
-                    isAnimationActive={false}
-                    connectNulls={true}
-                  />
-                )}
               </LineChart>
             </ResponsiveContainer>
           </div>
           <div className="mt-3 text-right text-[10px] text-[var(--text-muted)] italic font-medium">
-            Източник: ECB Data Portal;
+            Източник: ECB Data Portal / EMMI;
           </div>
       </div>
 
       {/* Dynamic 2-Paragraph Report Panel */}
       <AiAnalysisPanel data={displayData} type="market" />
 
-      {/* Historical Table & Spread Analyzer */}
+      {/* Historical Table & Spread Analyzer (Collapsible) */}
       {historicalData.length > 0 && (
         <div className="glass-panel p-6 animate-fade-in">
-          <div className="mb-4">
-            <h3 className="text-xs font-bold text-purple-400 uppercase tracking-wider flex items-center gap-2">
-              <Calendar size={14} />
-              Исторически пазарен регистър & Спред Анализ
-            </h3>
-            <p className="text-[10px] text-[var(--text-muted)] mt-1 font-medium">
-              Сравнение на бенчмаркове спрямо лихвата за депозитно улеснение на ЕЦБ (DFR: {latestDfr.toFixed(2)}%)
-            </p>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <h3 className="text-xs font-bold text-purple-400 uppercase tracking-wider flex items-center gap-2">
+                <Calendar size={14} />
+                Исторически пазарен регистър & Спред Анализ
+              </h3>
+              <p className="text-[10px] text-[var(--text-muted)] mt-1 font-medium">
+                Сравнение на бенчмаркове спрямо лихвата за депозитно улеснение на ЕЦБ (DFR: {latestDfr.toFixed(2)}%)
+              </p>
+            </div>
+
+            <button
+              onClick={() => setIsTableExpanded(!isTableExpanded)}
+              className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-xs font-semibold text-purple-300 border border-purple-500/20 transition-all duration-200 active:scale-95 cursor-pointer self-start sm:self-auto"
+              title={isTableExpanded ? 'Свий таблицата' : 'Разгъни таблицата'}
+            >
+              <span>{isTableExpanded ? 'Свий таблицата' : `Покажи таблицата (${historicalData.length} записа)`}</span>
+              {isTableExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+            </button>
           </div>
 
-          <div className="overflow-x-auto rounded-lg border border-[var(--border-color)]">
-            <table className="w-full text-left text-xs text-[var(--text-main)] border-collapse">
-              <thead className="bg-white/5 border-b border-[var(--border-color)] text-purple-400 font-semibold uppercase tracking-wider text-[9px]">
-                <tr>
-                  <th className="px-4 py-3 font-semibold">Дата на фиксинг</th>
-                  <th className="px-4 py-3 font-semibold text-center">€STR</th>
-                  <th className="px-4 py-3 font-semibold text-center">
-                    EURIBOR {selectedMaturity.toUpperCase()}
-                    {selectedMaturity === '9m' && <span className="block text-[8px] font-normal text-purple-400 lowercase">(интерполиран)</span>}
-                  </th>
-                  <th className="px-4 py-3 font-semibold text-center">Спред EURIBOR vs DFR</th>
-                  <th className="px-4 py-3 font-semibold text-center">Спред €STR vs DFR</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--border-color)] text-[11px] text-[var(--text-muted)]">
-                {historicalData.slice().reverse().map((row, index) => {
-                  const euriborVal = getEuriborValue(row, selectedMaturity);
-                  const estrVal = row.estr;
-                  
-                  // Spreads vs DFR
-                  const euriborSpread = typeof euriborVal === 'number' ? euriborVal - latestDfr : null;
-                  const estrSpread = typeof estrVal === 'number' ? estrVal - latestDfr : null;
-                  
-                  return (
-                    <tr key={index} className="hover:bg-white/2 transition-colors">
-                      <td className="px-4 py-3 font-bold text-[var(--text-main)] whitespace-nowrap">
-                        {formatDateBg(row.date)}
-                      </td>
-                      <td className="px-4 py-3 text-center">
-                        <span className="font-semibold text-white">
-                          {typeof estrVal === 'number' ? `${estrVal.toFixed(2)}%` : '--'}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 text-center">
-                        <span className="font-semibold text-white">
-                          {typeof euriborVal === 'number' ? `${euriborVal.toFixed(3)}%` : '--'}
-                        </span>
-                      </td>
-                      <td className={`px-4 py-3 text-center font-bold ${
-                        euriborSpread !== null && euriborSpread >= 0 ? 'text-amber-500' : 'text-[var(--primary)]'
-                      }`}>
-                        {euriborSpread !== null ? `${euriborSpread > 0 ? '+' : ''}${euriborSpread.toFixed(3)}%` : '--'}
-                      </td>
-                      <td className={`px-4 py-3 text-center font-semibold ${
-                        estrSpread !== null && estrSpread >= 0 ? 'text-amber-500' : 'text-[var(--primary)]'
-                      }`}>
-                        {estrSpread !== null ? `${estrSpread > 0 ? '+' : ''}${estrSpread.toFixed(2)}%` : '--'}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+          {/* Collapsible Content */}
+          {isTableExpanded && (
+            <div className="mt-4 pt-4 border-t border-[var(--border-color)] overflow-x-auto rounded-lg animate-fade-in">
+              <table className="w-full text-left text-xs text-[var(--text-main)] border-collapse">
+                <thead className="bg-white/5 border-b border-[var(--border-color)] text-purple-400 font-semibold uppercase tracking-wider text-[9px]">
+                  <tr>
+                    <th className="px-4 py-3 font-semibold">Дата на фиксинг</th>
+                    <th className="px-4 py-3 font-semibold text-center">€STR</th>
+                    <th className="px-4 py-3 font-semibold text-center">
+                      EURIBOR {selectedMaturity.toUpperCase()}
+                    </th>
+                    <th className="px-4 py-3 font-semibold text-center">Спред EURIBOR vs DFR</th>
+                    <th className="px-4 py-3 font-semibold text-center">Спред €STR vs DFR</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--border-color)] text-[11px] text-[var(--text-muted)]">
+                  {historicalData.slice().reverse().map((row, index) => {
+                    const euriborVal = getEuriborValue(row, selectedMaturity);
+                    const estrVal = row.estr;
+                    
+                    // Spreads vs DFR
+                    const euriborSpread = typeof euriborVal === 'number' ? euriborVal - latestDfr : null;
+                    const estrSpread = typeof estrVal === 'number' ? estrVal - latestDfr : null;
+                    
+                    return (
+                      <tr key={index} className="hover:bg-white/2 transition-colors">
+                        <td className="px-4 py-3 font-bold text-[var(--text-main)] whitespace-nowrap">
+                          {formatDateBg(row.date)}
+                        </td>
+                        <td className="px-4 py-3 text-center">
+                          <span className="font-semibold text-white">
+                            {typeof estrVal === 'number' ? `${estrVal.toFixed(2)}%` : '--'}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 text-center">
+                          <span className="font-semibold text-white">
+                            {typeof euriborVal === 'number' ? `${euriborVal.toFixed(3)}%` : '--'}
+                          </span>
+                        </td>
+                        <td className={`px-4 py-3 text-center font-bold ${
+                          euriborSpread !== null && euriborSpread >= 0 ? 'text-amber-500' : 'text-[var(--primary)]'
+                        }`}>
+                          {euriborSpread !== null ? `${euriborSpread > 0 ? '+' : ''}${euriborSpread.toFixed(3)}%` : '--'}
+                        </td>
+                        <td className={`px-4 py-3 text-center font-semibold ${
+                          estrSpread !== null && estrSpread >= 0 ? 'text-amber-500' : 'text-[var(--primary)]'
+                        }`}>
+                          {estrSpread !== null ? `${estrSpread > 0 ? '+' : ''}${estrSpread.toFixed(2)}%` : '--'}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
       )}
 
@@ -620,13 +592,12 @@ const CustomChartTooltip = ({ active, payload }: any) => {
     const data = payload[0].payload;
     const parts = data.date.split('-');
     const bgDateStr = parts.length === 3 ? `${parts[2]}.${parts[1]}.${parts[0]}` : data.date;
-    const isFuture = data.type === 'forward';
 
     return (
       <div className="bg-[rgba(10,14,23,0.9)] text-white border border-[var(--border-color)] p-3 rounded-lg shadow-xl text-xs backdrop-blur-md space-y-2">
         <p className="font-bold border-b border-white/10 pb-1.5 mb-1.5 flex items-center gap-1">
           <Calendar size={12} className="text-purple-400" />
-          {bgDateStr} {isFuture && <span className="text-[9px] bg-sky-500/20 text-sky-400 px-1.5 py-0.5 rounded font-bold uppercase ml-auto">Прогноза</span>}
+          {bgDateStr}
         </p>
         <div className="space-y-1 font-semibold">
           {payload.map((entry: any, i: number) => {

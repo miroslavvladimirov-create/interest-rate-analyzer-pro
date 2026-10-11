@@ -6,11 +6,11 @@
   "nav": {
     "ecb": "ECB Rates",
     "market": "Market Interest Rates",
-    "mortgages": "Mortgage Rates",
+    "mortgages": "Mortgage Market",
     "volume": "National Profiles",
     "math": "Quantitative Models & Analytics",
     "admin": "Administration",
-    "deposits": "Deposits",
+    "deposits": "Deposit Market",
     "prompter": "OBS Teleprompter"
   },
   "ticker": {

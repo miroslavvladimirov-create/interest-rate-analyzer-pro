@@ -39,23 +39,29 @@ export function formatNum(val: number | null | undefined, decimals: number = 2):
 }
 
 // Helper to find data point from approximately 1 month ago and 1 year ago
-function getHistoricalPoints(data: any[]) {
-  if (data.length === 0) return { latest: null, prevMonth: null, prevYear: null };
-  const sorted = [...data].sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+function getHistoricalPoints(data: any[], valueKey?: string) {
+  if (!data || data.length === 0) return { latest: null, prevMonth: null, prevYear: null };
+  const validData = valueKey 
+    ? data.filter(d => d && typeof d[valueKey] === 'number')
+    : data.filter(d => d && d.type !== 'forward');
+  const pool = validData.length > 0 ? validData : data;
+  const sorted = [...pool].sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
   const latest = sorted[sorted.length - 1];
   
   // Find point from ~30 days ago
   let prevMonth = sorted[sorted.length - 2] || null;
   
   // Find point from ~365 days ago
-  const latestTime = new Date(latest.date).getTime();
+  const latestTime = latest ? new Date(latest.date).getTime() : 0;
   let prevYear = null;
   
-  for (let i = sorted.length - 1; i >= 0; i--) {
-    const diffDays = (latestTime - new Date(sorted[i].date).getTime()) / (1000 * 60 * 60 * 24);
-    if (diffDays >= 330 && diffDays <= 400) {
-      prevYear = sorted[i];
-      break;
+  if (latest) {
+    for (let i = sorted.length - 1; i >= 0; i--) {
+      const diffDays = (latestTime - new Date(sorted[i].date).getTime()) / (1000 * 60 * 60 * 24);
+      if (diffDays >= 330 && diffDays <= 400) {
+        prevYear = sorted[i];
+        break;
+      }
     }
   }
   
@@ -78,7 +84,8 @@ export function generateDynamicAnalysis(data: any[], type: 'ecb' | 'market' | 'm
     ];
   }
 
-  const { latest, prevMonth, prevYear } = getHistoricalPoints(data);
+  const valueKey = type === 'ecb' ? 'mro' : type === 'market' ? 'euribor3m' : undefined;
+  const { latest, prevMonth, prevYear } = getHistoricalPoints(data, valueKey);
   if (!latest) {
     return ["Недостатъчно данни за изчисления.", "Моля, проверете периода."];
   }
@@ -130,7 +137,7 @@ export function generateDynamicAnalysis(data: any[], type: 'ecb' | 'market' | 'm
       yoyChange === 0 ? "сходно равнище" : yoyChange > 0 ? `нарастване с ${formatNum(yoyChange)} п.п.` : `свиване с ${formatNum(Math.abs(yoyChange))} п.п.`
     }. Този пазарен показател ${interpretZScore(zScore)} (Z-score: ${zScore.toFixed(2)}), отразявайки очакванията на финансовите институции за лихвения цикъл.`;
 
-    const p2 = `Индикаторът отчита разлика (спред) спрямо овърнайт безрисковата лихва €STR (${formatNum(currentEstr)}%) в размер на ${formatNum(spread)} п.п. Този марж измерва ликвидната премия и кредитния риск в междубанковия сегмент. Наличието на умерено широк спред показва балансирана активност, а с оглед на бъдещата крива (Forward 3M: ${formatNum(latest.forward3m)}%), пазарите прогнозират плавно наместване на лихвените проценти в следващите тримесечия.`;
+    const p2 = `Индикаторът отчита разлика (спред) спрямо овърнайт безрисковата лихва €STR (${formatNum(currentEstr)}%) в размер на ${formatNum(spread)} п.п. Този марж измерва ликвидната премия и кредитния риск в междубанковия сегмент. Положителният спред отразява естествената пазарна надбавка за срочност над овърнайт ликвидността, предоставяйки стабилна котва за ценообразуване на кредитни продукти в еврозоната.`;
 
     return [p1, p2];
   }
