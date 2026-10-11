@@ -1,0 +1,77 @@
+
+export interface SegmentOption {
+  id: string;
+  label: string;
+}
+
+interface TwoTierSegmentedControlProps {
+  label?: string;
+  tier1Options: SegmentOption[];
+  tier1Selected: string;
+  onTier1Change: (id: string) => void;
+  tier2Options?: SegmentOption[];
+  tier2Selected?: string;
+  onTier2Change?: (id: string) => void;
+}
+
+export default function TwoTierSegmentedControl({
+  label = 'ЛИХВА',
+  tier1Options,
+  tier1Selected,
+  onTier1Change,
+  tier2Options,
+  tier2Selected,
+  onTier2Change
+}: TwoTierSegmentedControlProps) {
+  return (
+    <div className="flex flex-col gap-1.5 flex-1 min-w-[280px]">
+      <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-faint)]">
+        {label}
+      </span>
+
+      {/* Tier 1 Segmented Row */}
+      <div className="flex items-center p-1 bg-[var(--bg-card)] border border-[var(--border-default)] rounded-xl gap-1 shadow-sm">
+        {tier1Options.map((opt) => {
+          const isActive = tier1Selected === opt.id;
+          return (
+            <button
+              key={opt.id}
+              type="button"
+              onClick={() => onTier1Change(opt.id)}
+              className={`flex-1 py-1.5 px-2 rounded-lg text-xs font-bold transition-all duration-200 cursor-pointer text-center truncate ${
+                isActive
+                  ? 'bg-[var(--accent-green)] text-[var(--accent-green-dark)] shadow-[0_2px_8px_rgba(34,197,94,0.3)]'
+                  : 'text-[var(--text-muted)] hover:text-white hover:bg-white/5'
+              }`}
+            >
+              {opt.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Tier 2 Segmented Row (Sub-indicator / Maturity) */}
+      {tier2Options && tier2Options.length > 0 && onTier2Change && (
+        <div className="flex items-center gap-1.5 px-0.5">
+          {tier2Options.map((opt) => {
+            const isActive = tier2Selected === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => onTier2Change(opt.id)}
+                className={`flex-1 py-1 px-2 rounded-lg text-[11px] font-semibold transition-all duration-150 cursor-pointer text-center truncate border ${
+                  isActive
+                    ? 'border-[var(--border-hover)] bg-[var(--accent-green)]/10 text-white font-bold'
+                    : 'border-transparent text-[var(--text-muted)] hover:text-white hover:bg-white/5'
+                }`}
+              >
+                {opt.label}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
