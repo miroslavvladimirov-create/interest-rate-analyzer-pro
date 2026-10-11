@@ -1,5 +1,8 @@
 import { useState, useMemo, useEffect } from 'react';
-import { PiggyBank, Home, CreditCard, Activity, TrendingUp, ChevronDown, ChevronUp, ArrowUpDown, ArrowUp, ArrowDown, Download } from 'lucide-react';
+import { ChevronDown, ChevronUp, ArrowUpDown, ArrowUp, ArrowDown, Download, Activity, TrendingUp } from 'lucide-react';
+import MonthTimelineStepper from './ui/MonthTimelineStepper';
+import TwoTierSegmentedControl, { type SegmentOption } from './ui/TwoTierSegmentedControl';
+import FilterRail from './ui/FilterRail';
 import { LineChart, Line, BarChart, Bar, Cell, ReferenceLine, LabelList, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from 'recharts';
 import { 
   change, movingAverage, movingStdDev, zScore, calcSpreadSeries
@@ -94,66 +97,130 @@ export default function QuantitativeAnalysis({
   }, [viewMode]);
 
 
+  // State for reference date
+  const [selectedDate, setSelectedDate] = useState<string>('');
+
+  const quantTier1Options: SegmentOption[] = useMemo(() => [
+    { id: 'deposits', label: 'Депозити' },
+    { id: 'mortgages', label: 'Ипотеки' },
+    { id: 'convergence', label: 'Конвергенция с ЕЗ' },
+    { id: 'consumer', label: 'Потребителски' },
+    { id: 'econometrics', label: 'Иконометрия' }
+  ], []);
+
+  const quantTier2Options: SegmentOption[] = useMemo(() => {
+    if (activeSubTab === 'deposits') {
+      return [
+        { id: 'upTo1y', label: 'до 1 г.' },
+        { id: 'over1y', label: '1 - 2 г.' },
+        { id: 'over2y', label: 'над 2 г.' }
+      ];
+    }
+    if (activeSubTab === 'mortgages') {
+      return [
+        { id: 'upTo1y', label: 'до 1 г.' },
+        { id: '1to5y', label: '1 - 5 г.' },
+        { id: '5to10y', label: '5 - 10 г.' },
+        { id: 'over10y', label: 'над 10 г.' }
+      ];
+    }
+    if (activeSubTab === 'convergence') {
+      return [
+        { id: 'deposits', label: 'Депозити' },
+        { id: 'mortgages', label: 'Кредити' }
+      ];
+    }
+    return [];
+  }, [activeSubTab]);
+
+  const handleQuantTier1Change = (tabId: string) => {
+    setActiveSubTab(tabId as SubTab);
+  };
+
+  const handleQuantTier2Change = (subId: string) => {
+    if (activeSubTab === 'convergence') {
+      setConvergenceDatasetType(subId as 'deposits' | 'mortgages');
+    } else {
+      setSelectedMaturity(subId);
+    }
+  };
+
+  const quantBreadcrumbText = useMemo(() => {
+    const parts = (selectedDate || '').split('-');
+    let dateFormatted = selectedDate;
+    if (parts.length >= 2) {
+      const months = ['Яну', 'Фев', 'Мар', 'Апр', 'Май', 'Юни', 'Юли', 'Авг', 'Сеп', 'Окт', 'Ное', 'Дек'];
+      const mIdx = parseInt(parts[1], 10) - 1;
+      dateFormatted = `${months[mIdx] || ''} ${parts[0]}`;
+    }
+    const tabLabel = quantTier1Options.find(o => o.id === activeSubTab)?.label || 'Количествен анализ';
+    return `Количествен модул · ${dateFormatted || 'Текущ'} · ${tabLabel}`;
+  }, [selectedDate, activeSubTab, quantTier1Options]);
+
+  const handleResetQuant = () => {
+    setActiveSubTab('deposits');
+    setSelectedMaturity('upTo1y');
+    setViewMode('absolute');
+    if (sortedDates.length > 0) {
+      setSelectedDate(sortedDates[0]);
+    }
+  };
+
+  const handleCopyLinkQuant = () => {
+    const url = new URL(window.location.href);
+    url.searchParams.set('tab', 'quant');
+    url.searchParams.set('sub', activeSubTab);
+    url.searchParams.set('date', selectedDate);
+    navigator.clipboard.writeText(url.toString());
+  };
+
   const renderTopControls = () => (
-    <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 mb-6 w-full">
-      <nav className="premium-nav-bar justify-start mb-0 flex-nowrap md:flex-wrap overflow-x-auto max-w-full custom-scrollbar">
-        <button 
-          onClick={() => setActiveSubTab('deposits')}
-          className={`nav-item ${activeSubTab === 'deposits' ? 'active' : ''} whitespace-nowrap flex-shrink-0`}
-        >
-          <PiggyBank size={18} />
-          <span>Депозити</span>
-        </button>
-        <button 
-          onClick={() => setActiveSubTab('consumer')}
-          className={`nav-item ${activeSubTab === 'consumer' ? 'active' : ''} whitespace-nowrap flex-shrink-0`}
-        >
-          <CreditCard size={18} />
-          <span>Потребителски</span>
-        </button>
-        <button 
-          onClick={() => setActiveSubTab('mortgages')}
-          className={`nav-item ${activeSubTab === 'mortgages' ? 'active' : ''} whitespace-nowrap flex-shrink-0`}
-        >
-          <Home size={18} />
-          <span>Ипотеки</span>
-        </button>
-        <button 
-          onClick={() => setActiveSubTab('econometrics')}
-          className={`nav-item ${activeSubTab === 'econometrics' ? 'active' : ''} whitespace-nowrap flex-shrink-0`}
-        >
-          <Activity size={18} />
-          <span>Иконометрия</span>
-        </button>
-        <button 
-          onClick={() => setActiveSubTab('convergence')}
-          className={`nav-item ${activeSubTab === 'convergence' ? 'active' : ''} whitespace-nowrap flex-shrink-0`}
-        >
-          <TrendingUp size={18} />
-          <span>Конвергенция с ЕЗ</span>
-        </button>
-      </nav>
-
-      {sortedDates.length > 0 && (
-        <div className="flex items-center gap-2 bg-white/5 border border-white/10 rounded-xl px-4 py-2 shadow-lg backdrop-blur-md">
-          <span className="text-xs text-gray-300 font-bold uppercase tracking-wider">Към период:</span>
-          <select 
-            value={selectedDate}
-            onChange={(e) => setSelectedDate(e.target.value)}
-            className="bg-[rgba(255,255,255,0.05)] border border-[rgba(255,255,255,0.1)] text-white text-sm rounded-lg px-3 py-1.5 focus:outline-none focus:border-[var(--primary)] font-semibold"
-          >
-            {sortedDates.map(d => (
-              <option key={d} value={d} className="bg-[#0d131f] text-white">
-                {formatMonthYearBg(d)}
-              </option>
-            ))}
-          </select>
+    <div className="space-y-4 mb-2 w-full">
+      {/* 1. Modern Section Title Header */}
+      <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 mb-1">
+        <div>
+          <div className="flex items-center gap-2.5">
+            <div className="w-1.5 h-6 bg-[var(--accent-green)] rounded-full shadow-[0_0_10px_rgba(34,197,94,0.4)]"></div>
+            <h1 className="text-xl sm:text-2xl font-extrabold text-white tracking-wide uppercase">
+              КОЛИЧЕСТВЕНИ МОДЕЛИ И СТАТИСТИЧЕСКИ АНАЛИЗИ
+            </h1>
+          </div>
+          <p className="text-xs text-[var(--text-muted)] font-medium mt-1 pl-4">
+            Математически модели за матуритетна премия, сигма конвергенция и статистически Z-score разпределения
+          </p>
         </div>
-      )}
-    </div>
-  );
+      </div>
 
-  // Extract relevant dataset based on tab, with fallback to mock data if empty
+      {/* 2. Unified Filter Rail Container */}
+      <FilterRail
+        breadcrumbText={quantBreadcrumbText}
+        sourceText="ЕЦБ / БНБ (Количествен иконометричен модул)"
+        onReset={handleResetQuant}
+        onCopyLink={handleCopyLinkQuant}
+      >
+        {/* Month Stepper & Interactive Timeline */}
+        {sortedDates.length > 0 && (
+          <MonthTimelineStepper
+            availableDates={sortedDates.slice().reverse()}
+            selectedDate={selectedDate || sortedDates[0]}
+            onSelectDate={setSelectedDate}
+            label="ОТЧЕТЕН МЕСЕЦ"
+          />
+        )}
+
+        {/* Two-Tier Segmented Indicator Filter */}
+        <TwoTierSegmentedControl
+          label="МОДУЛ / МАТУРИТЕТ"
+          tier1Options={quantTier1Options}
+          tier1Selected={activeSubTab}
+          onTier1Change={handleQuantTier1Change}
+          tier2Options={quantTier2Options.length > 0 ? quantTier2Options : undefined}
+          tier2Selected={activeSubTab === 'convergence' ? convergenceDatasetType : selectedMaturity}
+          onTier2Change={handleQuantTier2Change}
+        />
+      </FilterRail>
+    </div>
+  );  // Extract relevant dataset based on tab, with fallback to mock data if empty
   const rawDataset = activeSubTab === 'deposits' ? depositRatesData : 
                      activeSubTab === 'mortgages' ? mortgageRatesData : 
                      activeSubTab === 'convergence' ? (convergenceDatasetType === 'deposits' ? depositRatesData : mortgageRatesData) :
@@ -187,8 +254,6 @@ export default function QuantitativeAnalysis({
     return [...new Set(dates)].sort((a, b) => b.localeCompare(a));
   }, [activeDataset, activeSubTab, convergenceMaturity, selectedMaturity]);
 
-  // State for reference date
-  const [selectedDate, setSelectedDate] = useState<string>('');
   
   // Set default selected date: if selectedDate is not available in the new tab/indicator,
   // pick the closest earlier available month (d <= selectedDate).
