@@ -682,7 +682,7 @@ export default function HouseholdDeposits({
 
       {/* 4. 4 KPI Cards Grid */}
       {activeSubTab === 'rates' ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="kpi-grid">
           <ModernKpiCard
             label="КОМПОЗИТЕН РАЗХОД (ДЕПОЗИТИ)"
             value={typeof currentComposite === 'number' ? `${currentComposite.toFixed(2)}%` : '--%'}
@@ -730,7 +730,7 @@ export default function HouseholdDeposits({
           />
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="kpi-grid">
           <ModernKpiCard
             label="ОБЩ ОБЕМ НА ДЕПОЗИТИТЕ"
             value={`${(currentVolumeTotal / 1000).toFixed(1)} млрд. €`}
