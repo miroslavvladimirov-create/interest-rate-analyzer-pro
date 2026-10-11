@@ -301,7 +301,7 @@ export default function MarketRates({
       </FilterRail>
 
       {/* 3. 4 Modern KPI Cards Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="kpi-grid">
         <ModernKpiCard
           label="€STR (OVERNIGHT)"
           value={typeof currentRates.estr === 'number' ? `${currentRates.estr.toFixed(2)}%` : '--%'}
