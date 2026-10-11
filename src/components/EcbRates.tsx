@@ -1,10 +1,14 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { 
   ComposedChart, Line, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer
 } from 'recharts';
-import { Landmark, Info, Sparkles, TrendingDown, TrendingUp, Calendar, AlertCircle } from 'lucide-react';
+import { TrendingDown, TrendingUp, Calendar, AlertCircle } from 'lucide-react';
 import AiAnalysisPanel from './common/AiAnalysisPanel';
 import { useTranslation } from 'react-i18next';
+import MonthTimelineStepper from './ui/MonthTimelineStepper';
+import TwoTierSegmentedControl, { type SegmentOption } from './ui/TwoTierSegmentedControl';
+import FilterRail from './ui/FilterRail';
+import ModernKpiCard from './ui/ModernKpiCard';
 
 // Authentic ECB interest rate historical dataset as fallback
 const mockEcbHistory = [
@@ -39,7 +43,7 @@ export default function EcbRates({
   onAskAi?: (query: string) => void 
 }) {
   const { t } = useTranslation();
-  const [loading, setLoading] = useState<boolean>(false); // No longer blocks rendering
+  const [, setLoading] = useState<boolean>(false); // No longer blocks rendering
   const [usingMock, setUsingMock] = useState<boolean>(ratesData.length === 0);
 
   // Fallback to mock data for instant display if cache is empty
@@ -108,82 +112,188 @@ export default function EcbRates({
   // Get current rates (latest values in displayData)
   const currentRates = displayData[displayData.length - 1];
 
+  const [selectedDate, setSelectedDate] = useState<string>('');
+  const [selectedCategory, setSelectedCategory] = useState<string>('corridor');
+
+  const availableDates = useMemo(() => {
+    return filteredData.map(d => d.date);
+  }, [filteredData]);
+
+  const activeDate = selectedDate || (availableDates.length > 0 ? availableDates[availableDates.length - 1] : '2026-06-17');
+
+  const activeRates = useMemo(() => {
+    const found = filteredData.find(d => d.date === activeDate);
+    return found || currentRates;
+  }, [filteredData, activeDate, currentRates]);
+
+  const tier1Options: SegmentOption[] = useMemo(() => [
+    { id: 'corridor', label: 'Пълен коридор' },
+    { id: 'dfr', label: 'DFR (Депозитно)' },
+    { id: 'mro', label: 'MRO (Основно)' },
+    { id: 'mlf', label: 'MLF (Маргинално)' }
+  ], []);
+
+  const handleCategoryChange = (catId: string) => {
+    setSelectedCategory(catId);
+    if (catId === 'corridor') {
+      setShowMro(true);
+      setShowDfr(true);
+      setShowMlf(true);
+    } else if (catId === 'dfr') {
+      setShowDfr(true);
+      setShowMro(false);
+      setShowMlf(false);
+    } else if (catId === 'mro') {
+      setShowMro(true);
+      setShowDfr(false);
+      setShowMlf(false);
+    } else if (catId === 'mlf') {
+      setShowMlf(true);
+      setShowMro(false);
+      setShowDfr(false);
+    }
+  };
+
+  const dynamicBreadcrumbText = useMemo(() => {
+    const parts = activeDate.split('-');
+    let dateFormatted = activeDate;
+    if (parts.length >= 2) {
+      const months = ['Яну', 'Фев', 'Мар', 'Апр', 'Май', 'Юни', 'Юли', 'Авг', 'Сеп', 'Окт', 'Ное', 'Дек'];
+      const mIdx = parseInt(parts[1], 10) - 1;
+      dateFormatted = `${months[mIdx] || ''} ${parts[0]}`;
+    }
+    const catLabel = tier1Options.find(o => o.id === selectedCategory)?.label || 'Пълен коридор';
+    return `ЕЦБ (Франкфурт) · ${dateFormatted} · ${catLabel}`;
+  }, [activeDate, selectedCategory, tier1Options]);
+
+  const handleResetFilters = () => {
+    setSelectedCategory('corridor');
+    setShowMro(true);
+    setShowDfr(true);
+    setShowMlf(true);
+    setTimeframe('all');
+    if (availableDates.length > 0) {
+      setSelectedDate(availableDates[availableDates.length - 1]);
+    }
+  };
+
+  const handleCopyLink = () => {
+    const url = new URL(window.location.href);
+    url.searchParams.set('tab', 'ecb');
+    url.searchParams.set('date', activeDate);
+    url.searchParams.set('view', selectedCategory);
+    navigator.clipboard.writeText(url.toString());
+  };
+
   return (
     <div className="space-y-6 animate-fade-in pb-10">
       
-      {/* Title Header */}
-      <div className="glass-panel flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <div className="w-2.5 h-8 bg-[var(--primary)] rounded-full shadow-[0_0_12px_var(--primary-glow)]"></div>
-          <div>
-            <h2 className="text-lg md:text-xl font-extrabold !text-white uppercase tracking-wider m-0">
-              {t('ecb.title')}
-            </h2>
-            <p className="text-xs text-gray-400 font-semibold mt-1">
-              {t('ecb.subtitle')}
-            </p>
+      {/* 1. Title Header */}
+      <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 mb-1">
+        <div>
+          <div className="flex items-center gap-2.5">
+            <div className="w-1.5 h-6 bg-[var(--accent-green)] rounded-full shadow-[0_0_10px_rgba(34,197,94,0.4)]"></div>
+            <h1 className="text-xl sm:text-2xl font-extrabold text-white tracking-wide uppercase">
+              ОФИЦИАЛНИ ЛИХВЕНИ ПРОЦЕНТИ НА ЕЦБ
+            </h1>
           </div>
+          <p className="text-xs text-[var(--text-muted)] font-medium mt-1 pl-4">
+            Парична политика и лихвен коридор на Европейската централна банка (DFR, MRO, MLF)
+          </p>
         </div>
 
         {usingMock && (
-          <div className="flex items-center gap-1.5 px-3 py-1 bg-yellow-500/10 border border-yellow-500/20 text-yellow-500 rounded-full text-[10px] font-semibold">
+          <div className="flex items-center gap-1.5 px-3 py-1 bg-[var(--accent-amber)]/10 border border-[var(--accent-amber)]/20 text-[var(--accent-amber)] rounded-full text-[10px] font-semibold">
             <AlertCircle size={12} />
-            <span>{t('ecb.demo_warning')}</span>
+            <span>Демо данни (ЕЦБ)</span>
           </div>
         )}
       </div>
 
-      {/* KPI Cards Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <RateKpiCard 
-          title={t('ecb.kpi.mro_title')}
-          value={`${typeof currentRates.mro === 'number' ? currentRates.mro.toFixed(2) : '--'}%`}
-          
-          definition={t('ecb.kpi.mro_def')}
-          colorClass="text-[var(--primary)]"
-          bgClass="bg-[rgba(19,177,91,0.07)] border-[rgba(19,177,91,0.2)]"
+      {/* 2. Unified Filter Rail Container */}
+      <FilterRail
+        breadcrumbText={dynamicBreadcrumbText}
+        sourceText={`ЕЦБ (ECB Data Portal) към ${formatDateBg(activeDate)}`}
+        onReset={handleResetFilters}
+        onCopyLink={handleCopyLink}
+      >
+        {/* Month Stepper & Interactive Timeline */}
+        <MonthTimelineStepper
+          availableDates={availableDates}
+          selectedDate={activeDate}
+          onSelectDate={setSelectedDate}
+          label="РЕШЕНИЕ НА УС"
+        />
+
+        {/* Segmented Indicator Filter */}
+        <TwoTierSegmentedControl
+          label="ПОКАЗАТЕЛ / КОРИДОР"
+          tier1Options={tier1Options}
+          tier1Selected={selectedCategory}
+          onTier1Change={handleCategoryChange}
+        />
+      </FilterRail>
+
+      {/* 3. 4 Modern KPI Cards Grid */}
+      <div className="kpi-grid">
+        <ModernKpiCard
+          label="ОСНОВНО РЕФИНАНСИРАНЕ (MRO)"
+          value={typeof activeRates.mro === 'number' ? `${activeRates.mro.toFixed(2)}%` : '--%'}
+          context="Референтна лихва за регулярна ликвидност на банките"
+          theme="purple"
+          infoTitle="Лихва по основните операции по рефинансиране (MRO)"
+          infoDefinition="Лихвеният процент, по който кредитните институции в еврозоната получават едноседмично рефинансиране от ЕЦБ срещу обезпечение."
           onAskAi={onAskAi}
         />
-        <RateKpiCard 
-          title={t('ecb.kpi.dfr_title')}
-          value={`${typeof currentRates.dfr === 'number' ? currentRates.dfr.toFixed(2) : '--'}%`}
-          
-          definition={t('ecb.kpi.dfr_def')}
-          colorClass="text-sky-400"
-          bgClass="bg-[rgba(14,165,233,0.07)] border-[rgba(14,165,233,0.2)]"
+        <ModernKpiCard
+          label="ДЕПОЗИТНО УЛЕСНЕНИЕ (DFR)"
+          value={typeof activeRates.dfr === 'number' ? `${activeRates.dfr.toFixed(2)}%` : '--%'}
+          context="Ключова водеща ставка за цената на парите в еврозоната"
+          theme="green"
+          infoTitle="Лихва по депозитното улеснение (DFR)"
+          infoDefinition="Лихвеният процент, който банките получават за овърнайт депозити в ЕЦБ. Определя долната граница на пазарните лихви."
           onAskAi={onAskAi}
         />
-        <RateKpiCard 
-          title={t('ecb.kpi.mlf_title')}
-          value={`${typeof currentRates.mlf === 'number' ? currentRates.mlf.toFixed(2) : '--'}%`}
-          
-          definition={t('ecb.kpi.mlf_def')}
-          colorClass="text-amber-500"
-          bgClass="bg-[rgba(245,158,11,0.07)] border-[rgba(245,158,11,0.2)]"
+        <ModernKpiCard
+          label="ПРЕДЕЛНО КРЕДИТНО (MLF)"
+          value={typeof activeRates.mlf === 'number' ? `${activeRates.mlf.toFixed(2)}%` : '--%'}
+          context="Горна граница за овърнайт овърдрафт ликвидност"
+          theme="blue"
+          infoTitle="Лихва по пределното кредитно улеснение (MLF)"
+          infoDefinition="Лихвеният процент, по който банките теглят спешна овърнайт ликвидност от ЕЦБ. Формира тавана на лихвения коридор."
+          onAskAi={onAskAi}
+        />
+        <ModernKpiCard
+          label="ШИРИНА НА КОРИДОРА (MLF - DFR)"
+          value={(typeof activeRates.mlf === 'number' && typeof activeRates.dfr === 'number') ? `${(activeRates.mlf - activeRates.dfr).toFixed(2)}%` : '--%'}
+          diff={(typeof activeRates.mlf === 'number' && typeof activeRates.dfr === 'number') ? `${Math.round((activeRates.mlf - activeRates.dfr) * 100)} bps` : undefined}
+          diffType="neutral"
+          diffLabel="размах"
+          context="Общ обхват на оперативния диапазон на паричната политика"
+          theme="gold"
+          infoTitle="Ширина на лихвения коридор на ЕЦБ"
+          infoDefinition="Разликата между горната ставка (MLF) и долната ставка (DFR), определяща допустимия диапазон на колебания на овърнайт лихвите."
           onAskAi={onAskAi}
         />
       </div>
 
-      {/* Chart Card */}
-      <div className="glass-panel p-6 flex flex-col">
-        <div className="flex items-center justify-between border-b border-[var(--border-color)] pb-4 mb-4 flex-shrink-0">
-          <h3 className="text-xs font-bold text-[var(--primary)] uppercase tracking-wider flex items-center gap-2">
-            <span className="w-1.5 h-4 bg-[var(--primary)] rounded-full shadow-[0_0_10px_var(--primary-glow)]"></span>
-            {t('ecb.chart.title')}
-          </h3>
+      {/* 4. Modern Chart Card */}
+      <div className="bg-[var(--bg-panel)] border border-[var(--border-default)] rounded-2xl p-6 flex flex-col">
+        <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-4 mb-4 flex-shrink-0">
           <div className="flex items-center gap-2">
-            {loading && (
-              <span className="text-[9px] text-emerald-400 font-semibold uppercase animate-pulse">
-                {t('ecb.chart.syncing')}
-              </span>
-            )}
-            <span className="text-[10px] bg-white/5 text-[var(--text-muted)] px-3 py-1 rounded-full font-semibold uppercase tracking-wider">
-              {t('ecb.chart.interactive')}
+            <span className="w-2 h-2 rounded-full bg-[var(--accent-green)] animate-pulse"></span>
+            <h3 className="text-xs font-bold text-[var(--text-primary)] uppercase tracking-wider">
+              {dynamicBreadcrumbText}
+            </h3>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="text-[10px] bg-[var(--bg-card)] border border-[var(--border-subtle)] text-[var(--text-muted)] px-3 py-1 rounded-full font-mono font-semibold uppercase tracking-wider">
+              ЕЦБ Коридор
             </span>
           </div>
         </div>
 
-        {/* Dynamic Display Area */}
+      {/* Dynamic Display Area */}
         <div className="h-[320px] w-full min-h-0 relative">
             {/* Floating controls directly on the chart */}
             <div className="absolute top-0 left-12 right-2 z-10 flex items-center justify-between gap-2 pointer-events-none">
@@ -310,7 +420,7 @@ export default function EcbRates({
                     type="stepAfter" 
                     dataKey="mro" 
                     name="Основна лихва (MRO)" 
-                    stroke="var(--primary)" 
+                    stroke="#22c55e" 
                     strokeWidth={3} 
                     dot={filteredData.length < 50 ? { r: 3, strokeWidth: 1 } : false}
                     activeDot={{ r: 6, strokeWidth: 0 }}
@@ -322,7 +432,7 @@ export default function EcbRates({
                     type="stepAfter" 
                     dataKey="dfr" 
                     name="Депозитно улеснение (DFR)" 
-                    stroke="#38bdf8" 
+                    stroke="#3b9df5" 
                     strokeWidth={3} 
                     dot={filteredData.length < 50 ? { r: 3, strokeWidth: 1 } : false}
                     activeDot={{ r: 6, strokeWidth: 0 }}
@@ -334,7 +444,7 @@ export default function EcbRates({
                     type="stepAfter" 
                     dataKey="mlf" 
                     name="Пределно кредитно (MLF)" 
-                    stroke="#f59e0b" 
+                    stroke="#d9a63a" 
                     strokeWidth={3} 
                     dot={filteredData.length < 50 ? { r: 3, strokeWidth: 1 } : false}
                     activeDot={{ r: 6, strokeWidth: 0 }}
@@ -454,67 +564,6 @@ function DeltaBadge({ current, previous }: { current: number, previous: number }
       {isUp ? <TrendingUp size={10} /> : <TrendingDown size={10} />}
       {isUp ? `+${diff.toFixed(2)}` : `${diff.toFixed(2)}`}%
     </span>
-  );
-}
-
-// Sub-component: Rate Kpi Card
-interface RateKpiCardProps {
-  title: string;
-  value: string;
-  definition: string;
-  colorClass: string;
-  bgClass: string;
-  onAskAi?: (query: string) => void;
-}
-
-function RateKpiCard({ title, value, definition, colorClass, bgClass, onAskAi }: RateKpiCardProps) {
-  const [showTooltip, setShowTooltip] = useState(false);
-
-  return (
-    <div className="stat-card relative">
-      <div className="flex items-start justify-between">
-        <div className="flex-1 min-w-0 mr-1">
-          <div className="flex items-center gap-1 mb-1">
-            <span className="text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-wider block truncate">
-              {title}
-            </span>
-            <div className="relative inline-block flex-shrink-0">
-              <button 
-                onClick={() => setShowTooltip(!showTooltip)}
-                onBlur={() => setTimeout(() => setShowTooltip(false), 200)}
-                className="text-gray-500 hover:text-white transition-colors p-0.5 rounded-full hover:bg-white/5 flex items-center justify-center cursor-pointer"
-              >
-                <Info size={11} />
-              </button>
-              {showTooltip && (
-                <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-56 p-3 bg-[#0f172a]/95 border border-white/10 rounded-lg shadow-2xl backdrop-blur-md text-xs text-white z-50 pointer-events-auto">
-                  <p className="mb-2 font-medium leading-relaxed text-left text-[11px]">{definition}</p>
-                  {onAskAi && (
-                    <button
-                      onMouseDown={(e) => {
-                        e.preventDefault();
-                        onAskAi(`Дай ми подробен финансов анализ на показателя "${title}" на ЕЦБ.`);
-                        setShowTooltip(false);
-                      }}
-                      className="w-full flex items-center justify-center gap-1.5 py-1 px-2 rounded bg-gradient-to-r from-[var(--primary)] to-[#0ea5e9] text-[#0a0e17] font-bold text-[9px] uppercase hover:brightness-110 transition-all cursor-pointer"
-                    >
-                      <Sparkles size={10} />
-                      Попитай AI
-                    </button>
-                  )}
-                </div>
-              )}
-            </div>
-          </div>
-          <span className={`text-2xl font-extrabold tracking-tight block truncate ${colorClass}`}>
-            {value}
-          </span>
-        </div>
-        <div className={`p-2.5 rounded-lg border ${bgClass} flex items-center justify-center flex-shrink-0`}>
-          <Landmark size={20} className={colorClass} />
-        </div>
-      </div>
-    </div>
   );
 }
 

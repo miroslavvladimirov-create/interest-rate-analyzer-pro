@@ -1,13 +1,16 @@
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import { 
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, 
   PieChart, Pie, Cell
 } from 'recharts';
-import { Home, ShoppingBag, Handshake, Landmark, Wallet } from 'lucide-react';
-import KpiCard, { type KpiSideData } from './common/KpiCard';
+import { Landmark } from 'lucide-react';
 import AiAnalysisPanel from './common/AiAnalysisPanel';
-
 import { useTranslation } from 'react-i18next';
+import { COUNTRIES_LIST } from './MortgageRates';
+import CountrySelectPopover, { type CountryItem } from './ui/CountrySelectPopover';
+import TwoTierSegmentedControl, { type SegmentOption } from './ui/TwoTierSegmentedControl';
+import FilterRail from './ui/FilterRail';
+import ModernKpiCard from './ui/ModernKpiCard';
 
 export default function Dashboard({ onAskAi }: { onAskAi?: (query: string) => void }) {
   const { t } = useTranslation();
@@ -23,16 +26,53 @@ export default function Dashboard({ onAskAi }: { onAskAi?: (query: string) => vo
 
   // Bank Market Share Mock Data
   const mockBankShare = [
-    { name: `${t('dashboard.banks.dsk')} (37.2%)`, value: 37.2, color: '#081d3f' },
-    { name: `${t('dashboard.banks.ubb')} (27.2%)`, value: 27.2, color: '#13b15b' },
-    { name: `${t('dashboard.banks.postbank')} (17.2%)`, value: 17.2, color: '#1d4ed8' },
-    { name: `${t('dashboard.banks.unicredit')} (11.2%)`, value: 11.2, color: '#0ea5e9' },
-    { name: `${t('dashboard.banks.allianz')} (5.1%)`, value: 5.1, color: '#10b981' },
-    { name: `${t('dashboard.banks.others')} (2.1%)`, value: 2.1, color: '#64748b' },
+    { name: `${t('dashboard.banks.dsk')} (37.2%)`, value: 37.2, color: '#22c55e' },
+    { name: `${t('dashboard.banks.ubb')} (27.2%)`, value: 27.2, color: '#3b9df5' },
+    { name: `${t('dashboard.banks.postbank')} (17.2%)`, value: 17.2, color: '#a78bfa' },
+    { name: `${t('dashboard.banks.unicredit')} (11.2%)`, value: 11.2, color: '#d9a63a' },
+    { name: `${t('dashboard.banks.allianz')} (5.1%)`, value: 5.1, color: '#34d399' },
+    { name: `${t('dashboard.banks.others')} (2.1%)`, value: 2.1, color: '#475569' },
   ];
   // Toggle active segment for 3D flipping cards ('mortgage' | 'consumer')
   const [panelType, setPanelType] = useState<'mortgage' | 'consumer'>('mortgage');
-  const [selectedCountry, setSelectedCountry] = useState('България');
+  const [selectedCountryCode, setSelectedCountryCode] = useState('BG');
+  const [comparedCountry, setComparedCountry] = useState<string | null>(null);
+
+  const selectedCountryName = useMemo(() => {
+    return COUNTRIES_LIST.find(c => c.code === selectedCountryCode)?.name || 'България';
+  }, [selectedCountryCode]);
+
+  const countriesForSelect: CountryItem[] = useMemo(() => {
+    return COUNTRIES_LIST.map(c => ({
+      code: c.code,
+      name: c.name,
+      formattedValue: c.code === 'BG' ? '2.62%' : (c.code === 'DE' ? '3.65%' : '—')
+    }));
+  }, []);
+
+  const tier1Options: SegmentOption[] = useMemo(() => [
+    { id: 'mortgage', label: 'Ипотечни кредити' },
+    { id: 'consumer', label: 'Потребителски кредити' }
+  ], []);
+
+  const dynamicBreadcrumbText = useMemo(() => {
+    const segName = panelType === 'mortgage' ? 'Ипотечен кредитен профил' : 'Потребителски кредитен профил';
+    return `${selectedCountryName} (${selectedCountryCode}) · 2025/2026 · ${segName}`;
+  }, [selectedCountryName, selectedCountryCode, panelType]);
+
+  const handleResetFilters = () => {
+    setSelectedCountryCode('BG');
+    setComparedCountry(null);
+    setPanelType('mortgage');
+  };
+
+  const handleCopyLink = () => {
+    const url = new URL(window.location.href);
+    url.searchParams.set('tab', 'dashboard');
+    url.searchParams.set('country', selectedCountryCode);
+    url.searchParams.set('segment', panelType);
+    navigator.clipboard.writeText(url.toString());
+  };
 
   const formatEuro = (value: number) => {
     return new Intl.NumberFormat('fr-FR', {
@@ -42,206 +82,163 @@ export default function Dashboard({ onAskAi }: { onAskAi?: (query: string) => vo
     }).format(value).replace('EUR', '€');
   };
 
-  // Structured KPI Data mapping for Front (Mortgages) and Back (Consumer)
-  const mortgageCards: KpiSideData[] = [
-    {
-      title: t('dashboard.kpi.mortgage_volume'),
-      value: "51.21 млн. €",
-      period: "16.10.2024 - 15.01.2026",
-      icon: <Wallet size={20} />,
-      bgClass: "bg-[rgba(19,177,91,0.07)] text-[var(--primary)] border-[rgba(19,177,91,0.2)]",
-      infoText: "Общата сума на всички одобрени и отпуснати ипотечни кредити за периода.",
-      onAskAiQuery: "Каква е методологията на ЕЦБ/БНБ за изчисляване на общия обем на новоотпуснати кредити?",
-      changeText: "+4,2%",
-      changeDirection: "up",
-      changeColorClass: "text-[var(--primary)] bg-[var(--primary)]/10"
-    },
-    {
-      title: t('dashboard.kpi.mortgage_deals'),
-      value: `500 ${t('dashboard.kpi.deals')}`,
-      period: "16.10.2024 - 15.01.2026",
-      icon: <Handshake size={20} />,
-      bgClass: "bg-[rgba(19,177,91,0.07)] text-[var(--primary)] border-[rgba(19,177,91,0.2)]",
-      infoText: "Броят на сключените договори за жилищни кредити в разглеждания диапазон.",
-      onAskAiQuery: "Как се отчитат и класифицират кредитните сделки и договори в банковата статистика?",
-      changeText: "+24",
-      changeDirection: "up",
-      changeColorClass: "text-[var(--primary)] bg-[var(--primary)]/10"
-    },
-    {
-      title: t('dashboard.kpi.mortgage_rate'),
-      value: "2,62%",
-      period: "Среднопретеглена лихва",
-      icon: <Landmark size={20} />,
-      bgClass: "bg-[rgba(19,177,91,0.07)] text-[var(--primary)] border-[rgba(19,177,91,0.2)]",
-      infoText: "Среднопретегленият договорен лихвен процент по жилищни кредити (AAR).",
-      onAskAiQuery: "Каква е методологията за изчисляване на среднопретегления лихвен процент по кредитите (AAR - Annualized Agreed Rate)?",
-      changeText: "-0,08%",
-      changeDirection: "down",
-      changeColorClass: "text-[var(--primary)] bg-[var(--primary)]/10"
-    },
-    {
-      title: t('dashboard.kpi.mortgage_apr'),
-      value: "2,91%",
-      period: "Пълни средни разходи",
-      icon: <Home size={20} />,
-      bgClass: "bg-[rgba(19,177,91,0.07)] text-[var(--primary)] border-[rgba(19,177,91,0.2)]",
-      infoText: "Годишният процент на разходите за жилищни кредити, включително таксите.",
-      onAskAiQuery: "Какво е ГПР (Годишен процент на разходите) и кои такси и застраховки се включват в неговата формула?",
-      changeText: "-0,11%",
-      changeDirection: "down",
-      changeColorClass: "text-[var(--primary)] bg-[var(--primary)]/10"
-    }
-  ];
-
-  const consumerCards: KpiSideData[] = [
-    {
-      title: t('dashboard.kpi.consumer_volume'),
-      value: "6.22 млн. €",
-      period: "16.10.2024 - 15.01.2026",
-      icon: <ShoppingBag size={20} />,
-      bgClass: "bg-[rgba(99,102,241,0.07)] text-indigo-400 border-[rgba(99,102,241,0.2)]",
-      infoText: "Общата сума на всички потребителски кредити, отпуснати за периода.",
-      onAskAiQuery: "Каква е методологията на ЕЦБ/БНБ за изчисляване на общия обем на новоотпуснати кредити?",
-      changeText: "+2,8%",
-      changeDirection: "up",
-      changeColorClass: "text-[var(--primary)] bg-[var(--primary)]/10"
-    },
-    {
-      title: t('dashboard.kpi.consumer_deals'),
-      value: `219 ${t('dashboard.kpi.deals')}`,
-      period: "16.10.2024 - 15.01.2026",
-      icon: <Handshake size={20} />,
-      bgClass: "bg-[rgba(99,102,241,0.07)] text-indigo-400 border-[rgba(99,102,241,0.2)]",
-      infoText: "Броят на сключените договори за потребителски кредити в разглеждания диапазон.",
-      onAskAiQuery: "Как се отчитат и класифицират кредитните сделки и договори в банковата статистика?",
-      changeText: "-8",
-      changeDirection: "down",
-      changeColorClass: "text-amber-500 bg-amber-500/10"
-    },
-    {
-      title: t('dashboard.kpi.consumer_rate'),
-      value: "7,50%",
-      period: "Среднопретеглена лихва",
-      icon: <Landmark size={20} />,
-      bgClass: "bg-[rgba(99,102,241,0.07)] text-indigo-400 border-[rgba(99,102,241,0.2)]",
-      infoText: "Среднопретегленият договорен лихвен процент по потребителски кредити (AAR).",
-      onAskAiQuery: "Каква е методологията за изчисляване на среднопретегления лихвен процент по кредитите (AAR - Annualized Agreed Rate)?",
-      changeText: "+0,12%",
-      changeDirection: "up",
-      changeColorClass: "text-amber-500 bg-amber-500/10"
-    },
-    {
-      title: t('dashboard.kpi.consumer_apr'),
-      value: "8,50%",
-      period: "Пълни средни разходи",
-      icon: <ShoppingBag size={20} />,
-      bgClass: "bg-[rgba(99,102,241,0.07)] text-indigo-400 border-[rgba(99,102,241,0.2)]",
-      infoText: "Годишният процент на разходите за потребителски кредити, включително таксите.",
-      onAskAiQuery: "Какво е ГПР (Годишен процент на разходите) и кои такси и застраховки се включват в неговата формула?",
-      changeText: "+0,09%",
-      changeDirection: "up",
-      changeColorClass: "text-amber-500 bg-amber-500/10"
-    }
-  ];
-
   return (
     <div className="space-y-8 animate-fade-in pb-10">
       
-      {/* Merged Horizontal Header & Controls */}
-      {/* Merged Horizontal Header & Controls */}
-      <div className="glass-panel flex flex-col lg:flex-row items-center justify-start gap-6 lg:gap-10 py-4 px-4 md:px-6 w-full mb-6">
-        
-        {/* Left Side: Title */}
-        <div className="flex items-center gap-3 min-w-max">
-          <div className="w-2.5 h-8 bg-[var(--primary)] rounded-full shadow-[0_0_12px_var(--primary-glow)]"></div>
-          <div>
-            <h2 className="text-base lg:text-lg xl:text-xl font-extrabold !text-white uppercase tracking-wider m-0 leading-tight">
-              {t('dashboard.title')}
-            </h2>
-            <p className="hidden sm:block text-[10px] lg:text-[11px] text-gray-400 font-semibold mt-0.5 max-w-[200px] lg:max-w-[280px] leading-tight">
-              {t('dashboard.subtitle')}
-            </p>
+      {/* 1. Title Header */}
+      <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 mb-1">
+        <div>
+          <div className="flex items-center gap-2.5">
+            <div className="w-1.5 h-6 bg-[var(--accent-green)] rounded-full shadow-[0_0_10px_rgba(34,197,94,0.4)]"></div>
+            <h1 className="text-xl sm:text-2xl font-extrabold text-white tracking-wide uppercase">
+              НАЦИОНАЛНИ БАНКОВИ ПРОФИЛИ
+            </h1>
           </div>
-        </div>
-
-        {/* Middle Separator (Hidden on mobile, visible on desktop) */}
-        <div className="hidden lg:block w-2.5 h-8 bg-[var(--primary)] rounded-full shadow-[0_0_12px_var(--primary-glow)] flex-shrink-0 lg:ml-[140px]"></div>
-        {/* Mobile Separator */}
-        <div className="lg:hidden w-full h-px bg-white/10"></div>
-
-        {/* Right Side: Controls (Aligned to the left, near separator) */}
-        <div className="flex flex-row flex-wrap sm:flex-nowrap items-center justify-start gap-6 lg:gap-10 w-full lg:w-auto">
-          
-          {/* Country Selector */}
-          <div className="flex items-center gap-2 bg-black/20 p-1.5 pr-2 rounded-xl border border-white/5 shadow-inner">
-            <span className="text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-wider whitespace-nowrap pl-2">
-              {t('dashboard.country')}
-            </span>
-            <select 
-              value={selectedCountry} 
-              onChange={(e) => setSelectedCountry(e.target.value)}
-              className="text-xs bg-[#0d131f] border border-white/10 rounded-lg py-1.5 px-3 text-white focus:outline-none focus:border-[var(--primary)] transition-all cursor-pointer font-bold shadow-sm"
-            >
-              <option value="България">България 🇧🇬</option>
-              <option value="Германия">Германия 🇩🇪</option>
-              <option value="Франция">Франция 🇫🇷</option>
-              <option value="Италия">Италия 🇮🇹</option>
-              <option value="Испания">Испания 🇪🇸</option>
-              <option value="Нидерландия">Нидерландия 🇳🇱</option>
-              <option value="Белгия">Белгия 🇧🇪</option>
-              <option value="Австрия">Австрия 🇦🇹</option>
-              <option value="Гърция">Гърция 🇬🇷</option>
-            </select>
-          </div>
-          
-          {/* Segment Switcher Toggle */}
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-4 flex-shrink-0">
-            <button
-              onClick={() => setPanelType('mortgage')}
-              className={`relative overflow-hidden flex-shrink-0 h-12 w-[240px] lg:w-[260px] rounded-xl text-xs font-bold uppercase tracking-wider transition-all duration-300 cursor-pointer border flex items-center justify-center text-center leading-tight ${
-                panelType === 'mortgage'
-                  ? 'bg-[var(--primary)] text-[#0a0e17] border-[var(--primary)] shadow-[0_0_15px_var(--primary-glow)] transform scale-105'
-                  : 'bg-white/5 text-gray-400 border-white/10 hover:bg-white/10 hover:text-white hover:border-white/20'
-              }`}
-            >
-              <span className="absolute left-5 text-xl leading-none drop-shadow-md flex items-center justify-center">🏠</span>
-              <span className="whitespace-nowrap mt-[1px] ml-4">{t('dashboard.mortgage_tab')}</span>
-            </button>
-            
-            <button
-              onClick={() => setPanelType('consumer')}
-              className={`relative overflow-hidden flex-shrink-0 h-12 w-[240px] lg:w-[260px] rounded-xl text-xs font-bold uppercase tracking-wider transition-all duration-300 cursor-pointer border flex items-center justify-center text-center leading-tight ${
-                panelType === 'consumer'
-                  ? 'bg-indigo-500 text-white border-indigo-400 shadow-[0_0_15px_rgba(99,102,241,0.6)] transform scale-105'
-                  : 'bg-white/5 text-gray-400 border-white/10 hover:bg-white/10 hover:text-white hover:border-white/20'
-              }`}
-            >
-              <span className="absolute left-5 text-xl leading-none drop-shadow-md flex items-center justify-center">🛒</span>
-              <span className="whitespace-nowrap mt-[1px] ml-4">{t('dashboard.consumer_tab')}</span>
-            </button>
-          </div>
+          <p className="text-xs text-[var(--text-muted)] font-medium mt-1 pl-4">
+            Структура на кредитирането, пазарни дялове на банките и лихвени равнища
+          </p>
         </div>
       </div>
 
+      {/* 2. Unified Filter Rail Container */}
+      <FilterRail
+        breadcrumbText={dynamicBreadcrumbText}
+        sourceText="БНБ / ЕЦБ (Макроикономически регистър)"
+        onReset={handleResetFilters}
+        onCopyLink={handleCopyLink}
+      >
+        {/* Country Filter Chip + Popover */}
+        <CountrySelectPopover
+          countries={countriesForSelect}
+          selectedCountry={selectedCountryCode}
+          onSelectCountry={setSelectedCountryCode}
+          comparedCountry={comparedCountry}
+          onSelectComparedCountry={setComparedCountry}
+          label="НАЦИОНАЛЕН ПАЗАР"
+          unit="%"
+        />
 
-      {/* KPI Cards Grid (4 standard cards based on selected panel) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {(panelType === 'mortgage' ? mortgageCards : consumerCards).map((card, idx) => (
-          <KpiCard
-            key={`${panelType}-${idx}`}
-            data={card}
-            isBackSide={panelType === 'consumer'}
-            onAskAi={onAskAi}
-          />
-        ))}
+        {/* Two-Tier Segmented Indicator Filter */}
+        <TwoTierSegmentedControl
+          label="КРЕДИТЕН СЕГМЕНТ"
+          tier1Options={tier1Options}
+          tier1Selected={panelType}
+          onTier1Change={(id) => setPanelType(id as 'mortgage' | 'consumer')}
+        />
+      </FilterRail>
+
+      {/* 3. 4 Modern KPI Cards Grid */}
+      <div className="kpi-grid">
+        {panelType === 'mortgage' ? (
+          <>
+            <ModernKpiCard
+              label="ОБЕМ ИПОТЕЧНИ КРЕДИТИ"
+              value="51.21 млн. €"
+              diff="+4.2%"
+              diffType="up"
+              diffLabel="MoM"
+              context="Обща сума на отпуснатите жилищни кредити"
+              theme="purple"
+              infoTitle="Обем на ипотечно кредитиране"
+              infoDefinition="Общата сума на всички одобрени и отпуснати ипотечни кредити за периода."
+              onAskAi={onAskAi}
+            />
+            <ModernKpiCard
+              label="БРОЙ СДЕЛКИ / ДОГОВОРИ"
+              value="500"
+              diff="+24"
+              diffType="up"
+              diffLabel="сделки"
+              context="Сключени договори за жилищни кредити"
+              theme="green"
+              infoTitle="Брой кредитни сделки"
+              infoDefinition="Броят на сключените договори за жилищни кредити в разглеждания диапазон."
+              onAskAi={onAskAi}
+            />
+            <ModernKpiCard
+              label="СРЕДНОПРЕТЕГЛЕНА ЛИХВА"
+              value="2.62%"
+              diff="-0.08 п.п."
+              diffType="down"
+              diffLabel="MoM"
+              context="Среден договорен лихвен процент (AAR)"
+              theme="blue"
+              infoTitle="Средна ипотечна лихва"
+              infoDefinition="Среднопретегленият договорен лихвен процент по жилищни кредити (AAR)."
+              onAskAi={onAskAi}
+            />
+            <ModernKpiCard
+              label="ГПР ЗА ЖИЛИЩНИ КРЕДИТИ"
+              value="2.89%"
+              diff="-0.05 п.п."
+              diffType="down"
+              diffLabel="MoM"
+              context="Пълни разходи с включени такси и комисиони"
+              theme="gold"
+              infoTitle="ГПР за ипотечни кредити"
+              infoDefinition="Годишният процент на разходите за жилищни кредити, включително таксите."
+              onAskAi={onAskAi}
+            />
+          </>
+        ) : (
+          <>
+            <ModernKpiCard
+              label="ОБЕМ ПОТРЕБИТЕЛСКИ КРЕДИТИ"
+              value="18.45 млн. €"
+              diff="+2.8%"
+              diffType="up"
+              diffLabel="MoM"
+              context="Обща сума на отпуснатите потребителски кредити"
+              theme="purple"
+              infoTitle="Обем на потребителско кредитиране"
+              infoDefinition="Общата сума на всички одобрени и отпуснати потребителски кредити за периода."
+              onAskAi={onAskAi}
+            />
+            <ModernKpiCard
+              label="БРОЙ ПОТРЕБИТЕЛСКИ ДОГОВОРИ"
+              value="1 240"
+              diff="+85"
+              diffType="up"
+              diffLabel="сделки"
+              context="Сключени договори за потребителски заеми"
+              theme="green"
+              infoTitle="Брой потребителски сделки"
+              infoDefinition="Броят на сключените договори за потребителски кредити в разглеждания диапазон."
+              onAskAi={onAskAi}
+            />
+            <ModernKpiCard
+              label="СРЕДНА ЛИХВА (AAR)"
+              value="7.50%"
+              diff="+0.12 п.п."
+              diffType="up"
+              diffLabel="MoM"
+              context="Среден договорен процент по потребителски кредити"
+              theme="blue"
+              infoTitle="Средна потребителска лихва"
+              infoDefinition="Среднопретегленият договорен лихвен процент по потребителски кредити (AAR)."
+              onAskAi={onAskAi}
+            />
+            <ModernKpiCard
+              label="ГПР ЗА ПОТРЕБИТЕЛСКИ ЗАЕМИ"
+              value="8.50%"
+              diff="+0.09 п.п."
+              diffType="up"
+              diffLabel="MoM"
+              context="Пълни разходи за потребителско финансиране"
+              theme="gold"
+              infoTitle="ГПР за потребителски кредити"
+              infoDefinition="Годишният процент на разходите за потребителски кредити, включително таксите."
+              onAskAi={onAskAi}
+            />
+          </>
+        )}
       </div>
 
       {/* Charts Layout - Both Cards have EXACTLY the same height (420px) for clean bottom alignment */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mt-8 md:mt-12">
         
         {/* Left: Monthly volumes bar chart (lg:col-span-2) */}
-        <div className="glass-panel lg:col-span-2 flex flex-col h-[420px]">
+        <div className="bg-[var(--bg-panel)] border border-[var(--border-default)] rounded-2xl p-6 lg:col-span-2 flex flex-col h-[420px]">
           <div className="flex items-center justify-between border-b border-[var(--border-color)] pb-4 mb-4 flex-shrink-0">
             <h3 className="text-xs font-bold text-[var(--primary)] uppercase tracking-wider flex items-center gap-2">
               <span className="w-1.5 h-4 bg-[var(--primary)] rounded-full shadow-[0_0_10px_var(--primary-glow)]"></span>
@@ -257,8 +254,8 @@ export default function Dashboard({ onAskAi }: { onAskAi?: (query: string) => vo
               <BarChart data={mockMonthlyVolumes} margin={{ top: 10, right: 10, left: 10, bottom: 0 }}>
                 <defs>
                   <linearGradient id="barGlowGradient" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="var(--primary)" stopOpacity={1} />
-                    <stop offset="100%" stopColor="var(--accent)" stopOpacity={0.8} />
+                    <stop offset="0%" stopColor="#22c55e" stopOpacity={1} />
+                    <stop offset="100%" stopColor="#16a34a" stopOpacity={0.8} />
                   </linearGradient>
                 </defs>
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.03)" vertical={false} />
@@ -296,7 +293,7 @@ export default function Dashboard({ onAskAi }: { onAskAi?: (query: string) => vo
         </div>
 
         {/* Right: Bank distribution donut chart (lg:col-span-1) */}
-        <div className="glass-panel flex flex-col h-[420px]">
+        <div className="bg-[var(--bg-panel)] border border-[var(--border-default)] rounded-2xl p-6 flex flex-col h-[420px]">
           <div className="flex items-center justify-between border-b border-[var(--border-color)] pb-4 mb-4 flex-shrink-0">
             <h3 className="text-xs font-bold text-[var(--primary)] uppercase tracking-wider flex items-center gap-2">
               <span className="w-1.5 h-4 bg-[var(--primary)] rounded-full shadow-[0_0_10px_var(--primary-glow)]"></span>

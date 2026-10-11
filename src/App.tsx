@@ -503,8 +503,8 @@ function App() {
 
   return (
     <div className="flex flex-col min-h-screen bg-[var(--bg-dark)] font-sans w-full max-w-full">
-      
-      {activeTab === 'math' ? (
+      <div className="app-content-wrapper flex flex-col flex-1 w-full min-w-0">
+        {activeTab === 'math' ? (
         /* Premium Paid Pro Workspace Header - Standard Header Style with Left Exit Button */
         <header className="app-header flex-shrink-0 relative">
           {/* Left Corner: Back to free button */}
@@ -722,6 +722,7 @@ function App() {
           )}
         </div>
       </main>
+      </div>
 
       {/* AI Collapsible Sidebar */}
       <div className={`ai-sidebar ${isAiOpen ? 'open' : ''}`}>

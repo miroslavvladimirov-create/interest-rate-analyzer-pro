@@ -2,8 +2,12 @@ import { useState, useEffect, useMemo } from 'react';
 import { 
   LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer
 } from 'recharts';
-import { Landmark, Info, Sparkles, Calendar, AlertCircle, ArrowUpRight, Activity, ChevronDown, ChevronUp } from 'lucide-react';
+import { Calendar, AlertCircle, ChevronDown, ChevronUp } from 'lucide-react';
 import AiAnalysisPanel from './common/AiAnalysisPanel';
+import MonthTimelineStepper from './ui/MonthTimelineStepper';
+import TwoTierSegmentedControl, { type SegmentOption } from './ui/TwoTierSegmentedControl';
+import FilterRail from './ui/FilterRail';
+import ModernKpiCard from './ui/ModernKpiCard';
 
 // Authentic Market interest rates historical dataset
 const mockMarketHistory = [
@@ -36,7 +40,7 @@ export default function MarketRates({
   onAskAi?: (query: string) => void,
   ecbRatesData?: any[]
 }) {
-  const [loading, setLoading] = useState<boolean>(false);
+  const [, setLoading] = useState<boolean>(false);
   const [usingMock, setUsingMock] = useState<boolean>(ratesData.length === 0);
   const [selectedMaturity, setSelectedMaturity] = useState<'1m' | '3m' | '6m' | '12m'>('3m');
   const [isTableExpanded, setIsTableExpanded] = useState<boolean>(false);
@@ -178,178 +182,184 @@ export default function MarketRates({
 
   const latestDfr = getLatestDfr();
 
+  const [selectedDate, setSelectedDate] = useState<string>('');
+  const [selectedCategory, setSelectedCategory] = useState<string>('euribor');
+
+  const availableDates = useMemo(() => {
+    return historicalData.map(d => d.date);
+  }, [historicalData]);
+
+  const activeDate = selectedDate || (availableDates.length > 0 ? availableDates[availableDates.length - 1] : '2026-06-17');
+
+  const tier1Options: SegmentOption[] = useMemo(() => [
+    { id: 'euribor', label: 'EURIBOR' },
+    { id: 'estr', label: '€STR' },
+    { id: 'spread', label: 'Спред vs €STR' }
+  ], []);
+
+  const tier2Options: SegmentOption[] = useMemo(() => [
+    { id: '1m', label: '1M' },
+    { id: '3m', label: '3M' },
+    { id: '6m', label: '6M' },
+    { id: '12m', label: '12M' }
+  ], []);
+
+  const handleCategoryChange = (catId: string) => {
+    setSelectedCategory(catId);
+    if (catId === 'euribor') {
+      setShowEuribor(true);
+      setShowEstr(false);
+    } else if (catId === 'estr') {
+      setShowEstr(true);
+      setShowEuribor(false);
+    } else {
+      setShowEuribor(true);
+      setShowEstr(true);
+    }
+  };
+
+  const dynamicBreadcrumbText = useMemo(() => {
+    const parts = activeDate.split('-');
+    let dateFormatted = activeDate;
+    if (parts.length >= 2) {
+      const months = ['Яну', 'Фев', 'Мар', 'Апр', 'Май', 'Юни', 'Юли', 'Авг', 'Сеп', 'Окт', 'Ное', 'Дек'];
+      const mIdx = parseInt(parts[1], 10) - 1;
+      dateFormatted = `${months[mIdx] || ''} ${parts[0]}`;
+    }
+    const indicatorText = selectedCategory === 'estr' ? '€STR (Overnight)' : `EURIBOR ${selectedMaturity.toUpperCase()}`;
+    return `Еврозона (U2) · ${dateFormatted} · ${indicatorText}`;
+  }, [activeDate, selectedCategory, selectedMaturity]);
+
+  const handleResetFilters = () => {
+    setSelectedCategory('euribor');
+    setSelectedMaturity('3m');
+    setShowEuribor(true);
+    setShowEstr(true);
+    if (availableDates.length > 0) {
+      setSelectedDate(availableDates[availableDates.length - 1]);
+    }
+  };
+
+  const handleCopyLink = () => {
+    const url = new URL(window.location.href);
+    url.searchParams.set('tab', 'market');
+    url.searchParams.set('date', activeDate);
+    url.searchParams.set('maturity', selectedMaturity);
+    navigator.clipboard.writeText(url.toString());
+  };
+
   return (
     <div className="space-y-6 animate-fade-in pb-10">
       
-      {/* Title Header */}
-      <div className="glass-panel flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <div className="w-2.5 h-8 bg-purple-500 rounded-full shadow-[0_0_12px_rgba(168,85,247,0.5)]"></div>
-          <div>
-            <h2 className="text-lg md:text-xl font-extrabold !text-white uppercase tracking-wider m-0">
-              Пазарни лихвени проценти (€STR & EURIBOR)
-            </h2>
-            <p className="text-xs text-gray-400 font-semibold mt-1">
-              Официални бенчмаркови лихви на паричния пазар в еврозоната
-            </p>
+      {/* 1. Title Header */}
+      <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 mb-1">
+        <div>
+          <div className="flex items-center gap-2.5">
+            <div className="w-1.5 h-6 bg-[var(--accent-green)] rounded-full shadow-[0_0_10px_rgba(34,197,94,0.4)]"></div>
+            <h1 className="text-xl sm:text-2xl font-extrabold text-white tracking-wide uppercase">
+              ПАЗАРНИ ЛИХВЕНИ ПРОЦЕНТИ (€STR & EURIBOR)
+            </h1>
           </div>
+          <p className="text-xs text-[var(--text-muted)] font-medium mt-1 pl-4">
+            Официални бенчмаркови лихви на паричния пазар в еврозоната (ЕЦБ / EMMI)
+          </p>
         </div>
 
         {usingMock && (
-          <div className="flex items-center gap-1.5 px-3 py-1 bg-yellow-500/10 border border-yellow-500/20 text-yellow-500 rounded-full text-[10px] font-semibold">
+          <div className="flex items-center gap-1.5 px-3 py-1 bg-[var(--accent-amber)]/10 border border-[var(--accent-amber)]/20 text-[var(--accent-amber)] rounded-full text-[10px] font-semibold">
             <AlertCircle size={12} />
-            <span>Демонстрационни данни. Можете да качите реални данни от „Администрация“.</span>
+            <span>Демо данни (ЕЦБ / EMMI)</span>
           </div>
         )}
       </div>
 
-      {/* KPI Cards Grid (Balanced 3-Column Layout) */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        
-        {/* Card 1: €STR */}
-        <div className="stat-card relative">
-          <div className="flex items-start justify-between">
-            <div className="flex-1 min-w-0 mr-1">
-              <div className="flex items-center gap-1 mb-1">
-                <span className="text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-wider block truncate">
-                  €STR (Overnight)
-                </span>
-                <InfoTooltip 
-                  title="€STR (Euro Short-Term Rate)"
-                  definition="€STR отразява безрисковата цена на овърнайт заемането в евро за търговски банки в еврозоната. Публикува се ежедневно от ЕЦБ."
-                  onAskAi={onAskAi}
-                />
-              </div>
-              <span className="text-2xl font-extrabold tracking-tight block truncate text-purple-400">
-                {typeof currentRates.estr === 'number' ? `${currentRates.estr.toFixed(2)}%` : '--%'}
-              </span>
-            </div>
-            <div className="p-2.5 rounded-lg border bg-[rgba(168,85,247,0.07)] border-[rgba(168,85,247,0.2)] flex items-center justify-center flex-shrink-0">
-              <ArrowUpRight size={20} className="text-purple-400" />
-            </div>
-          </div>
-          <div className="border-t border-[var(--border-color)] mt-3 pt-2">
-            <span className="text-[10px] text-[var(--text-muted)] block font-medium truncate">
-              Последна дата: {formatDateBg(currentRates.date)}
-            </span>
-          </div>
-        </div>
+      {/* 2. Unified Filter Rail Container */}
+      <FilterRail
+        breadcrumbText={dynamicBreadcrumbText}
+        sourceText={`ЕЦБ/EMMI към ${formatDateBg(activeDate)}`}
+        onReset={handleResetFilters}
+        onCopyLink={handleCopyLink}
+      >
+        {/* Month Stepper & Interactive Timeline */}
+        <MonthTimelineStepper
+          availableDates={availableDates}
+          selectedDate={activeDate}
+          onSelectDate={setSelectedDate}
+          label="ОТЧЕТЕН ПЕРИОД"
+        />
 
-        {/* Card 2: EURIBOR with 4-way Segmented Maturity Selector (1M, 3M, 6M, 12M) */}
-        <div className="stat-card relative p-0 flex flex-col overflow-hidden">
-          {/* Top Half */}
-          <div className="p-5 flex-1">
-            <div className="flex items-start justify-between">
-              <div className="flex-1 min-w-0 mr-1">
-                <div className="flex items-center gap-1.5 mb-1 flex-wrap">
-                  <span className="text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-wider block truncate">
-                    EURIBOR ({getMaturityLabel(selectedMaturity)})
-                  </span>
-                  <InfoTooltip 
-                    title={`EURIBOR ${selectedMaturity.toUpperCase()}`}
-                    definition="EURIBOR (Euro Interbank Offered Rate) е средното лихвено ниво, при което първокласни банки в еврозоната си предоставят необезпечени срочни кредити на междубанковия пазар."
-                    onAskAi={onAskAi}
-                  />
-                </div>
-                <span className="text-2xl font-extrabold tracking-tight block truncate text-[var(--primary)]">
-                  {typeof latestEuriborInfo.value === 'number' 
-                    ? `${latestEuriborInfo.value.toFixed(3)}%` 
-                    : (typeof getEuriborValue(currentRates, selectedMaturity) === 'number'
-                        ? `${getEuriborValue(currentRates, selectedMaturity).toFixed(3)}%`
-                        : '--%')}
-                </span>
-              </div>
-              <div className="p-2.5 rounded-lg border bg-[rgba(19,177,91,0.07)] border-[rgba(19,177,91,0.2)] flex items-center justify-center flex-shrink-0">
-                <Landmark size={20} className="text-[var(--primary)]" />
-              </div>
-            </div>
-            <div className="mt-1">
-              <span className="text-[9px] text-[var(--text-muted)] block font-medium">
-                Фиксинг от: {formatDateBg(latestEuriborInfo.date || currentRates.date)}
-              </span>
-            </div>
-          </div>
-          
-          {/* Bottom Half: 4 Equal Symmetric Buttons */}
-          <div className="bg-white/2 border-t border-[var(--border-color)] px-3 py-2 flex items-center justify-between gap-1">
-            {(['1m', '3m', '6m', '12m'] as const).map((mat) => (
-              <button
-                key={mat}
-                onClick={() => setSelectedMaturity(mat)}
-                className={`flex-1 text-[10px] font-bold py-1.5 rounded transition-all duration-150 active:scale-95 cursor-pointer text-center ${
-                  selectedMaturity === mat
-                    ? 'bg-[var(--primary)] text-[#081d3f] shadow-[0_0_8px_rgba(19,177,91,0.25)]'
-                    : 'text-[var(--text-muted)] hover:text-white hover:bg-white/5'
-                }`}
-              >
-                {mat.toUpperCase()}
-              </button>
-            ))}
-          </div>
-        </div>
+        {/* Two-Tier Segmented Indicator Filter */}
+        <TwoTierSegmentedControl
+          label="БЕНЧМАРК / СРОЧНОСТ"
+          tier1Options={tier1Options}
+          tier1Selected={selectedCategory}
+          onTier1Change={handleCategoryChange}
+          tier2Options={selectedCategory !== 'estr' ? tier2Options : undefined}
+          tier2Selected={selectedMaturity}
+          onTier2Change={(m) => setSelectedMaturity(m as '1m' | '3m' | '6m' | '12m')}
+        />
+      </FilterRail>
 
-        {/* Card 3: Market Spread EURIBOR vs €STR (Liquidity & Term Premium) */}
-        <div className="stat-card relative">
-          <div className="flex items-start justify-between">
-            <div className="flex-1 min-w-0 mr-1">
-              <div className="flex items-center gap-1 mb-1">
-                <span className="text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-wider block truncate">
-                  Спред EURIBOR vs €STR
-                </span>
-                <InfoTooltip 
-                  title={`Спред EURIBOR ${selectedMaturity.toUpperCase()} vs €STR`}
-                  definition={`Отразява разликата (премията) между срочния междубанков процент (EURIBOR ${selectedMaturity.toUpperCase()}) и безрисковата овърнайт лихва (€STR). Измерва цената на срочността и кредитния риск на паричния пазар.`}
-                  onAskAi={onAskAi}
-                />
-              </div>
-              <div className="flex items-baseline gap-2">
-                <span className={`text-2xl font-extrabold tracking-tight block truncate ${
-                  spreadEuriborEstr !== null && spreadEuriborEstr >= 0 ? 'text-sky-400' : 'text-amber-400'
-                }`}>
-                  {spreadEuriborEstr !== null 
-                    ? `${spreadEuriborEstr >= 0 ? '+' : ''}${spreadEuriborEstr.toFixed(2)}%` 
-                    : '--%'}
-                </span>
-                {spreadEuriborEstrBps !== null && (
-                  <span className="text-xs font-bold text-sky-400/80">
-                    ({spreadEuriborEstrBps >= 0 ? `+${spreadEuriborEstrBps}` : `${spreadEuriborEstrBps}`} bps)
-                  </span>
-                )}
-              </div>
-            </div>
-            <div className="p-2.5 rounded-lg border bg-[rgba(14,165,233,0.07)] border-[rgba(14,165,233,0.2)] flex items-center justify-center flex-shrink-0">
-              <Activity size={20} className="text-sky-400" />
-            </div>
-          </div>
-          <div className="border-t border-[var(--border-color)] mt-3 pt-2">
-            <span className="text-[10px] text-[var(--text-muted)] block font-medium truncate">
-              Срочна надбавка над овърнайт за {getMaturityLabel(selectedMaturity)}
-            </span>
-          </div>
-        </div>
-
+      {/* 3. 4 Modern KPI Cards Grid */}
+      <div className="kpi-grid">
+        <ModernKpiCard
+          label="€STR (OVERNIGHT)"
+          value={typeof currentRates.estr === 'number' ? `${currentRates.estr.toFixed(2)}%` : '--%'}
+          context="Безрискова овърнайт котировка на ЕЦБ"
+          theme="purple"
+          infoTitle="€STR (Euro Short-Term Rate)"
+          infoDefinition="€STR отразява безрисковата цена на овърнайт заемането в евро за търговски банки в еврозоната. Публикува се ежедневно от ЕЦБ."
+          onAskAi={onAskAi}
+        />
+        <ModernKpiCard
+          label={`EURIBOR (${selectedMaturity.toUpperCase()})`}
+          value={typeof activeEuriborVal === 'number' ? `${activeEuriborVal.toFixed(3)}%` : '--%'}
+          context={`Междубанкова срочна лихва за ${getMaturityLabel(selectedMaturity)}`}
+          theme="green"
+          infoTitle={`EURIBOR ${selectedMaturity.toUpperCase()}`}
+          infoDefinition="EURIBOR (Euro Interbank Offered Rate) е средното лихвено ниво, при което първокласни банки в еврозоната си предоставят необезпечени срочни кредити на междубанковия пазар."
+          onAskAi={onAskAi}
+        />
+        <ModernKpiCard
+          label={`СПРЕД EURIBOR VS €STR`}
+          value={spreadEuriborEstr !== null ? `${spreadEuriborEstr >= 0 ? '+' : ''}${spreadEuriborEstr.toFixed(2)}%` : '--%'}
+          diff={spreadEuriborEstrBps !== null ? `${spreadEuriborEstrBps >= 0 ? '+' : ''}${spreadEuriborEstrBps} bps` : undefined}
+          diffType={spreadEuriborEstr !== null ? (spreadEuriborEstr >= 0 ? 'up' : 'down') : undefined}
+          diffLabel="надбавка"
+          context={`Срочна надбавка над овърнайт за ${getMaturityLabel(selectedMaturity)}`}
+          theme="blue"
+          infoTitle={`Спред EURIBOR ${selectedMaturity.toUpperCase()} vs €STR`}
+          infoDefinition="Отразява разликата (премията) между срочния междубанков процент и безрисковата овърнайт лихва (€STR). Измерва цената на срочността и кредитния риск на паричния пазар."
+          onAskAi={onAskAi}
+        />
+        <ModernKpiCard
+          label="ДЕПОЗИТНО УЛЕСНЕНИЕ (DFR)"
+          value={`${latestDfr.toFixed(2)}%`}
+          context="Официална депозитна референтна лихва на ЕЦБ"
+          theme="gold"
+          infoTitle="Депозитно улеснение на ЕЦБ (DFR)"
+          infoDefinition="Основната лихва по депозитите на търговските банки в ЕЦБ, определяща долната граница на лихвения коридор на паричния пазар."
+          onAskAi={onAskAi}
+        />
       </div>
 
-      {/* Chart Card */}
-      <div className="glass-panel p-6 flex flex-col">
-        <div className="flex items-center justify-between border-b border-[var(--border-color)] pb-4 mb-4 flex-shrink-0">
-          <h3 className="text-xs font-bold text-purple-400 uppercase tracking-wider flex items-center gap-2">
-            <span className="w-1.5 h-4 bg-purple-500 rounded-full shadow-[0_0_10px_rgba(168,85,247,0.4)]"></span>
-            Сравнение на бенчмаркове (€STR & EURIBOR)
-          </h3>
+      {/* 4. Modern Chart Card */}
+      <div className="bg-[var(--bg-panel)] border border-[var(--border-default)] rounded-2xl p-6 flex flex-col">
+        <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-4 mb-4 flex-shrink-0">
           <div className="flex items-center gap-2">
-            {loading && (
-              <span className="text-[9px] text-purple-400 font-semibold uppercase animate-pulse">
-                Синхронизиране...
-              </span>
-            )}
-            <span className="text-[10px] bg-white/5 text-[var(--text-muted)] px-3 py-1 rounded-full font-semibold uppercase tracking-wider">
+            <span className="w-2 h-2 rounded-full bg-[var(--accent-green)] animate-pulse"></span>
+            <h3 className="text-xs font-bold text-[var(--text-primary)] uppercase tracking-wider">
+              {dynamicBreadcrumbText}
+            </h3>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="text-[10px] bg-[var(--bg-card)] border border-[var(--border-subtle)] text-[var(--text-muted)] px-3 py-1 rounded-full font-mono font-semibold uppercase tracking-wider">
               Пазарен Анализ
             </span>
           </div>
         </div>
 
-        {/* Dynamic Display Area */}
+      {/* Dynamic Display Area */}
         <div className="h-[320px] w-full min-h-0 relative">
             {/* Floating controls directly on the chart */}
             <div className="absolute top-0 left-12 right-2 z-10 flex items-center justify-between gap-2 pointer-events-none">
@@ -417,7 +427,7 @@ export default function MarketRates({
                     type="monotone" 
                     dataKey="estr" 
                     name="€STR Overnight" 
-                    stroke="#a855f7" 
+                    stroke="#a78bfa" 
                     strokeWidth={2.5} 
                     dot={false}
                     activeDot={{ r: 5, strokeWidth: 0 }}
@@ -430,7 +440,7 @@ export default function MarketRates({
                     type="monotone" 
                     dataKey={`euribor${selectedMaturity}`} 
                     name={`EURIBOR ${selectedMaturity.toUpperCase()}`} 
-                    stroke="var(--primary)" 
+                    stroke="#22c55e" 
                     strokeWidth={3} 
                     dot={false}
                     activeDot={{ r: 6, strokeWidth: 0 }}
@@ -532,40 +542,6 @@ export default function MarketRates({
         </div>
       )}
 
-    </div>
-  );
-}
-
-// Sub-component: Tooltip for info
-function InfoTooltip({ title, definition, onAskAi }: { title: string, definition: string, onAskAi?: (query: string) => void }) {
-  const [showTooltip, setShowTooltip] = useState(false);
-  return (
-    <div className="relative inline-block flex-shrink-0">
-      <button 
-        onClick={() => setShowTooltip(!showTooltip)}
-        onBlur={() => setTimeout(() => setShowTooltip(false), 200)}
-        className="text-gray-500 hover:text-white transition-colors p-0.5 rounded-full hover:bg-white/5 flex items-center justify-center cursor-pointer"
-      >
-        <Info size={11} />
-      </button>
-      {showTooltip && (
-        <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-56 p-3 bg-[#0f172a]/95 border border-white/10 rounded-lg shadow-2xl backdrop-blur-md text-xs text-white z-50 pointer-events-auto">
-          <p className="mb-2 font-medium leading-relaxed text-left text-[11px]">{definition}</p>
-          {onAskAi && (
-            <button
-              onMouseDown={(e) => {
-                e.preventDefault();
-                onAskAi(`Дай ми подробен пазарен анализ на показателя "${title}".`);
-                setShowTooltip(false);
-              }}
-              className="w-full flex items-center justify-center gap-1.5 py-1 px-2 rounded bg-gradient-to-r from-purple-500 to-[#0ea5e9] text-[#0a0e17] font-bold text-[9px] uppercase hover:brightness-110 transition-all cursor-pointer"
-            >
-              <Sparkles size={10} />
-              Попитай AI
-            </button>
-          )}
-        </div>
-      )}
     </div>
   );
 }
