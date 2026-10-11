@@ -50,7 +50,7 @@ export default function ModernKpiCard({
   const effectiveContext = context || contextText;
 
   return (
-    <div className="relative bg-[var(--bg-card)] border border-[var(--border-subtle)] hover:border-[var(--border-default)] rounded-2xl p-5 shadow-sm transition-all duration-200 flex flex-col justify-between min-h-[115px]">
+    <div className="kpi-card relative bg-[var(--bg-card)] border border-[var(--border-subtle)] hover:border-[var(--border-default)] rounded-2xl p-5 shadow-sm transition-all duration-200 flex flex-col justify-between min-h-[115px] box-border">
       
       {/* Top Row: Label & Info Tooltip Trigger */}
       <div className="flex items-center justify-between gap-2 mb-2">
