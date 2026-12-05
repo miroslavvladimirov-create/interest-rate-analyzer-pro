@@ -38,6 +38,7 @@ import {
   EDITORIAL_AXIS_TICK_STYLE,
   EditorialChartTooltip,
   EditorialChartBox,
+  computeEvenYAxis,
   formatAxisPercent,
   type EditorialTooltipSeriesConfig,
 } from './editorial/chartTheme';
@@ -657,9 +658,16 @@ export default function EcbRates({
     return ticks;
   }, [chartData, xDomain, timeframe]);
 
-  // Y-axis domain rounded cleanly to integer percent bounds (like mock-ecb-rates.html)
-  const yDomain = useMemo<[number, number]>(() => {
-    if (chartData.length === 0) return [-1, 5];
+  // Y-axis domain & uniform ticks aligned to include 0 (shared computeEvenYAxis)
+  const { yDomain, yTicks } = useMemo(() => {
+    if (chartData.length === 0) {
+      return computeEvenYAxis(NaN, NaN, {
+        includeZero: true,
+        minSpan: 2,
+        maxTicks: 8,
+        defaultDomain: [-1, 5],
+      });
+    }
     let minVal = 0;
     let maxVal = 4;
     for (const row of chartData) {
@@ -676,25 +684,13 @@ export default function EcbRates({
         maxVal = Math.max(maxVal, row.mlf);
       }
     }
-    const lo = Math.floor(minVal);
-    let hi = Math.ceil(maxVal);
-    if (hi - lo < 2) hi = lo + 2;
-    return [lo, hi];
+    return computeEvenYAxis(minVal, maxVal, {
+      includeZero: true,
+      minSpan: 2,
+      maxTicks: 8,
+      defaultDomain: [-1, 5],
+    });
   }, [chartData, showDfr, showMro, showMlf]);
-
-  const yTicks = useMemo(() => {
-    const [lo, hi] = yDomain;
-    const ticks: number[] = [];
-    const step = hi - lo > 7 ? 2 : 1;
-    for (let v = lo; v <= hi; v += step) {
-      ticks.push(v);
-    }
-    if (!ticks.includes(0) && lo <= 0 && hi >= 0) {
-      ticks.push(0);
-      ticks.sort((a, b) => a - b);
-    }
-    return ticks;
-  }, [yDomain]);
 
   // Compute policy phases from data and clip to visible chartData
   const allPolicyPhases = useMemo(

@@ -46,6 +46,105 @@ export function formatAxisPercent(value: number, decimals: number = 2): string {
   return `${formatDecimal(value, decimals)}%`;
 }
 
+export interface EvenYAxisOptions {
+  includeZero?: boolean;
+  allowHalfStep?: boolean;
+  maxTicks?: number;
+  minSpan?: number;
+  defaultDomain?: [number, number];
+  candidateSteps?: number[];
+}
+
+export interface EvenYAxisResult {
+  yDomain: [number, number];
+  yTicks: number[];
+  step: number;
+}
+
+/**
+ * Generates uniform Y-axis domain bounds and ticks with equal step size that naturally
+ * includes 0 (when within range) without inserting uneven manual ticks.
+ */
+export function computeEvenYAxis(
+  minVal: number,
+  maxVal: number,
+  options?: EvenYAxisOptions
+): EvenYAxisResult {
+  const defaultDomain = options?.defaultDomain ?? [-1, 5];
+  if (!Number.isFinite(minVal) || !Number.isFinite(maxVal)) {
+    const [dLo, dHi] = defaultDomain;
+    const defStep = dHi - dLo > 7 ? 2 : 1;
+    const adjLo = Math.floor(dLo / defStep) * defStep;
+    const adjHi = Math.ceil(dHi / defStep) * defStep;
+    const count = Math.round((adjHi - adjLo) / defStep);
+    const ticks: number[] = [];
+    for (let i = 0; i <= count; i++) {
+      const val = Number((adjLo + i * defStep).toFixed(6));
+      ticks.push(Object.is(val, -0) ? 0 : val);
+    }
+    return { yDomain: [adjLo, adjHi], yTicks: ticks, step: defStep };
+  }
+
+  const includeZero = options?.includeZero ?? false;
+  const allowHalfStep = options?.allowHalfStep ?? false;
+  const maxTicks = options?.maxTicks ?? 8;
+  const minSpan = options?.minSpan ?? 0;
+
+  const rawMin = includeZero && minVal > 0 ? 0 : minVal;
+  const rawMax = includeZero && maxVal < 0 ? 0 : maxVal;
+  const rawSpan = Math.max(0, rawMax - rawMin);
+
+  const steps =
+    options?.candidateSteps && options.candidateSteps.length > 0
+      ? options.candidateSteps
+      : allowHalfStep && rawSpan <= 2.2
+        ? [0.5, 1, 2, 5, 10]
+        : [1, 2, 5, 10];
+
+  const computeForStep = (step: number) => {
+    const loRaw = Math.floor(rawMin / step + 1e-9) * step;
+    let hiRaw = Math.ceil(rawMax / step - 1e-9) * step;
+    const lo = Object.is(Number(loRaw.toFixed(6)), -0) ? 0 : Number(loRaw.toFixed(6));
+    hiRaw = Object.is(Number(hiRaw.toFixed(6)), -0) ? 0 : Number(hiRaw.toFixed(6));
+
+    if (hiRaw <= lo) {
+      hiRaw = Number((lo + step * 2).toFixed(6));
+    }
+    while (minSpan > 0 && hiRaw - lo < minSpan - 1e-9) {
+      hiRaw = Number((hiRaw + step).toFixed(6));
+    }
+    const tickCount = Math.round((hiRaw - lo) / step) + 1;
+    return { lo, hi: hiRaw, tickCount, step };
+  };
+
+  let chosen = computeForStep(steps[steps.length - 1]);
+  for (const s of steps) {
+    const candidate = computeForStep(s);
+    if (candidate.tickCount <= maxTicks) {
+      chosen = candidate;
+      break;
+    }
+  }
+
+  if (chosen.tickCount > maxTicks && rawSpan > 0) {
+    const roughStep = Math.ceil(rawSpan / Math.max(1, maxTicks - 1));
+    chosen = computeForStep(Math.max(chosen.step, roughStep));
+  }
+
+  const count = Math.round((chosen.hi - chosen.lo) / chosen.step);
+  const ticks: number[] = [];
+  for (let i = 0; i <= count; i++) {
+    const v = Number((chosen.lo + i * chosen.step).toFixed(6));
+    ticks.push(Object.is(v, -0) ? 0 : v);
+  }
+
+  return {
+    yDomain: [chosen.lo, chosen.hi],
+    yTicks: ticks,
+    step: chosen.step,
+  };
+}
+
 export function formatAxisDate(dateStr: string, period?: string): string {
   if (!dateStr) return '';
   const parts = dateStr.split('-');
