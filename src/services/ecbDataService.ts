@@ -25,7 +25,7 @@ const safeRows = (docSnap: any): any[] => {
   return Array.isArray(data?.rows) ? data.rows : (Array.isArray(data?.data) ? data.data : []);
 };
 
-const CURRENT_SCHEMA_VER = 'v5_no_country_fallback';
+const CURRENT_SCHEMA_VER = 'v6_hp_volumes';
 
 /**
  * Intelligently fetches and transforms master data from the user's Firestore 'ecb_indicators'
@@ -134,7 +134,9 @@ export async function fetchMasterEcbData(forceRefresh = false): Promise<MasterEc
     // Deposits
     depTotalSnap, dep1ySnap, dep2ySnap, depOver2ySnap, depGrowthSnap,
     // Mortgage
-    hpFloatSnap, hp1_5Snap, hp5_10Snap, hpOver10Snap, aprcSnap, cobSnap, hpNewBusSnap
+    hpFloatSnap, hp1_5Snap, hp5_10Snap, hpOver10Snap, aprcSnap, cobSnap, hpNewBusSnap,
+    // Mortgage Volumes
+    hpVolUpTo1ySnap, hpVol1_5Snap, hpVol5_10Snap, hpVolOver10Snap
   ] = await Promise.all([
     getDoc(doc(db, 'ecb_indicators', 'ECB Policy DFR')),
     getDoc(doc(db, 'ecb_indicators', 'ECB Policy MRO')),
@@ -155,7 +157,11 @@ export async function fetchMasterEcbData(forceRefresh = false): Promise<MasterEc
     getDoc(doc(db, 'ecb_indicators', 'HP IRF over 10Y')),
     getDoc(doc(db, 'ecb_indicators', 'APRC')),
     getDoc(doc(db, 'ecb_indicators', 'Cost of Borrowing HP')),
-    getDoc(doc(db, 'ecb_indicators', 'HP New Business'))
+    getDoc(doc(db, 'ecb_indicators', 'HP New Business')),
+    getDoc(doc(db, 'ecb_indicators', 'HP Volume up to 1Y')),
+    getDoc(doc(db, 'ecb_indicators', 'HP Volume 1-5Y')),
+    getDoc(doc(db, 'ecb_indicators', 'HP Volume 5-10Y')),
+    getDoc(doc(db, 'ecb_indicators', 'HP Volume over 10Y'))
   ]);
 
   // A. Process ECB Policy Rates via shared mergeMroSeries + bounded forward-fill
@@ -319,6 +325,43 @@ export async function fetchMasterEcbData(forceRefresh = false): Promise<MasterEc
   addMortSeries(safeRows(aprcSnap), 'aprc_upTo1y');
   addMortSeries(safeRows(cobSnap), 'cost_upTo1y');
   addMortSeries(safeRows(hpNewBusSnap), 'hp_new_business');
+  addMortSeries(safeRows(hpVolUpTo1ySnap), 'volume_upTo1y');
+  addMortSeries(safeRows(hpVol1_5Snap), 'volume_1to5y');
+  addMortSeries(safeRows(hpVol5_10Snap), 'volume_5to10y');
+  addMortSeries(safeRows(hpVolOver10Snap), 'volume_over10y');
+
+  // Compute total volume strictly when all 4 fixation buckets have finite values for the same country & date
+  Object.values(mortMap).forEach((row: any) => {
+    const volCountries = new Set<string>();
+    Object.keys(row).forEach((k) => {
+      if (
+        k.startsWith('volume_upTo1y_') ||
+        k.startsWith('volume_1to5y_') ||
+        k.startsWith('volume_5to10y_') ||
+        k.startsWith('volume_over10y_')
+      ) {
+        volCountries.add(k.slice(k.lastIndexOf('_') + 1));
+      }
+    });
+    volCountries.forEach((cc) => {
+      const v1 = row[`volume_upTo1y_${cc}`];
+      const v2 = row[`volume_1to5y_${cc}`];
+      const v3 = row[`volume_5to10y_${cc}`];
+      const v4 = row[`volume_over10y_${cc}`];
+      if (
+        typeof v1 === 'number' &&
+        Number.isFinite(v1) &&
+        typeof v2 === 'number' &&
+        Number.isFinite(v2) &&
+        typeof v3 === 'number' &&
+        Number.isFinite(v3) &&
+        typeof v4 === 'number' &&
+        Number.isFinite(v4)
+      ) {
+        row[`volume_total_${cc}`] = Number((v1 + v2 + v3 + v4).toFixed(2));
+      }
+    });
+  });
 
   const mortgageRates = Object.keys(mortMap).sort().map((d) => ({
     ...mortMap[d],

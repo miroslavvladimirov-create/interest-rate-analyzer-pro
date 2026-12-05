@@ -913,7 +913,9 @@ export default function MortgageRates({
       includeZero: true,
       maxTicks: 7,
       defaultDomain: [0, 300],
-      candidateSteps: [5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 5000],
+      candidateSteps: [
+        5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 5000, 10000, 20000, 25000, 50000,
+      ],
     });
   }, [chartData, comparedCountry]);
 
@@ -1853,11 +1855,15 @@ export default function MortgageRates({
                 <YAxis
                   domain={volYDomain}
                   ticks={volYTicks}
-                  tickFormatter={(v) => formatDecimal(v, 0)}
+                  tickFormatter={(v) =>
+                    Math.abs(v) >= 1000
+                      ? Math.round(v).toLocaleString('bg-BG').replace(/\u00a0/g, ' ')
+                      : formatDecimal(v, 0)
+                  }
                   tick={EDITORIAL_AXIS_TICK_STYLE}
                   axisLine={false}
                   tickLine={false}
-                  width={54}
+                  width={68}
                 />
 
                 {selectedChartX !== null && (
