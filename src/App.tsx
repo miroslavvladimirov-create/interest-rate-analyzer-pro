@@ -435,7 +435,7 @@ function App() {
 
   void tickerItems;
 
-  const isLightModule = activeTab === 'ecb' || activeTab === 'market';
+  const isLightModule = activeTab === 'ecb' || activeTab === 'market' || activeTab === 'mortgages';
 
   const dataFreshnessText = useMemo(() => {
     const getLatestDate = (arr: any[], filterHistory = false) => {
@@ -526,7 +526,13 @@ function App() {
               onNavigateTab={setActiveTab}
             />
           ) : activeTab === 'mortgages' ? (
-            <MortgageRates ratesData={mortgageRatesData} setRatesData={setMortgageRatesData} onAskAi={handleAskAi} />
+            <MortgageRates
+              ratesData={mortgageRatesData}
+              setRatesData={setMortgageRatesData}
+              onAskAi={handleAskAi}
+              ecbRatesData={ecbRatesData}
+              onNavigateTab={setActiveTab}
+            />
           ) : activeTab === 'deposits' ? (
             <HouseholdDeposits ratesData={depositRatesData} setRatesData={setDepositRatesData} onAskAi={handleAskAi} />
           ) : activeTab === 'volume' ? (
@@ -688,6 +694,8 @@ function App() {
               ratesData={mortgageRatesData} 
               setRatesData={setMortgageRatesData} 
               onAskAi={handleAskAi} 
+              ecbRatesData={ecbRatesData}
+              onNavigateTab={setActiveTab}
             />
           ) : activeTab === 'deposits' ? (
             <HouseholdDeposits 
