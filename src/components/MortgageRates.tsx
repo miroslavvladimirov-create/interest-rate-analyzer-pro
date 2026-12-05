@@ -110,7 +110,7 @@ const VOLUME_METRIC_OPTIONS: EditorialSegmentOption[] = [
 
 const CHART_VIEW_OPTIONS: EditorialSegmentOption[] = [
   { id: 'trend', label: 'Исторически тренд' },
-  { id: 'eu_comparison', label: 'Сравнение в ЕС' },
+  { id: 'eu_comparison', label: 'Сравнение в еврозоната' },
 ];
 
 const EU_METRIC_OPTIONS: EditorialSegmentOption[] = [
@@ -692,52 +692,89 @@ export default function MortgageRates({
     activeSubTab,
   ]);
 
-  // Cross-sectional EU Benchmark Data (all countries for activeDate, null when missing)
-  const euCrossSectionData = useMemo<EuComparisonEntry[]>(() => {
-    if (!activeRow) return [];
+  // Cross-sectional Eurozone Benchmark Data (U2 inserted by value as aggregate, excluded from country ranking)
+  const { euCrossSectionData, rankedEntries, eurozoneAverage } = useMemo(() => {
+    if (!activeRow) {
+      return {
+        euCrossSectionData: [] as EuComparisonEntry[],
+        rankedEntries: [] as EuComparisonEntry[],
+        eurozoneAverage: null as number | null,
+      };
+    }
 
-    const list: EuComparisonEntry[] = COUNTRIES_LIST.map((c) => {
-      let val: number | null = null;
+    const extractEntryVal = (code: string): number | null => {
       if (activeSubTab === 'rates') {
         if (selectedRateMetric === 'cost') {
-          val =
-            getValueForCountry(activeRow, 'cost_upTo1y', c.code) ??
-            getValueForCountry(activeRow, `cost_${selectedFixation}`, c.code);
-        } else if (selectedRateMetric === 'aprc') {
-          val =
-            getValueForCountry(activeRow, 'aprc_upTo1y', c.code) ??
-            getValueForCountry(activeRow, `aprc_${selectedFixation}`, c.code);
-        } else if (selectedRateMetric === '1to5y') {
-          val = getValueForCountry(activeRow, 'interest_1to5y', c.code);
-        } else if (selectedRateMetric === '5to10y') {
-          val = getValueForCountry(activeRow, 'interest_5to10y', c.code);
-        } else if (selectedRateMetric === 'over10y') {
-          val = getValueForCountry(activeRow, 'interest_over10y', c.code);
-        } else {
-          val =
-            getValueForCountry(activeRow, 'interest_upTo1y', c.code) ??
-            getValueForCountry(activeRow, 'hp_new_business', c.code) ??
-            getValueForCountry(activeRow, `cost_${selectedFixation}`, c.code);
+          return (
+            getValueForCountry(activeRow, 'cost_upTo1y', code) ??
+            getValueForCountry(activeRow, `cost_${selectedFixation}`, code)
+          );
         }
-      } else {
-        val = getVolumeForCountry(activeRow, selectedVolumeMetric, c.code);
+        if (selectedRateMetric === 'aprc') {
+          return (
+            getValueForCountry(activeRow, 'aprc_upTo1y', code) ??
+            getValueForCountry(activeRow, `aprc_${selectedFixation}`, code)
+          );
+        }
+        if (selectedRateMetric === '1to5y') {
+          return getValueForCountry(activeRow, 'interest_1to5y', code);
+        }
+        if (selectedRateMetric === '5to10y') {
+          return getValueForCountry(activeRow, 'interest_5to10y', code);
+        }
+        if (selectedRateMetric === 'over10y') {
+          return getValueForCountry(activeRow, 'interest_over10y', code);
+        }
+        return (
+          getValueForCountry(activeRow, 'interest_upTo1y', code) ??
+          getValueForCountry(activeRow, 'hp_new_business', code) ??
+          getValueForCountry(activeRow, `cost_${selectedFixation}`, code)
+        );
       }
+      return getVolumeForCountry(activeRow, selectedVolumeMetric, code);
+    };
 
-      return {
+    const countryList: EuComparisonEntry[] = COUNTRIES_LIST.filter((c) => c.code !== 'U2').map(
+      (c) => ({
         code: c.code,
         name: c.name,
-        value: val,
-      };
-    });
+        value: extractEntryVal(c.code),
+      })
+    );
 
-    const withValues = list.filter((item) => isFiniteNum(item.value));
-    const withoutValues = list.filter((item) => !isFiniteNum(item.value));
-    if (activeSubTab === 'rates') {
-      withValues.sort((a, b) => (a.value ?? 0) - (b.value ?? 0));
-    } else {
-      withValues.sort((a, b) => (b.value ?? 0) - (a.value ?? 0));
+    const withValues = countryList.filter((item) => isFiniteNum(item.value));
+    const withoutValues = countryList.filter((item) => !isFiniteNum(item.value));
+
+    const sortByMode = (a: EuComparisonEntry, b: EuComparisonEntry) =>
+      activeSubTab === 'rates'
+        ? (a.value ?? 0) - (b.value ?? 0)
+        : (b.value ?? 0) - (a.value ?? 0);
+
+    withValues.sort(sortByMode);
+
+    const u2Val = extractEntryVal('U2');
+    const aggregateEntry: EuComparisonEntry = {
+      code: 'U2',
+      name: 'Еврозона (средно)',
+      value: u2Val,
+      isAggregate: true,
+    };
+
+    const mergedWithValues = [...withValues];
+    if (isFiniteNum(u2Val)) {
+      mergedWithValues.push(aggregateEntry);
+      mergedWithValues.sort(sortByMode);
     }
-    return [...withValues, ...withoutValues];
+
+    const mergedWithoutValues = !isFiniteNum(u2Val)
+      ? [...withoutValues, aggregateEntry]
+      : withoutValues;
+
+    return {
+      euCrossSectionData: [...mergedWithValues, ...mergedWithoutValues],
+      rankedEntries: withValues,
+      eurozoneAverage: isFiniteNum(u2Val) ? u2Val : null,
+    };
   }, [
     activeRow,
     activeSubTab,
@@ -745,6 +782,8 @@ export default function MortgageRates({
     selectedRateMetric,
     selectedVolumeMetric,
   ]);
+
+  void eurozoneAverage;
 
   const countriesWithCurrentValues = useMemo<EditorialCountryItem[]>(() => {
     const valByCode = new Map<string, number | null>(
@@ -766,13 +805,8 @@ export default function MortgageRates({
     });
   }, [euCrossSectionData, activeSubTab]);
 
-  const rankedEntries = useMemo(
-    () => euCrossSectionData.filter((item) => isFiniteNum(item.value)),
-    [euCrossSectionData]
-  );
-
   const euRank = useMemo<number | null>(() => {
-    if (rankedEntries.length === 0) return null;
+    if (selectedCountry === 'U2' || rankedEntries.length === 0) return null;
     const index = rankedEntries.findIndex((item) => item.code === selectedCountry);
     return index >= 0 ? index + 1 : null;
   }, [rankedEntries, selectedCountry]);
@@ -780,6 +814,11 @@ export default function MortgageRates({
   const totalCountries = rankedEntries.length;
 
   const rankDescription = useMemo(() => {
+    if (selectedCountry === 'U2') {
+      return totalCountries > 0
+        ? `Агрегат за ${totalCountries} държави в еврозоната`
+        : 'Няма данни';
+    }
     if (euRank === null || totalCountries === 0) {
       return 'Няма данни за класация';
     }
@@ -787,10 +826,10 @@ export default function MortgageRates({
       return `По месечен обем (${getShortVolumeLabel(selectedVolumeMetric)})`;
     }
     const third = Math.ceil(totalCountries / 3);
-    if (euRank <= third) return 'Сред най-ниските лихви в ЕС';
-    if (euRank <= third * 2) return 'В средния диапазон за ЕС';
-    return 'Сред най-високите лихви в ЕС';
-  }, [activeSubTab, selectedVolumeMetric, euRank, totalCountries]);
+    if (euRank <= third) return 'Сред най-ниските в еврозоната';
+    if (euRank <= third * 2) return 'В средния диапазон за еврозоната';
+    return 'Сред най-високите в еврозоната';
+  }, [selectedCountry, activeSubTab, selectedVolumeMetric, euRank, totalCountries]);
 
   // Time-series X domain & ticks
   const xDomain = useMemo<[number, number]>(() => {
@@ -1116,11 +1155,13 @@ export default function MortgageRates({
         return `${selectedCountryName}: няма налични данни за избрания период и фиксация.`;
       }
       const rankPart =
-        euRank !== null && totalCountries > 0
-          ? `${selectedCountryName} е на позиция № ${euRank} от ${totalCountries} в ЕС (${getFixationLabel(
-              selectedFixation
-            )})`
-          : `${selectedCountryName} (${getFixationLabel(selectedFixation)})`;
+        selectedCountry === 'U2'
+          ? `Средно ниво за еврозоната (${getFixationLabel(selectedFixation)})`
+          : euRank !== null && totalCountries > 0
+            ? `${selectedCountryName} е на позиция № ${euRank} от ${totalCountries} в еврозоната (${getFixationLabel(
+                selectedFixation
+              )})`
+            : `${selectedCountryName} (${getFixationLabel(selectedFixation)})`;
       const aprcPart =
         currentAprc !== null ? `ГПР ${formatDecimal(currentAprc, 2)}%` : 'ГПР —';
       const costPart =
@@ -1215,8 +1256,11 @@ export default function MortgageRates({
     [euCrossSectionData]
   );
 
-  // EU Rank segments (N = totalCountries)
+  // Eurozone rank segments (N = totalCountries)
   const rankBarSegments = useMemo(() => {
+    if (selectedCountry === 'U2') {
+      return <DeltaText staticText="Среден агрегат" />;
+    }
     if (euRank === null || totalCountries <= 0) {
       return <DeltaText staticText="Няма данни" />;
     }
@@ -1409,7 +1453,7 @@ export default function MortgageRates({
               description="Включва лихви, такси, комисиони и застраховки"
             />
             <FigureCell
-              label="Позиция в ЕС"
+              label="Позиция в еврозоната"
               swatchColor={EDITORIAL_CHART_COLORS.seriesNeutral}
               value={euRank !== null ? `№ ${euRank}` : '—'}
               unit={euRank !== null ? ` от ${totalCountries}` : undefined}
@@ -1481,7 +1525,7 @@ export default function MortgageRates({
               description="Относителен дял на плаващата лихва в новия бизнес"
             />
             <FigureCell
-              label="Позиция в ЕС"
+              label="Позиция в еврозоната"
               swatchColor={EDITORIAL_CHART_COLORS.seriesNeutral}
               value={euRank !== null ? `№ ${euRank}` : '—'}
               unit={euRank !== null ? ` от ${totalCountries}` : undefined}
@@ -1492,19 +1536,19 @@ export default function MortgageRates({
         )}
       </FigureRow>
 
-      {/* 4. Chart Panel (Trend vs EU Comparison) */}
+      {/* 4. Chart Panel (Trend vs Eurozone Comparison) */}
       <ChartPanel
         ariaLabel={
           chartViewMode === 'trend'
             ? 'Историческа графика'
-            : 'Сравнение между държавите в ЕС'
+            : 'Сравнение между държавите в еврозоната'
         }
         title={
           chartViewMode === 'trend'
             ? activeSubTab === 'rates'
               ? 'Исторически тренд'
               : 'Кредитни обеми във времето'
-            : 'Сравнение в ЕС'
+            : 'Сравнение в еврозоната'
         }
         legendSlot={
           <SegmentedControl
@@ -1531,7 +1575,7 @@ export default function MortgageRates({
             <LegendPills items={rateLegendItems} onToggle={handleToggleRateLegend} />
           ) : chartViewMode === 'eu_comparison' && activeSubTab === 'rates' ? (
             <SegmentedControl
-              ariaLabel="Показател за сравнение в ЕС"
+              ariaLabel="Показател за сравнение в еврозоната"
               options={EU_METRIC_OPTIONS}
               selectedId={activeEuMetricId}
               onSelect={handleEuMetricSelect}
@@ -1555,6 +1599,9 @@ export default function MortgageRates({
               }}
               unit={activeSubTab === 'rates' ? '%' : ' млн. €'}
               decimals={activeSubTab === 'rates' ? 2 : 1}
+              ariaLabel="Сравнение между държавите в еврозоната"
+              otherLegendLabel="Останали държави в еврозоната"
+              aggregateLegendLabel="Еврозона (средно)"
             />
           ) : (
             <div
