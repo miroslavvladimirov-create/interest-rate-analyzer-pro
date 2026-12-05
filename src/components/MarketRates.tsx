@@ -33,7 +33,6 @@ import {
   EDITORIAL_AXIS_TICK_STYLE,
   EditorialChartTooltip,
   EditorialChartBox,
-  computeEvenYAxis,
   formatAxisPercent,
   type EditorialTooltipSeriesConfig,
 } from './editorial/chartTheme';
@@ -498,12 +497,7 @@ export default function MarketRates({
 
   const { yDomain, yTicks } = useMemo(() => {
     if (chartData.length === 0) {
-      return computeEvenYAxis(NaN, NaN, {
-        includeZero: true,
-        minSpan: 2,
-        maxTicks: 8,
-        defaultDomain: [-1, 5],
-      });
+      return { yDomain: [-1, 5] as [number, number], yTicks: [-1, 0, 1, 2, 3, 4, 5] };
     }
     let minVal = Infinity;
     let maxVal = -Infinity;
@@ -521,13 +515,47 @@ export default function MarketRates({
       }
     }
 
-    return computeEvenYAxis(minVal, maxVal, {
-      includeZero: timeframe === 'all',
-      allowHalfStep: timeframe !== 'all',
-      minSpan: timeframe !== 'all' ? 1.5 : 2,
-      maxTicks: 8,
-      defaultDomain: [-1, 5],
-    });
+    if (!Number.isFinite(minVal) || !Number.isFinite(maxVal)) {
+      minVal = 0;
+      maxVal = 4;
+    }
+
+    if (timeframe === 'all' && minVal > 0) {
+      minVal = 0;
+    }
+
+    const rawSpan = maxVal - minVal;
+    if (timeframe !== 'all' && rawSpan <= 2.2) {
+      let lo = Math.floor(minVal * 2) / 2;
+      let hi = Math.ceil(maxVal * 2) / 2;
+      if (hi - lo < 1.5) {
+        lo = Math.floor((minVal - 0.25) * 2) / 2;
+        hi = lo + 1.5;
+      }
+      const ticks: number[] = [];
+      for (let v = lo; v <= hi + 0.001; v += 0.5) {
+        ticks.push(Number(v.toFixed(2)));
+      }
+      if (lo <= 0 && hi >= 0 && !ticks.includes(0)) {
+        ticks.push(0);
+        ticks.sort((a, b) => a - b);
+      }
+      return { yDomain: [lo, hi] as [number, number], yTicks: ticks };
+    }
+
+    const lo = Math.floor(minVal);
+    let hi = Math.ceil(maxVal);
+    if (hi - lo < 2) hi = lo + 2;
+    const step = hi - lo > 8 ? 2 : 1;
+    const ticks: number[] = [];
+    for (let v = lo; v <= hi; v += step) {
+      ticks.push(v);
+    }
+    if (lo <= 0 && hi >= 0 && !ticks.includes(0)) {
+      ticks.push(0);
+      ticks.sort((a, b) => a - b);
+    }
+    return { yDomain: [lo, hi] as [number, number], yTicks: ticks };
   }, [chartData, tenorDataKey, showEuribor, showEstr, timeframe]);
 
   const selectedChartX = useMemo<number | null>(() => {
@@ -645,14 +673,15 @@ export default function MarketRates({
     window.setTimeout(() => setCopied(false), 2000);
   };
 
-  // Dynamic narrative analysis (unchanged generator, with context { activeDate, focusArea })
+  // Dynamic narrative analysis (passes active maturity via context)
   const analysisParagraphs = useMemo(
     () =>
       generateDynamicAnalysis(displayData, 'market', {
         activeDate,
         focusArea: 'Еврозона',
+        maturity: selectedMaturity,
       }),
-    [displayData, activeDate]
+    [displayData, activeDate, selectedMaturity]
   );
 
   return (

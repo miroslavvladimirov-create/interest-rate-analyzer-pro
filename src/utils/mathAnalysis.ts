@@ -6,6 +6,7 @@
 export interface AnalysisContext {
   activeDate?: string;
   focusArea?: string;
+  maturity?: '1m' | '3m' | '6m' | '12m';
 }
 
 const MONTHS_BG_LOWER = [
@@ -195,6 +196,33 @@ export function getHistoricalPoints(
   return { latest, prevRecord, prevMonth, prevYear };
 }
 
+// Helper to normalize trailing punctuation without altering template wording
+function cleanDoublePeriods(text: string): string {
+  return text.replace(/\.{2,}/g, '.');
+}
+
+function resolveMarketMaturityValue(
+  row: any,
+  maturity: '1m' | '3m' | '6m' | '12m'
+): number | null {
+  if (!row) return null;
+  let raw: unknown;
+  switch (maturity) {
+    case '1m':
+      raw = row.euribor1m;
+      break;
+    case '6m':
+      raw = row.euribor6m;
+      break;
+    case '12m':
+      raw = row.euribor12m ?? row.euribor1y;
+      break;
+    default:
+      raw = row.euribor3m;
+  }
+  return typeof raw === 'number' && !isNaN(raw) ? raw : null;
+}
+
 /**
  * Generates a two-paragraph Bulgarian analysis based on the statistical calculation of the datasets.
  */
@@ -212,18 +240,29 @@ export function generateDynamicAnalysis(
     return [
       'Няма налични данни за анализ. Моля, въведете или качете файл с данни в панела за управление.',
       'Асистентът на MV Consult изисква исторически данни за изчисляване на спредове и Z-score отклонения.',
-    ];
+    ].map(cleanDoublePeriods);
   }
 
+  const marketMaturity = context?.maturity ?? '3m';
+  const sourceData =
+    type === 'market'
+      ? data.map((row) => ({
+          ...row,
+          _activeEuribor: resolveMarketMaturityValue(row, marketMaturity),
+        }))
+      : data;
+
   const valueKey =
-    type === 'ecb' ? 'mro' : type === 'market' ? 'euribor3m' : undefined;
+    type === 'ecb' ? 'mro' : type === 'market' ? '_activeEuribor' : undefined;
   const { latest, prevRecord, prevMonth, prevYear } = getHistoricalPoints(
-    data,
+    sourceData,
     valueKey,
     context?.activeDate
   );
   if (!latest) {
-    return ['Недостатъчно данни за изчисления.', 'Моля, проверете периода.'];
+    return ['Недостатъчно данни за изчисления.', 'Моля, проверете периода.'].map(
+      cleanDoublePeriods
+    );
   }
 
   const dateObj = parseCalendarDate(latest.date);
@@ -289,58 +328,79 @@ export function generateDynamicAnalysis(
       spreadMroDfr
     )} п.п., а ширината на коридора DFR–MLF е ${corridorWidthBps} б.т. Овърнайт лихвите на паричния пазар в еврозоната обикновено се движат в рамките на този коридор.`;
 
-    return [p1, p2];
+    return [p1, p2].map(cleanDoublePeriods);
   }
 
   if (type === 'market') {
-    const euriborValues = data
-      .map((d) => d.euribor3m)
-      .filter((v): v is number => v !== null && v !== undefined);
-    const currentEur = latest.euribor3m ?? 0;
-    const currentEstr = latest.estr ?? 0;
+    const maturityUpper = marketMaturity.toUpperCase();
+    const euriborValues = sourceData
+      .map((d) => d._activeEuribor)
+      .filter((v): v is number => typeof v === 'number' && !isNaN(v));
+    const currentEur = latest._activeEuribor ?? 0;
 
     const meanEur = getMean(euriborValues);
     const stdDevEur = getStdDev(euriborValues, meanEur);
     const zScore = stdDevEur > 0 ? (currentEur - meanEur) / stdDevEur : 0;
 
-    const momChange =
-      prevMonth && prevMonth.euribor3m !== null
-        ? currentEur - prevMonth.euribor3m
-        : 0;
-    const spread = currentEur - currentEstr;
+    const hasPrevMonth =
+      prevMonth &&
+      typeof prevMonth._activeEuribor === 'number' &&
+      !isNaN(prevMonth._activeEuribor);
+    const momChange = hasPrevMonth ? currentEur - prevMonth._activeEuribor : 0;
+    const momRounded = Math.round(momChange * 100) / 100;
 
     const momClause =
-      Math.abs(momChange) <= 0.0005
-        ? 'застой'
-        : momChange > 0
-          ? `ръст с ${formatNum(momChange)} п.п.`
-          : `корекция надолу с ${formatNum(Math.abs(momChange))} п.п.`;
+      !hasPrevMonth || momRounded === 0
+        ? 'без промяна'
+        : momRounded > 0
+          ? `с +${formatNum(momRounded)} п.п.`
+          : `с \u2212${formatNum(Math.abs(momRounded))} п.п.`;
 
-    let yoyPart = '';
-    if (prevYear && typeof prevYear.euribor3m === 'number') {
-      const yoyChange = currentEur - prevYear.euribor3m;
+    let yoySegment = '';
+    if (prevYear && typeof prevYear._activeEuribor === 'number' && !isNaN(prevYear._activeEuribor)) {
+      const yoyChange = currentEur - prevYear._activeEuribor;
+      const yoyRounded = Math.round(yoyChange * 100) / 100;
       const yoyClause =
-        Math.abs(yoyChange) <= 0.0005
-          ? 'сходно равнище'
-          : yoyChange > 0
-            ? `нарастване с ${formatNum(yoyChange)} п.п.`
-            : `свиване с ${formatNum(Math.abs(yoyChange))} п.п.`;
-      yoyPart = `, докато на годишна база се регистрира ${yoyClause}`;
+        yoyRounded === 0
+          ? 'без промяна'
+          : yoyRounded > 0
+            ? `по-висок с ${formatNum(yoyRounded)} п.п.`
+            : `по-нисък с ${formatNum(Math.abs(yoyRounded))} п.п.`;
+      yoySegment = ` и ${yoyClause} спрямо 12 месеца по-рано`;
     }
 
-    const p1 = `На пазарния фронт, референтният индекс EURIBOR 3M се позиционира на нива от ${formatNum(
+    const monthYearStr = formatMonthYearLowerBg(latest.date);
+
+    const p1 = `През ${monthYearStr} г. Euribor ${maturityUpper} е ${formatNum(
       currentEur
-    )}% към ${formattedDate}. Месечната промяна показва ${momClause}${yoyPart}. Този пазарен показател ${interpretZScore(
+    )}%, ${momClause} спрямо предходния месец${yoySegment}. Спрямо историята на серията нивото е ${classifyZScoreLevel(
       zScore
-    )} (Z-score: ${zScore.toFixed(2)}), отразявайки очакванията на финансовите институции за лихвения цикъл.`;
+    )} (Z-score: ${formatNum(zScore)}).`;
 
-    const p2 = `Индикаторът отчита разлика (спред) спрямо овърнайт безрисковата лихва €STR (${formatNum(
+    if (typeof latest.estr !== 'number' || isNaN(latest.estr)) {
+      return [p1].map(cleanDoublePeriods);
+    }
+
+    const currentEstr = latest.estr;
+    const spreadBps = Math.round((currentEur - currentEstr) * 100);
+    const spreadStr =
+      spreadBps > 0
+        ? `+${spreadBps}`
+        : spreadBps < 0
+          ? `\u2212${Math.abs(spreadBps)}`
+          : '0';
+    const relation =
+      spreadBps > 0
+        ? `Euribor ${maturityUpper} е над €STR`
+        : spreadBps < 0
+          ? `Euribor ${maturityUpper} е под €STR`
+          : `Euribor ${maturityUpper} е на нивото на €STR`;
+
+    const p2 = `Разликата спрямо овърнайт лихвата €STR (${formatNum(
       currentEstr
-    )}%) в размер на ${formatNum(
-      spread
-    )} п.п. Този марж измерва ликвидната премия и кредитния риск в междубанковия сегмент. Положителният спред отразява естествената пазарна надбавка за срочност над овърнайт ликвидността, предоставяйки стабилна котва за ценообразуване на кредитни продукти в еврозоната.`;
+    )}%) е ${spreadStr} б.т. — ${relation}. Тази разлика включва надбавката за срочност и кредитния риск в междубанковия пазар.`;
 
-    return [p1, p2];
+    return [p1, p2].map(cleanDoublePeriods);
   }
 
   if (type === 'mortgages') {
@@ -396,21 +456,23 @@ export function generateDynamicAnalysis(
       spread
     )} процентни пункта над чистата лихва. Този марж описва средната тежест на банковите такси, комисиони и застраховки${areaSuffix}. Ниската стойност на спреда свидетелства за висока прозрачност при кредитирането и остра конкуренция между основните търговски банки.`;
 
-    return [p1, p2];
+    return [p1, p2].map(cleanDoublePeriods);
   }
 
   // Dashboard Fallbacks (when viewing dynamic aggregates on front/back)
   if (type === 'dashboard_mortgage') {
     const p1 = `Към текущия анализиран период общият обем на жилищното ипотечно кредитиране достига стабилни нива от 51,20 млн. €, разпределени по 500 индивидуални договора. Това прави среден размер на отпуснат кредит от 102 419 €, което показва здравословна активност в покупката на недвижими имоти в големите градски центрове.`;
     const p2 = `Средният договорен лихвен процент се фиксира на нива от 2,62% с ГПР от 2,91%. Спредът от едва 0,29 п.п. индикира минимални допълнителни разходи по обслужването на кредитите, подкрепяйки водещата позиция на ипотечния сектор като основен стълб в кредитното портфолио с дял над 76,6%.`;
-    return [p1, p2];
+    return [p1, p2].map(cleanDoublePeriods);
   }
 
   if (type === 'dashboard_consumer') {
     const p1 = `Потребителското кредитиране се характеризира с общ обем от 6,21 млн. € и 219 транзакции за отчетния период. Средният размер на отпуснатите потребителски средства възлиза на 28 386 €, което е типично за финансиране на текущи нужди, ремонти и консолидация на задължения в българските домакинства.`;
     const p2 = `Средният лихвен процент е по-висок поради необезпечения характер на заемите и възлиза на 7,50% при ГПР от 8,50%. Спредът от 1,00 процентен пункт отразява заложените от банките рискови премии и такси за обработка. Този сегмент генерира по-висока доходност за банковата система при по-високи нива на пазарен риск.`;
-    return [p1, p2];
+    return [p1, p2].map(cleanDoublePeriods);
   }
 
-  return ['Непознат тип анализ.', 'Моля, въведете коректна конфигурация.'];
+  return ['Непознат тип анализ.', 'Моля, въведете коректна конфигурация.'].map(
+    cleanDoublePeriods
+  );
 }
