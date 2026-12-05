@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import {
   formatDecimal,
   formatDateDdMmYyyy,
@@ -210,6 +210,93 @@ export function EditorialChartTooltip({
           {extraFooter(rowData)}
         </div>
       )}
+    </div>
+  );
+}
+
+export interface EditorialChartBoxProps {
+  height?: number;
+  children: (width: number, height: number) => ReactNode;
+}
+
+/**
+ * Deterministic chart size container for Recharts 3:
+ * Measures exact pixel width synchronously via useLayoutEffect + ResizeObserver
+ * (without ResponsiveContainer's initial -1x-1 render or throttle race) so charts
+ * never mount blank on initial load or rapid viewport changes.
+ */
+export function EditorialChartBox({
+  height = 360,
+  children,
+}: EditorialChartBoxProps) {
+  const boxRef = useRef<HTMLDivElement | null>(null);
+  const [measuredWidth, setMeasuredWidth] = useState<number>(() => {
+    if (typeof window === 'undefined') return 800;
+    const vw = window.innerWidth || 1240;
+    const containerPad = vw <= 640 ? 60 : 92;
+    return Math.max(260, Math.min(vw, 1240) - containerPad);
+  });
+
+  useLayoutEffect(() => {
+    const el = boxRef.current;
+    if (!el) return;
+
+    const measure = () => {
+      const w = Math.round(el.getBoundingClientRect().width || el.clientWidth || 0);
+      if (w > 0) {
+        setMeasuredWidth((prev) => (prev === w ? prev : w));
+      }
+    };
+
+    measure();
+    const rafId = window.requestAnimationFrame(measure);
+
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(() => measure());
+      ro.observe(el);
+      if (document.documentElement) {
+        ro.observe(document.documentElement);
+      }
+    }
+
+    window.addEventListener('resize', measure);
+    window.addEventListener('load', measure);
+    if (document.fonts?.ready) {
+      document.fonts.ready.then(() => measure()).catch(() => {});
+    }
+
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      if (ro) ro.disconnect();
+      window.removeEventListener('resize', measure);
+      window.removeEventListener('load', measure);
+    };
+  }, []);
+
+  useEffect(() => {
+    const el = boxRef.current;
+    if (!el) return;
+    const timer = window.setTimeout(() => {
+      const w = Math.round(el.getBoundingClientRect().width || el.clientWidth || 0);
+      if (w > 0) {
+        setMeasuredWidth((prev) => (prev === w ? prev : w));
+      }
+    }, 120);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  return (
+    <div
+      ref={boxRef}
+      style={{
+        width: '100%',
+        height: `${height}px`,
+        minWidth: 0,
+        position: 'relative',
+      }}
+    >
+      {measuredWidth > 0 ? children(measuredWidth, height) : null}
     </div>
   );
 }

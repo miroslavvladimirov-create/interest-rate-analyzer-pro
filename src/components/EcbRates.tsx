@@ -8,7 +8,6 @@ import {
   CartesianGrid,
   Tooltip,
   ReferenceLine,
-  ResponsiveContainer,
 } from 'recharts';
 import { useTranslation } from 'react-i18next';
 import { generateDynamicAnalysis } from '../utils/mathAnalysis';
@@ -38,6 +37,7 @@ import {
   EDITORIAL_GRID_PROPS,
   EDITORIAL_AXIS_TICK_STYLE,
   EditorialChartTooltip,
+  EditorialChartBox,
   formatAxisPercent,
   type EditorialTooltipSeriesConfig,
 } from './editorial/chartTheme';
@@ -82,8 +82,24 @@ interface PolicyPhaseSpan {
   kind: PolicyPhaseKind;
 }
 
+function normalizeIsoDateStr(raw: string): string {
+  const trimmed = String(raw || '').trim();
+  const base = trimmed.includes('T') ? trimmed.split('T')[0] : trimmed;
+  if (/^\d{4}-\d{2}$/.test(base)) return `${base}-01`;
+  return base;
+}
+
+function isFiniteNum(v: unknown): v is number {
+  return typeof v === 'number' && Number.isFinite(v);
+}
+
 function dateToUtcMs(dateStr: string): number {
-  return new Date(`${dateStr}T00:00:00Z`).getTime();
+  const norm = normalizeIsoDateStr(dateStr);
+  const parts = norm.split('-').map(Number);
+  if (parts.length === 3 && parts.every((n) => Number.isFinite(n))) {
+    return Date.UTC(parts[0], parts[1] - 1, parts[2]);
+  }
+  return new Date(`${norm}T00:00:00Z`).getTime();
 }
 
 function formatTsAxisLabel(ts: number, period: string): string {
@@ -333,7 +349,20 @@ export default function EcbRates({
   const chronologicalData = useMemo(() => {
     if (!displayData || displayData.length === 0) return [];
     return [...displayData]
-      .filter((r) => r && r.date)
+      .filter(
+        (r) =>
+          r &&
+          r.date &&
+          Number.isFinite(dateToUtcMs(String(r.date))) &&
+          (isFiniteNum(r.dfr) || isFiniteNum(r.mro) || isFiniteNum(r.mlf))
+      )
+      .map((r) => ({
+        ...r,
+        date: normalizeIsoDateStr(String(r.date)),
+        dfr: isFiniteNum(r.dfr) ? r.dfr : null,
+        mro: isFiniteNum(r.mro) ? r.mro : null,
+        mlf: isFiniteNum(r.mlf) ? r.mlf : null,
+      }))
       .sort((a, b) => String(a.date).localeCompare(String(b.date)));
   }, [displayData]);
 
@@ -504,14 +533,19 @@ export default function EcbRates({
   // Chart data enriched with numeric UTC timestamp (`ts`) for true time-proportional X-axis
   // and `corridorRange` [dfr, mlf] for Recharts 3 range Area
   const chartData = useMemo(() => {
-    const base = filteredData.map((item) => ({
-      ...item,
-      ts: dateToUtcMs(String(item.date)),
-      corridorRange:
-        typeof item.dfr === 'number' && typeof item.mlf === 'number'
-          ? [item.dfr, item.mlf]
-          : null,
-    }));
+    const base = filteredData
+      .map((item) => {
+        const ts = dateToUtcMs(String(item.date));
+        return {
+          ...item,
+          ts,
+          corridorRange:
+            isFiniteNum(item.dfr) && isFiniteNum(item.mlf)
+              ? [item.dfr, item.mlf]
+              : null,
+        };
+      })
+      .filter((item) => Number.isFinite(item.ts));
 
     if (base.length > 0) {
       const last = base[base.length - 1];
@@ -883,9 +917,11 @@ export default function EcbRates({
         captionLeft="Засенчено синьо: коридор DFR–MLF. Лентата отгоре: фази на паричната политика."
         sourceRight={`Източник: ECB Data Portal · към ${formatDateDdMmYyyy(activeDate)}`}
       >
-        <div style={{ width: '100%', height: '360px' }}>
-          <ResponsiveContainer width="100%" height="100%">
+        <EditorialChartBox height={360}>
+          {(chartWidth, chartHeight) => (
             <ComposedChart
+              width={chartWidth}
+              height={chartHeight}
               data={chartData}
               margin={{ top: 10, right: 12, left: 4, bottom: 6 }}
             >
@@ -1033,8 +1069,8 @@ export default function EcbRates({
                 />
               )}
             </ComposedChart>
-          </ResponsiveContainer>
-        </div>
+          )}
+        </EditorialChartBox>
       </ChartPanel>
 
       {/* 4 & 5. Two-Column Editorial Analysis + Governing Council Decision List */}

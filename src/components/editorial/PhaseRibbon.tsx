@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { formatMonthYearBg } from '../../utils/formatDisplay';
 
 export type PolicyPhaseKind = 'tightening' | 'easing' | 'negative';
@@ -45,34 +45,57 @@ export default function PhaseRibbon({
   rightOffsetPx = 33,
 }: PhaseRibbonProps) {
   const trackRef = useRef<HTMLDivElement | null>(null);
-  const [trackWidth, setTrackWidth] = useState<number>(0);
+  const [trackWidth, setTrackWidth] = useState<number>(() => {
+    if (typeof window === 'undefined') return 720;
+    const vw = window.innerWidth || 1240;
+    const pad = vw <= 640 ? 32 : 64;
+    return Math.max(180, Math.min(vw, 1240) - pad - leftOffsetPx - rightOffsetPx);
+  });
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = trackRef.current;
     if (!el) return;
 
     const update = () => {
-      setTrackWidth(el.getBoundingClientRect().width);
+      const w = el.getBoundingClientRect().width || el.clientWidth || 0;
+      if (w > 0) {
+        setTrackWidth((prev) => (Math.abs(prev - w) < 0.5 ? prev : w));
+      }
     };
     update();
+    const rafId = window.requestAnimationFrame(update);
 
+    let ro: ResizeObserver | null = null;
     if (typeof ResizeObserver !== 'undefined') {
-      const ro = new ResizeObserver(() => update());
+      ro = new ResizeObserver(() => update());
       ro.observe(el);
-      return () => ro.disconnect();
-    } else {
-      window.addEventListener('resize', update);
-      return () => window.removeEventListener('resize', update);
+      if (document.documentElement) {
+        ro.observe(document.documentElement);
+      }
     }
-  }, []);
+
+    window.addEventListener('resize', update);
+    window.addEventListener('load', update);
+    if (document.fonts?.ready) {
+      document.fonts.ready.then(() => update()).catch(() => {});
+    }
+
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      if (ro) ro.disconnect();
+      window.removeEventListener('resize', update);
+      window.removeEventListener('load', update);
+    };
+  }, [leftOffsetPx, rightOffsetPx]);
 
   const [minTs, maxTs] = domain;
-  const totalSpan = Math.max(1, maxTs - minTs);
+  const domainValid = Number.isFinite(minTs) && Number.isFinite(maxTs) && maxTs > minTs;
+  const totalSpan = domainValid ? Math.max(1, maxTs - minTs) : 1;
 
   // Compute pixel geometry with exact 2px gap between touching/adjacent segments
   const computedSegments = (() => {
-    if (trackWidth <= 0 || segments.length === 0) return [];
+    if (!domainValid || trackWidth <= 0 || segments.length === 0) return [];
 
     const raw = segments.map((seg) => {
       const clampedStart = Math.max(minTs, Math.min(maxTs, seg.x1));
