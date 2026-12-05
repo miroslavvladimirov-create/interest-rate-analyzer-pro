@@ -393,36 +393,60 @@ export default function EcbRates({
       .sort((a, b) => String(a.date).localeCompare(String(b.date)));
   }, [displayData]);
 
-  // Filter data based on selected timeframe, carrying forward the active step-after rate at cutoff
+  // Filter data based on selected timeframe, prepending a synthetic first point on the window's
+  // start date carrying the last Governing Council decision strictly before the window so there is
+  // never a vertical jump on the left edge of the chart.
   const filteredData = useMemo(() => {
     if (chronologicalData.length === 0) return [];
     if (timeframe === 'all') return chronologicalData;
 
-    const latestDateStr = chronologicalData[chronologicalData.length - 1]?.date || '2026-06-19';
-    const refDate = new Date(`${latestDateStr}T00:00:00Z`);
+    const latestDateStr =
+      chronologicalData[chronologicalData.length - 1]?.date || '2026-06-19';
+    const refMs = dateToUtcMs(latestDateStr);
+    const refDate = new Date(refMs);
     let cutoffYear = refDate.getUTCFullYear();
 
     if (timeframe === '2y') cutoffYear -= 2;
     else if (timeframe === '3y') cutoffYear -= 3;
     else if (timeframe === '5y') cutoffYear -= 5;
 
-    const cutoffDateStr = `${cutoffYear}-${String(refDate.getUTCMonth() + 1).padStart(2, '0')}-${String(
-      refDate.getUTCDate()
-    ).padStart(2, '0')}`;
+    // Anchor window start to the 1st of the cutoff month; if a decision falls within 14 days
+    // of that boundary (e.g. Sept 18 right after Sept 16), ensure at least 16 days of flat lead-in
+    // so a rate change right near the cutoff never renders as a vertical drop glued to x = 0.
+    let windowStartMs = Date.UTC(cutoffYear, refDate.getUTCMonth(), 1);
+    const firstDecisionAfter = chronologicalData.find(
+      (item) => dateToUtcMs(item.date) > windowStartMs
+    );
+    const minLeadMs = 16 * 24 * 60 * 60 * 1000;
+    if (firstDecisionAfter) {
+      const firstAfterMs = dateToUtcMs(firstDecisionAfter.date);
+      if (firstAfterMs - windowStartMs < minLeadMs) {
+        windowStartMs = firstAfterMs - minLeadMs;
+      }
+    }
 
-    const withinWindow = chronologicalData.filter((item) => item.date >= cutoffDateStr);
+    const startDt = new Date(windowStartMs);
+    const windowStartStr = `${startDt.getUTCFullYear()}-${String(
+      startDt.getUTCMonth() + 1
+    ).padStart(2, '0')}-${String(startDt.getUTCDate()).padStart(2, '0')}`;
 
-    // Prepend synthetic anchor at cutoffDateStr carrying the effective step-after rate entering the window
-    if (withinWindow.length === 0 || withinWindow[0].date > cutoffDateStr) {
+    const withinWindow = chronologicalData.filter(
+      (item) => item.date >= windowStartStr
+    );
+
+    if (withinWindow.length === 0 || withinWindow[0].date > windowStartStr) {
       let priorRow: any = null;
       for (let i = chronologicalData.length - 1; i >= 0; i--) {
-        if (chronologicalData[i].date <= cutoffDateStr) {
+        if (chronologicalData[i].date < windowStartStr) {
           priorRow = chronologicalData[i];
           break;
         }
       }
       if (priorRow) {
-        return [{ ...priorRow, date: cutoffDateStr }, ...withinWindow];
+        return [
+          { ...priorRow, date: windowStartStr, isSyntheticAnchor: true },
+          ...withinWindow,
+        ];
       }
     }
 
