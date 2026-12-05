@@ -146,6 +146,10 @@
   box-shadow: none !important;
 }
 
+.theme-light input.le-country-search-input {
+  padding: 0 28px 0 32px !important;
+}
+
 .theme-light input[type="date"]:focus,
 .theme-light select:focus,
 .theme-light input[type="text"]:focus {
