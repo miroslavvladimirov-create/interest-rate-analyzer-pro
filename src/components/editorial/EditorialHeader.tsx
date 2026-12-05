@@ -70,7 +70,7 @@ export default function EditorialHeader({
           }}
         >
           {/* Brand Identity */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px 10px', minWidth: 0 }}>
             <span
               aria-hidden="true"
               style={{
@@ -108,6 +108,7 @@ export default function EditorialHeader({
                 fontWeight: 700,
                 letterSpacing: '0.12em',
                 color: 'var(--le-accent)',
+                whiteSpace: 'nowrap',
               }}
             >
               PRO
@@ -120,6 +121,7 @@ export default function EditorialHeader({
                 fontSize: '12px',
                 color: 'var(--le-text-muted)',
                 textDecoration: 'none',
+                whiteSpace: 'nowrap',
               }}
             >
               · MV Consult

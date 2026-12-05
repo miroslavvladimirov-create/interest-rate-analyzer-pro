@@ -1,14 +1,43 @@
 import { useState, useEffect, useMemo } from 'react';
-import { 
-  ComposedChart, Line, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer
+import {
+  ComposedChart,
+  Line,
+  Area,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  ReferenceLine,
+  ReferenceArea,
+  ResponsiveContainer,
 } from 'recharts';
-import { TrendingDown, TrendingUp, Calendar, AlertCircle } from 'lucide-react';
-import AiAnalysisPanel from './common/AiAnalysisPanel';
 import { useTranslation } from 'react-i18next';
-import MonthTimelineStepper from './ui/MonthTimelineStepper';
-import TwoTierSegmentedControl, { type SegmentOption } from './ui/TwoTierSegmentedControl';
-import FilterRail from './ui/FilterRail';
-import ModernKpiCard from './ui/ModernKpiCard';
+import { generateDynamicAnalysis } from '../utils/mathAnalysis';
+import {
+  formatDecimal,
+  formatPercent,
+  formatBasisPoints,
+  formatMonthYearBg,
+  formatDateDdMmYyyy,
+  getDeltaDirection,
+} from '../utils/formatDisplay';
+import ModuleLead, { EditorialDateStepper } from './editorial/ModuleLead';
+import { FigureRow, FigureCell } from './editorial/FigureRow';
+import DeltaText from './editorial/DeltaText';
+import LegendPills, { type LegendPillItem } from './editorial/LegendPills';
+import PeriodPills, { type PeriodPillOption } from './editorial/PeriodPills';
+import ChartPanel from './editorial/ChartPanel';
+import AnalysisBlock from './editorial/AnalysisBlock';
+import DecisionList, { type DecisionListItem } from './editorial/DecisionList';
+import {
+  EDITORIAL_CHART_COLORS,
+  EDITORIAL_STROKE,
+  EDITORIAL_GRID_PROPS,
+  EDITORIAL_AXIS_TICK_STYLE,
+  EditorialChartTooltip,
+  formatAxisPercent,
+  type EditorialTooltipSeriesConfig,
+} from './editorial/chartTheme';
 
 // Authentic ECB interest rate historical dataset as fallback
 const mockEcbHistory = [
@@ -33,27 +62,209 @@ const mockEcbHistory = [
   { date: '2026-06-17', dfr: 2.25, mro: 2.40, mlf: 2.65 },
 ];
 
-export default function EcbRates({ 
-  ratesData, 
-  setRatesData, 
-  onAskAi 
-}: { 
-  ratesData: any[], 
-  setRatesData: React.Dispatch<React.SetStateAction<any[]>>, 
-  onAskAi?: (query: string) => void 
+interface EcbDecisionRecord {
+  date: string;
+  dfr: number | null;
+  mro: number | null;
+  mlf: number | null;
+  prevDfr: number | null;
+  prevMro: number | null;
+  prevMlf: number | null;
+}
+
+interface PolicyPhaseSpan {
+  startDate: string;
+  endDate: string;
+  label: string;
+}
+
+interface VisiblePolicyPhase {
+  x1: number;
+  x2: number;
+  label: string;
+}
+
+function dateToUtcMs(dateStr: string): number {
+  return new Date(`${dateStr}T00:00:00Z`).getTime();
+}
+
+function formatTsAxisLabel(ts: number, period: string): string {
+  const d = new Date(ts);
+  if (Number.isNaN(d.getTime())) return '';
+  const year = d.getUTCFullYear();
+  if (period === '1y' || period === '2y') {
+    const month = String(d.getUTCMonth() + 1).padStart(2, '0');
+    return `${month}.${year}`;
+  }
+  return String(year);
+}
+
+/**
+ * Pure data-driven computation of monetary policy phases (DESIGN-SPEC §4 & Step 4.3):
+ * 1. Negative DFR (< 0) -> "Отрицателни лихви"
+ * 2. Consecutive series of >= 2 non-negative DFR hikes -> "Затягане"
+ * 3. Consecutive series of >= 2 non-negative DFR cuts -> "Облекчаване"
+ * Phases are mutually exclusive so grey ReferenceAreas never stack or collide.
+ */
+function computePolicyPhasesFromData(
+  chronologicalRows: any[],
+  decisions: EcbDecisionRecord[]
+): PolicyPhaseSpan[] {
+  if (!chronologicalRows || chronologicalRows.length < 2) return [];
+
+  const spans: PolicyPhaseSpan[] = [];
+
+  // 1. Negative DFR spans
+  let negStart: string | null = null;
+  for (let i = 0; i < chronologicalRows.length; i++) {
+    const row = chronologicalRows[i];
+    const dfr = typeof row.dfr === 'number' ? row.dfr : null;
+    if (dfr !== null && dfr < 0) {
+      if (negStart === null) {
+        negStart = row.date;
+      }
+    } else if (negStart !== null) {
+      // Because ECB rates are step-after, the negative rate remains active right until this row's date
+      spans.push({
+        startDate: negStart,
+        endDate: row.date,
+        label: 'Отрицателни лихви',
+      });
+      negStart = null;
+    }
+  }
+  if (negStart !== null) {
+    const lastDate = chronologicalRows[chronologicalRows.length - 1]?.date;
+    if (lastDate && lastDate > negStart) {
+      spans.push({
+        startDate: negStart,
+        endDate: lastDate,
+        label: 'Отрицателни лихви',
+      });
+    }
+  }
+
+  // 2. Consecutive hike ("Затягане") and cut ("Облекчаване") cycles outside negative-DFR territory
+  let runStart: string | null = null;
+  let runEnd: string | null = null;
+  let runDir: 'hike' | 'cut' | null = null;
+  let runCount = 0;
+
+  const flushRun = () => {
+    if (runDir && runCount >= 2 && runStart && runEnd && runStart < runEnd) {
+      spans.push({
+        startDate: runStart,
+        endDate: runEnd,
+        label: runDir === 'hike' ? 'Затягане' : 'Облекчаване',
+      });
+    }
+    runStart = null;
+    runEnd = null;
+    runDir = null;
+    runCount = 0;
+  };
+
+  if (
+    decisions.length >= 2 &&
+    decisions[0].prevDfr === null &&
+    typeof decisions[0].dfr === 'number' &&
+    decisions[0].dfr >= 0 &&
+    typeof decisions[1].dfr === 'number' &&
+    decisions[1].dfr > decisions[0].dfr &&
+    decisions[0].dfr <= 0.001
+  ) {
+    runStart = decisions[0].date;
+    runEnd = decisions[0].date;
+    runDir = 'hike';
+    runCount = 1;
+  }
+
+  for (const d of decisions) {
+    if (typeof d.dfr !== 'number' || typeof d.prevDfr !== 'number') {
+      continue;
+    }
+    // Negative-DFR regime is already classified as "Отрицателни лихви"
+    if (d.dfr < 0) {
+      // If an easing cycle led directly into negative rates, close it cleanly at the boundary
+      if (runDir === 'cut' && runCount >= 2 && runStart) {
+        runEnd = d.date;
+      }
+      flushRun();
+      continue;
+    }
+
+    const diff = d.dfr - d.prevDfr;
+    if (Math.abs(diff) <= 0.0005) continue;
+
+    const dir: 'hike' | 'cut' = diff > 0 ? 'hike' : 'cut';
+    if (dir === runDir) {
+      runEnd = d.date;
+      runCount += 1;
+    } else {
+      flushRun();
+      runStart = d.date;
+      runEnd = d.date;
+      runDir = dir;
+      runCount = 1;
+    }
+  }
+  flushRun();
+
+  return spans;
+}
+
+const TOOLTIP_SERIES: EditorialTooltipSeriesConfig[] = [
+  {
+    dataKey: 'mlf',
+    label: 'Пределно кредитно (MLF)',
+    color: EDITORIAL_CHART_COLORS.series3,
+  },
+  {
+    dataKey: 'mro',
+    label: 'Основна лихва (MRO)',
+    color: EDITORIAL_CHART_COLORS.series1,
+  },
+  {
+    dataKey: 'dfr',
+    label: 'Депозитно улеснение (DFR)',
+    color: EDITORIAL_CHART_COLORS.series2,
+  },
+];
+
+export default function EcbRates({
+  ratesData,
+  setRatesData,
+  onAskAi,
+}: {
+  ratesData: any[];
+  setRatesData: React.Dispatch<React.SetStateAction<any[]>>;
+  onAskAi?: (query: string) => void;
 }) {
   const { t } = useTranslation();
-  const [, setLoading] = useState<boolean>(false); // No longer blocks rendering
+  void onAskAi;
+  const [, setLoading] = useState<boolean>(false);
   const [usingMock, setUsingMock] = useState<boolean>(ratesData.length === 0);
 
   // Fallback to mock data for instant display if cache is empty
   const displayData = ratesData.length > 0 ? ratesData : mockEcbHistory;
 
-  // Filter states
-  const [showMro, setShowMro] = useState<boolean>(true);
-  const [showDfr, setShowDfr] = useState<boolean>(true);
-  const [showMlf, setShowMlf] = useState<boolean>(true);
-  const [timeframe, setTimeframe] = useState<string>('all'); // 'all', '5y', '3y'
+  // Filter states (preserving URL params if present)
+  const [showMro, setShowMro] = useState<boolean>(() => {
+    const view = new URLSearchParams(window.location.search).get('view');
+    if (view === 'dfr' || view === 'mlf') return false;
+    return true;
+  });
+  const [showDfr, setShowDfr] = useState<boolean>(() => {
+    const view = new URLSearchParams(window.location.search).get('view');
+    if (view === 'mro' || view === 'mlf') return false;
+    return true;
+  });
+  const [showMlf, setShowMlf] = useState<boolean>(() => {
+    const view = new URLSearchParams(window.location.search).get('view');
+    if (view === 'dfr' || view === 'mro') return false;
+    return true;
+  });
+  const [timeframe, setTimeframe] = useState<string>('all'); // 'all', '5y', '3y', '2y'
 
   useEffect(() => {
     if (ratesData && ratesData.length > 0) {
@@ -73,7 +284,7 @@ export default function EcbRates({
           return;
         }
       } catch (e) {
-        console.error("Error parsing local rates data:", e);
+        console.error('Error parsing local rates data:', e);
       }
     }
 
@@ -81,90 +292,423 @@ export default function EcbRates({
     setLoading(false);
   }, [ratesData, setRatesData]);
 
-  // Filter data based on selected timeframe
-  const getFilteredData = () => {
-    if (displayData.length === 0) return [];
-    if (timeframe === 'all') return displayData;
+  // Sorted chronological copy for safe display computations (never mutates displayData)
+  const chronologicalData = useMemo(() => {
+    if (!displayData || displayData.length === 0) return [];
+    return [...displayData]
+      .filter((r) => r && r.date)
+      .sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  }, [displayData]);
 
-    const now = new Date('2026-06-19T00:00:00Z'); // Current context date
-    let cutoffYear = now.getFullYear();
+  // Filter data based on selected timeframe, carrying forward the active step-after rate at cutoff
+  const filteredData = useMemo(() => {
+    if (chronologicalData.length === 0) return [];
+    if (timeframe === 'all') return chronologicalData;
 
-    if (timeframe === '3y') cutoffYear -= 3;
+    const latestDateStr = chronologicalData[chronologicalData.length - 1]?.date || '2026-06-19';
+    const refDate = new Date(`${latestDateStr}T00:00:00Z`);
+    let cutoffYear = refDate.getUTCFullYear();
+
+    if (timeframe === '2y') cutoffYear -= 2;
+    else if (timeframe === '3y') cutoffYear -= 3;
     else if (timeframe === '5y') cutoffYear -= 5;
 
-    const cutoffDateStr = `${cutoffYear}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-    
-    return displayData.filter(item => item.date >= cutoffDateStr);
-  };
+    const cutoffDateStr = `${cutoffYear}-${String(refDate.getUTCMonth() + 1).padStart(2, '0')}-${String(
+      refDate.getUTCDate()
+    ).padStart(2, '0')}`;
 
-  const filteredData = getFilteredData();
+    const withinWindow = chronologicalData.filter((item) => item.date >= cutoffDateStr);
 
-  // Helper to format date string to Bulgarian format (DD.MM.YYYY)
-  const formatDateBg = (dateStr: string) => {
-    if (!dateStr) return '';
-    const parts = dateStr.split('-');
-    if (parts.length === 3) {
-      return `${parts[2]}.${parts[1]}.${parts[0]}`;
+    // Prepend synthetic anchor at cutoffDateStr carrying the effective step-after rate entering the window
+    if (withinWindow.length === 0 || withinWindow[0].date > cutoffDateStr) {
+      let priorRow: any = null;
+      for (let i = chronologicalData.length - 1; i >= 0; i--) {
+        if (chronologicalData[i].date <= cutoffDateStr) {
+          priorRow = chronologicalData[i];
+          break;
+        }
+      }
+      if (priorRow) {
+        return [{ ...priorRow, date: cutoffDateStr }, ...withinWindow];
+      }
     }
-    return dateStr;
-  };
 
-  // Get current rates (latest values in displayData)
-  const currentRates = displayData[displayData.length - 1];
+    return withinWindow;
+  }, [chronologicalData, timeframe]);
 
-  const [selectedDate, setSelectedDate] = useState<string>('');
-  const [selectedCategory, setSelectedCategory] = useState<string>('corridor');
+  // Extract all Governing Council rate-change decisions across the full chronological dataset
+  const allDecisions = useMemo<EcbDecisionRecord[]>(() => {
+    const rows: EcbDecisionRecord[] = [];
+    for (let i = 0; i < chronologicalData.length; i++) {
+      const cur = chronologicalData[i];
+      const prev = i > 0 ? chronologicalData[i - 1] : null;
+      const changed =
+        !prev ||
+        cur.dfr !== prev.dfr ||
+        cur.mro !== prev.mro ||
+        cur.mlf !== prev.mlf;
+      if (changed) {
+        rows.push({
+          date: cur.date,
+          dfr: typeof cur.dfr === 'number' ? cur.dfr : null,
+          mro: typeof cur.mro === 'number' ? cur.mro : null,
+          mlf: typeof cur.mlf === 'number' ? cur.mlf : null,
+          prevDfr: prev && typeof prev.dfr === 'number' ? prev.dfr : null,
+          prevMro: prev && typeof prev.mro === 'number' ? prev.mro : null,
+          prevMlf: prev && typeof prev.mlf === 'number' ? prev.mlf : null,
+        });
+      }
+    }
+    return rows;
+  }, [chronologicalData]);
 
-  const availableDates = useMemo(() => {
-    return filteredData.map(d => d.date);
+  const [selectedDate, setSelectedDate] = useState<string>(() => {
+    const paramDate = new URLSearchParams(window.location.search).get('date');
+    return paramDate || '';
+  });
+  const [selectedCategory, setSelectedCategory] = useState<string>(() => {
+    return new URLSearchParams(window.location.search).get('view') || 'corridor';
+  });
+
+  // Available decision dates for stepping (prev/next decision)
+  const decisionDates = useMemo(() => allDecisions.map((d) => d.date), [allDecisions]);
+
+  // Resolve active decision: if selectedDate matches or falls after a decision, pick that effective decision
+  const activeDecisionIndex = useMemo(() => {
+    if (allDecisions.length === 0) return -1;
+    if (!selectedDate) return allDecisions.length - 1;
+    const exactIdx = allDecisions.findIndex((d) => d.date === selectedDate);
+    if (exactIdx >= 0) return exactIdx;
+
+    // Find latest decision on or before selectedDate
+    for (let i = allDecisions.length - 1; i >= 0; i--) {
+      if (allDecisions[i].date <= selectedDate) return i;
+    }
+    return 0;
+  }, [allDecisions, selectedDate]);
+
+  const activeDecision =
+    activeDecisionIndex >= 0
+      ? allDecisions[activeDecisionIndex]
+      : {
+          date: '2026-06-17',
+          dfr: 2.25,
+          mro: 2.40,
+          mlf: 2.65,
+          prevDfr: 2.00,
+          prevMro: 2.15,
+          prevMlf: 2.40,
+        };
+
+  const activeDate = activeDecision.date;
+
+  // Deltas vs previous Governing Council decision
+  const dfrDelta =
+    activeDecision.dfr !== null && activeDecision.prevDfr !== null
+      ? activeDecision.dfr - activeDecision.prevDfr
+      : null;
+  const mroDelta =
+    activeDecision.mro !== null && activeDecision.prevMro !== null
+      ? activeDecision.mro - activeDecision.prevMro
+      : null;
+  const mlfDelta =
+    activeDecision.mlf !== null && activeDecision.prevMlf !== null
+      ? activeDecision.mlf - activeDecision.prevMlf
+      : null;
+
+  const corridorWidthBps =
+    activeDecision.mlf !== null && activeDecision.dfr !== null
+      ? Math.round((activeDecision.mlf - activeDecision.dfr) * 100)
+      : null;
+
+  const prevCorridorWidthBps =
+    activeDecision.prevMlf !== null && activeDecision.prevDfr !== null
+      ? Math.round((activeDecision.prevMlf - activeDecision.prevDfr) * 100)
+      : null;
+
+  const corridorWidthDeltaPp =
+    corridorWidthBps !== null && prevCorridorWidthBps !== null
+      ? (corridorWidthBps - prevCorridorWidthBps) / 100
+      : null;
+
+  // DFR vs 12 months earlier (step-after effective rate 1 year prior to activeDate)
+  const dfrYoyDiff = useMemo(() => {
+    if (activeDecision.dfr === null || chronologicalData.length === 0) return null;
+    const parts = activeDate.split('-');
+    if (parts.length < 3) return null;
+    const oneYearAgoStr = `${Number(parts[0]) - 1}-${parts[1]}-${parts[2]}`;
+
+    let effectivePriorDfr: number | null = null;
+    for (let i = chronologicalData.length - 1; i >= 0; i--) {
+      const r = chronologicalData[i];
+      if (r.date <= oneYearAgoStr && typeof r.dfr === 'number') {
+        effectivePriorDfr = r.dfr;
+        break;
+      }
+    }
+
+    if (effectivePriorDfr === null) return null;
+    return activeDecision.dfr - effectivePriorDfr;
+  }, [activeDecision.dfr, activeDate, chronologicalData]);
+
+  // Dynamic data-driven Lead Headline (Step 4.1)
+  const leadHeadline = useMemo(() => {
+    const valStr = formatDecimal(activeDecision.dfr);
+    const dir = getDeltaDirection(dfrDelta);
+    if (dir === 'up') {
+      return `ЕЦБ повиши депозитната лихва до ${valStr}%`;
+    }
+    if (dir === 'down') {
+      return `ЕЦБ понижи депозитната лихва до ${valStr}%`;
+    }
+    return `ЕЦБ запази депозитната лихва на ${valStr}%`;
+  }, [activeDecision.dfr, dfrDelta]);
+
+  // Chart data enriched with numeric UTC timestamp (`ts`) for true time-proportional X-axis
+  // and `corridorRange` [dfr, mlf] for Recharts 3 range Area
+  const chartData = useMemo(() => {
+    const base = filteredData.map((item) => ({
+      ...item,
+      ts: dateToUtcMs(String(item.date)),
+      corridorRange:
+        typeof item.dfr === 'number' && typeof item.mlf === 'number'
+          ? [item.dfr, item.mlf]
+          : null,
+    }));
+
+    if (base.length > 0) {
+      const last = base[base.length - 1];
+      const padMs = 45 * 24 * 60 * 60 * 1000;
+      base.push({
+        ...last,
+        ts: last.ts + padMs,
+      });
+    }
+
+    return base;
   }, [filteredData]);
 
-  const activeDate = selectedDate || (availableDates.length > 0 ? availableDates[availableDates.length - 1] : '2026-06-17');
+  const xDomain = useMemo<[number, number]>(() => {
+    if (chartData.length === 0) return [0, 1];
+    return [chartData[0].ts, chartData[chartData.length - 1].ts];
+  }, [chartData]);
 
-  const activeRates = useMemo(() => {
-    const found = filteredData.find(d => d.date === activeDate);
-    return found || currentRates;
-  }, [filteredData, activeDate, currentRates]);
+  const xTicks = useMemo<number[]>(() => {
+    if (chartData.length < 2) return [];
+    const [minTs, maxTs] = xDomain;
+    const startYear = new Date(minTs).getUTCFullYear();
+    const endYear = new Date(maxTs).getUTCFullYear();
+    const yearSpan = endYear - startYear;
 
-  const tier1Options: SegmentOption[] = useMemo(() => [
-    { id: 'corridor', label: 'Пълен коридор' },
-    { id: 'dfr', label: 'DFR (Депозитно)' },
-    { id: 'mro', label: 'MRO (Основно)' },
-    { id: 'mlf', label: 'MLF (Маргинално)' }
-  ], []);
-
-  const handleCategoryChange = (catId: string) => {
-    setSelectedCategory(catId);
-    if (catId === 'corridor') {
-      setShowMro(true);
-      setShowDfr(true);
-      setShowMlf(true);
-    } else if (catId === 'dfr') {
-      setShowDfr(true);
-      setShowMro(false);
-      setShowMlf(false);
-    } else if (catId === 'mro') {
-      setShowMro(true);
-      setShowDfr(false);
-      setShowMlf(false);
-    } else if (catId === 'mlf') {
-      setShowMlf(true);
-      setShowMro(false);
-      setShowDfr(false);
+    if (timeframe === '2y') {
+      const ticks: number[] = [];
+      let y = startYear;
+      let m = new Date(minTs).getUTCMonth();
+      // Align to quarter / half-year boundaries
+      m = Math.ceil(m / 6) * 6;
+      if (m >= 12) {
+        m = 0;
+        y += 1;
+      }
+      while (true) {
+        const t = Date.UTC(y, m, 1);
+        if (t > maxTs) break;
+        if (t >= minTs) ticks.push(t);
+        m += 6;
+        if (m >= 12) {
+          m -= 12;
+          y += 1;
+        }
+      }
+      return ticks;
     }
+
+    const stepYears = yearSpan > 18 ? 4 : yearSpan > 9 ? 2 : 1;
+    const firstTickYear = Math.ceil(startYear / stepYears) * stepYears;
+    const ticks: number[] = [];
+    for (let y = firstTickYear; y <= endYear; y += stepYears) {
+      const t = Date.UTC(y, 0, 1);
+      if (t >= minTs && t <= maxTs) {
+        ticks.push(t);
+      }
+    }
+    return ticks;
+  }, [chartData, xDomain, timeframe]);
+
+  // Y-axis domain rounded cleanly to integer percent bounds (like mock-ecb-rates.html)
+  const yDomain = useMemo<[number, number]>(() => {
+    if (chartData.length === 0) return [-1, 5];
+    let minVal = 0;
+    let maxVal = 4;
+    for (const row of chartData) {
+      if (showDfr && typeof row.dfr === 'number') {
+        minVal = Math.min(minVal, row.dfr);
+        maxVal = Math.max(maxVal, row.dfr);
+      }
+      if (showMro && typeof row.mro === 'number') {
+        minVal = Math.min(minVal, row.mro);
+        maxVal = Math.max(maxVal, row.mro);
+      }
+      if (showMlf && typeof row.mlf === 'number') {
+        minVal = Math.min(minVal, row.mlf);
+        maxVal = Math.max(maxVal, row.mlf);
+      }
+    }
+    const lo = Math.floor(minVal);
+    let hi = Math.ceil(maxVal);
+    if (hi - lo < 2) hi = lo + 2;
+    return [lo, hi];
+  }, [chartData, showDfr, showMro, showMlf]);
+
+  const yTicks = useMemo(() => {
+    const [lo, hi] = yDomain;
+    const ticks: number[] = [];
+    const step = hi - lo > 7 ? 2 : 1;
+    for (let v = lo; v <= hi; v += step) {
+      ticks.push(v);
+    }
+    if (!ticks.includes(0) && lo <= 0 && hi >= 0) {
+      ticks.push(0);
+      ticks.sort((a, b) => a - b);
+    }
+    return ticks;
+  }, [yDomain]);
+
+  // Compute policy phases from data and clip to visible chartData
+  const allPolicyPhases = useMemo(
+    () => computePolicyPhasesFromData(chronologicalData, allDecisions),
+    [chronologicalData, allDecisions]
+  );
+
+  const visiblePhases = useMemo<VisiblePolicyPhase[]>(() => {
+    if (chartData.length < 2) return [];
+    const [minTs, maxTs] = xDomain;
+    const result: VisiblePolicyPhase[] = [];
+
+    for (const span of allPolicyPhases) {
+      const x1 = Math.max(dateToUtcMs(span.startDate), minTs);
+      const x2 = Math.min(dateToUtcMs(span.endDate), maxTs);
+      // Require at least ~60 days visible width
+      if (x2 - x1 >= 60 * 24 * 60 * 60 * 1000) {
+        result.push({
+          x1,
+          x2,
+          label: span.label,
+        });
+      }
+    }
+
+    return result;
+  }, [allPolicyPhases, chartData, xDomain]);
+
+  // Find x timestamp in visible domain for the dashed selected decision marker
+  const selectedChartX = useMemo<number | null>(() => {
+    if (chartData.length === 0) return null;
+    const targetTs = dateToUtcMs(activeDate);
+    const [minTs, maxTs] = xDomain;
+    if (targetTs >= minTs && targetTs <= maxTs) {
+      return targetTs;
+    }
+    return null;
+  }, [chartData, activeDate, xDomain]);
+
+  // Existing AI narrative generator with identical input data as AiAnalysisPanel
+  const analysisParagraphs = useMemo(
+    () => generateDynamicAnalysis(displayData, 'ecb'),
+    [displayData]
+  );
+
+  // Latest 9 Governing Council decisions for DFR (Step 4.5)
+  const latestDecisionItems = useMemo<DecisionListItem[]>(() => {
+    const dfrDecisions = allDecisions.filter(
+      (d, idx) =>
+        idx === 0 ||
+        (d.dfr !== null && d.prevDfr !== null && Math.abs(d.dfr - d.prevDfr) > 0.0005)
+    );
+    const pool = dfrDecisions.length > 0 ? dfrDecisions : allDecisions;
+    const slice = pool.slice(-9).reverse();
+
+    // Detect duplicate Month+Year labels so two decisions in the same month remain distinguishable
+    const monthCounts: Record<string, number> = {};
+    for (const d of slice) {
+      const mLabel = formatMonthYearBg(d.date);
+      monthCounts[mLabel] = (monthCounts[mLabel] || 0) + 1;
+    }
+
+    return slice.map((d) => {
+      const baseLabel = formatMonthYearBg(d.date);
+      const dayPart = d.date.split('-')[2];
+      const label =
+        monthCounts[baseLabel] > 1 && dayPart
+          ? `${parseInt(dayPart, 10)} ${baseLabel}`
+          : baseLabel;
+
+      const diff =
+        d.dfr !== null && d.prevDfr !== null ? d.dfr - d.prevDfr : null;
+
+      return {
+        id: d.date,
+        label,
+        deltaDiff: diff,
+        valueText: formatPercent(d.dfr),
+        isSelected: d.date === activeDate,
+      };
+    });
+  }, [allDecisions, activeDate]);
+
+  // HTML Legend Pills (Step 3 & Step 4.3)
+  const legendItems: LegendPillItem[] = [
+    {
+      id: 'mlf',
+      label: 'MLF',
+      color: EDITORIAL_CHART_COLORS.series3,
+      active: showMlf,
+    },
+    {
+      id: 'mro',
+      label: 'MRO',
+      color: EDITORIAL_CHART_COLORS.series1,
+      active: showMro,
+      isLead: true,
+    },
+    {
+      id: 'dfr',
+      label: 'DFR',
+      color: EDITORIAL_CHART_COLORS.series2,
+      active: showDfr,
+    },
+  ];
+
+  const handleToggleSeries = (id: string) => {
+    let nextMro = showMro;
+    let nextDfr = showDfr;
+    let nextMlf = showMlf;
+
+    if (id === 'mro') nextMro = !showMro;
+    if (id === 'dfr') nextDfr = !showDfr;
+    if (id === 'mlf') nextMlf = !showMlf;
+
+    // Prevent turning off all three series simultaneously
+    if (!nextMro && !nextDfr && !nextMlf) return;
+
+    setShowMro(nextMro);
+    setShowDfr(nextDfr);
+    setShowMlf(nextMlf);
+
+    if (nextMro && nextDfr && nextMlf) setSelectedCategory('corridor');
+    else if (nextDfr && !nextMro && !nextMlf) setSelectedCategory('dfr');
+    else if (nextMro && !nextDfr && !nextMlf) setSelectedCategory('mro');
+    else if (nextMlf && !nextMro && !nextDfr) setSelectedCategory('mlf');
   };
 
-  const dynamicBreadcrumbText = useMemo(() => {
-    const parts = activeDate.split('-');
-    let dateFormatted = activeDate;
-    if (parts.length >= 2) {
-      const months = ['Яну', 'Фев', 'Мар', 'Апр', 'Май', 'Юни', 'Юли', 'Авг', 'Сеп', 'Окт', 'Ное', 'Дек'];
-      const mIdx = parseInt(parts[1], 10) - 1;
-      dateFormatted = `${months[mIdx] || ''} ${parts[0]}`;
-    }
-    const catLabel = tier1Options.find(o => o.id === selectedCategory)?.label || 'Пълен коридор';
-    return `ЕЦБ (Франкфурт) · ${dateFormatted} · ${catLabel}`;
-  }, [activeDate, selectedCategory, tier1Options]);
+  const periodOptions: PeriodPillOption[] = useMemo(
+    () => [
+      { id: '2y', label: '2 години' },
+      { id: '5y', label: '5 години' },
+      { id: 'all', label: t('ecb.chart.timeframe.all') || 'Всички' },
+    ],
+    [t]
+  );
 
   const handleResetFilters = () => {
     setSelectedCategory('corridor');
@@ -172,8 +716,8 @@ export default function EcbRates({
     setShowDfr(true);
     setShowMlf(true);
     setTimeframe('all');
-    if (availableDates.length > 0) {
-      setSelectedDate(availableDates[availableDates.length - 1]);
+    if (decisionDates.length > 0) {
+      setSelectedDate(decisionDates[decisionDates.length - 1]);
     }
   };
 
@@ -185,442 +729,316 @@ export default function EcbRates({
     navigator.clipboard.writeText(url.toString());
   };
 
+  const canStepPrev = activeDecisionIndex > 0;
+  const canStepNext =
+    activeDecisionIndex >= 0 && activeDecisionIndex < allDecisions.length - 1;
+
+  const handleStepPrev = () => {
+    if (canStepPrev) {
+      setSelectedDate(allDecisions[activeDecisionIndex - 1].date);
+    }
+  };
+
+  const handleStepNext = () => {
+    if (canStepNext) {
+      setSelectedDate(allDecisions[activeDecisionIndex + 1].date);
+    }
+  };
+
   return (
-    <div className="space-y-6 animate-fade-in pb-10">
-      
-      {/* 1. Title Header */}
-      <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 mb-1">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <div className="w-1.5 h-6 bg-[var(--accent-green)] rounded-full shadow-[0_0_10px_rgba(34,197,94,0.4)]"></div>
-            <h1 className="text-xl sm:text-2xl font-extrabold text-white tracking-wide uppercase">
-              ОФИЦИАЛНИ ЛИХВЕНИ ПРОЦЕНТИ НА ЕЦБ
-            </h1>
-          </div>
-          <p className="text-xs text-[var(--text-muted)] font-medium mt-1 pl-4">
-            Парична политика и лихвен коридор на Европейската централна банка (DFR, MRO, MLF)
-          </p>
-        </div>
+    <div className="le-module-container">
+      {/* 1. Editorial Lead */}
+      <ModuleLead
+        kicker={`ПАРИЧНА ПОЛИТИКА НА ЕЦБ · ${formatMonthYearBg(activeDate, {
+          uppercase: true,
+        })}${usingMock ? ' · ДЕМО ДАННИ' : ''}`}
+        title={leadHeadline}
+        subtitle="Официалните лихви на Европейската централна банка задават коридора, в който се движат пазарните лихви — и оттам цената на кредита и доходността на депозитите."
+        rightSlot={
+          <EditorialDateStepper
+            label={formatMonthYearBg(activeDate)}
+            canPrev={canStepPrev}
+            canNext={canStepNext}
+            onPrev={handleStepPrev}
+            onNext={handleStepNext}
+            prevAriaLabel="Предишно решение"
+            nextAriaLabel="Следващо решение"
+          />
+        }
+      />
 
-        {usingMock && (
-          <div className="flex items-center gap-1.5 px-3 py-1 bg-[var(--accent-amber)]/10 border border-[var(--accent-amber)]/20 text-[var(--accent-amber)] rounded-full text-[10px] font-semibold">
-            <AlertCircle size={12} />
-            <span>Демо данни (ЕЦБ)</span>
-          </div>
-        )}
-      </div>
+      {/* 2. Key Figures Row (4 Open Cells: DFR, MRO, MLF, Corridor Width) */}
+      <FigureRow ariaLabel="Ключови стойности">
+        <FigureCell
+          label="Депозитно улеснение (DFR)"
+          swatchColor={EDITORIAL_CHART_COLORS.series2}
+          value={formatDecimal(activeDecision.dfr)}
+          unit="%"
+          delta={<DeltaText diff={dfrDelta} />}
+        />
 
-      {/* 2. Unified Filter Rail Container */}
-      <FilterRail
-        breadcrumbText={dynamicBreadcrumbText}
-        sourceText={`ЕЦБ (ECB Data Portal) към ${formatDateBg(activeDate)}`}
+        <FigureCell
+          label="Основно рефинансиране (MRO)"
+          swatchColor={EDITORIAL_CHART_COLORS.series1}
+          swatchHeight={4}
+          value={formatDecimal(activeDecision.mro)}
+          unit="%"
+          delta={<DeltaText diff={mroDelta} />}
+        />
+
+        <FigureCell
+          label="Пределно кредитно (MLF)"
+          swatchColor={EDITORIAL_CHART_COLORS.series3}
+          value={formatDecimal(activeDecision.mlf)}
+          unit="%"
+          delta={<DeltaText diff={mlfDelta} />}
+        />
+
+        <FigureCell
+          label="Ширина на коридора"
+          swatchColor={EDITORIAL_CHART_COLORS.seriesNeutral}
+          value={corridorWidthBps !== null ? String(corridorWidthBps) : '—'}
+          unit=" б.т."
+          delta={
+            corridorWidthDeltaPp !== null &&
+            Math.abs(corridorWidthDeltaPp) > 0.0005 ? (
+              <span>
+                <DeltaText diff={corridorWidthDeltaPp} />{' '}
+                <span
+                  className="le-mono"
+                  style={{
+                    fontFamily: 'var(--le-font-mono)',
+                    fontSize: '12px',
+                    color: 'var(--le-text-muted)',
+                  }}
+                >
+                  · MLF − DFR
+                </span>
+              </span>
+            ) : (
+              <DeltaText staticText="MLF − DFR" />
+            )
+          }
+        />
+      </FigureRow>
+
+      {/* 3. Corridor Step Chart */}
+      <ChartPanel
+        ariaLabel="Графика на лихвения коридор"
+        title="Коридорът на ЕЦБ във времето"
+        legendSlot={
+          <LegendPills items={legendItems} onToggle={handleToggleSeries} />
+        }
         onReset={handleResetFilters}
         onCopyLink={handleCopyLink}
+        periodSlot={
+          <PeriodPills
+            options={periodOptions}
+            selectedId={timeframe}
+            onSelect={setTimeframe}
+          />
+        }
+        captionLeft="Засенчено синьо: коридор DFR–MLF. Сиви полета: фази на паричната политика."
+        sourceRight={`Източник: ECB Data Portal · към ${formatDateDdMmYyyy(activeDate)}`}
       >
-        {/* Month Stepper & Interactive Timeline */}
-        <MonthTimelineStepper
-          availableDates={availableDates}
-          selectedDate={activeDate}
-          onSelectDate={setSelectedDate}
-          label="РЕШЕНИЕ НА УС"
-        />
-
-        {/* Segmented Indicator Filter */}
-        <TwoTierSegmentedControl
-          label="ПОКАЗАТЕЛ / КОРИДОР"
-          tier1Options={tier1Options}
-          tier1Selected={selectedCategory}
-          onTier1Change={handleCategoryChange}
-        />
-      </FilterRail>
-
-      {/* 3. 4 Modern KPI Cards Grid */}
-      <div className="kpi-grid">
-        <ModernKpiCard
-          label="ОСНОВНО РЕФИНАНСИРАНЕ (MRO)"
-          value={typeof activeRates.mro === 'number' ? `${activeRates.mro.toFixed(2)}%` : '--%'}
-          context="Референтна лихва за регулярна ликвидност на банките"
-          theme="purple"
-          infoTitle="Лихва по основните операции по рефинансиране (MRO)"
-          infoDefinition="Лихвеният процент, по който кредитните институции в еврозоната получават едноседмично рефинансиране от ЕЦБ срещу обезпечение."
-          onAskAi={onAskAi}
-        />
-        <ModernKpiCard
-          label="ДЕПОЗИТНО УЛЕСНЕНИЕ (DFR)"
-          value={typeof activeRates.dfr === 'number' ? `${activeRates.dfr.toFixed(2)}%` : '--%'}
-          context="Ключова водеща ставка за цената на парите в еврозоната"
-          theme="green"
-          infoTitle="Лихва по депозитното улеснение (DFR)"
-          infoDefinition="Лихвеният процент, който банките получават за овърнайт депозити в ЕЦБ. Определя долната граница на пазарните лихви."
-          onAskAi={onAskAi}
-        />
-        <ModernKpiCard
-          label="ПРЕДЕЛНО КРЕДИТНО (MLF)"
-          value={typeof activeRates.mlf === 'number' ? `${activeRates.mlf.toFixed(2)}%` : '--%'}
-          context="Горна граница за овърнайт овърдрафт ликвидност"
-          theme="blue"
-          infoTitle="Лихва по пределното кредитно улеснение (MLF)"
-          infoDefinition="Лихвеният процент, по който банките теглят спешна овърнайт ликвидност от ЕЦБ. Формира тавана на лихвения коридор."
-          onAskAi={onAskAi}
-        />
-        <ModernKpiCard
-          label="ШИРИНА НА КОРИДОРА (MLF - DFR)"
-          value={(typeof activeRates.mlf === 'number' && typeof activeRates.dfr === 'number') ? `${(activeRates.mlf - activeRates.dfr).toFixed(2)}%` : '--%'}
-          diff={(typeof activeRates.mlf === 'number' && typeof activeRates.dfr === 'number') ? `${Math.round((activeRates.mlf - activeRates.dfr) * 100)} bps` : undefined}
-          diffType="neutral"
-          diffLabel="размах"
-          context="Общ обхват на оперативния диапазон на паричната политика"
-          theme="gold"
-          infoTitle="Ширина на лихвения коридор на ЕЦБ"
-          infoDefinition="Разликата между горната ставка (MLF) и долната ставка (DFR), определяща допустимия диапазон на колебания на овърнайт лихвите."
-          onAskAi={onAskAi}
-        />
-      </div>
-
-      {/* 4. Modern Chart Card */}
-      <div className="bg-[var(--bg-panel)] border border-[var(--border-default)] rounded-2xl p-6 flex flex-col">
-        <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-4 mb-4 flex-shrink-0">
-          <div className="flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-[var(--accent-green)] animate-pulse"></span>
-            <h3 className="text-xs font-bold text-[var(--text-primary)] uppercase tracking-wider">
-              {dynamicBreadcrumbText}
-            </h3>
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="text-[10px] bg-[var(--bg-card)] border border-[var(--border-subtle)] text-[var(--text-muted)] px-3 py-1 rounded-full font-mono font-semibold uppercase tracking-wider">
-              ЕЦБ Коридор
-            </span>
-          </div>
-        </div>
-
-      {/* Dynamic Display Area */}
-        <div className="h-[320px] w-full min-h-0 relative">
-            {/* Floating controls directly on the chart */}
-            <div className="absolute top-0 left-12 right-2 z-10 flex items-center justify-between gap-2 pointer-events-none">
-              {/* Checkboxes (aligned left) */}
-              <div className="flex items-center gap-3 bg-[rgba(13,19,31,0.85)] backdrop-blur px-2.5 py-1 rounded-lg border border-white/5 pointer-events-auto">
-                <label className="flex items-center gap-1.5 text-[10px] font-bold cursor-pointer select-none text-white hover:text-[var(--primary)] transition-colors">
-                  <input 
-                    type="checkbox" 
-                    checked={showMro} 
-                    onChange={(e) => setShowMro(e.target.checked)}
-                    className="w-3.5 h-3.5 rounded bg-[#0d131f] border-[var(--border-color)] text-[var(--primary)] focus:ring-[var(--primary)] cursor-pointer"
-                  />
-                  <span className="flex items-center gap-1">
-                    <span className="w-1.5 h-1.5 rounded bg-[var(--primary)] inline-block"></span>
-                    MRO
-                  </span>
-                </label>
-
-                <label className="flex items-center gap-1.5 text-[10px] font-bold cursor-pointer select-none text-white hover:text-sky-400 transition-colors">
-                  <input 
-                    type="checkbox" 
-                    checked={showDfr} 
-                    onChange={(e) => setShowDfr(e.target.checked)}
-                    className="w-3.5 h-3.5 rounded bg-[#0d131f] border-[var(--border-color)] text-sky-400 focus:ring-sky-500 cursor-pointer"
-                  />
-                  <span className="flex items-center gap-1">
-                    <span className="w-1.5 h-1.5 rounded bg-sky-400 inline-block"></span>
-                    DFR
-                  </span>
-                </label>
-
-                <label className="flex items-center gap-1.5 text-[10px] font-bold cursor-pointer select-none text-white hover:text-amber-500 transition-colors">
-                  <input 
-                    type="checkbox" 
-                    checked={showMlf} 
-                    onChange={(e) => setShowMlf(e.target.checked)}
-                    className="w-3.5 h-3.5 rounded bg-[#0d131f] border-[var(--border-color)] text-amber-500 focus:ring-amber-500 cursor-pointer"
-                  />
-                  <span className="flex items-center gap-1">
-                    <span className="w-1.5 h-1.5 rounded bg-amber-500 inline-block"></span>
-                    MLF
-                  </span>
-                </label>
-              </div>
-
-              {/* Timeframe buttons (aligned right) */}
-              <div className="flex items-center gap-2 pointer-events-auto">
-                <TimeframeButton active={timeframe === '3y'} label={t('ecb.chart.timeframe.3y')} onClick={() => setTimeframe('3y')} />
-                <TimeframeButton active={timeframe === '5y'} label={t('ecb.chart.timeframe.5y')} onClick={() => setTimeframe('5y')} />
-                <TimeframeButton active={timeframe === 'all'} label={t('ecb.chart.timeframe.all')} onClick={() => setTimeframe('all')} />
-              </div>
-            </div>
-
-            <ResponsiveContainer width="100%" height="100%">
-              <ComposedChart data={filteredData} margin={{ top: 35, right: 10, left: 10, bottom: 10 }}>
-                <defs>
-                  <linearGradient id="colorMro" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="var(--primary)" stopOpacity={0.15}/>
-                    <stop offset="95%" stopColor="var(--primary)" stopOpacity={0}/>
-                  </linearGradient>
-                  <linearGradient id="colorDfr" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#38bdf8" stopOpacity={0.15}/>
-                    <stop offset="95%" stopColor="#38bdf8" stopOpacity={0}/>
-                  </linearGradient>
-                  <linearGradient id="colorMlf" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#f59e0b" stopOpacity={0.15}/>
-                    <stop offset="95%" stopColor="#f59e0b" stopOpacity={0}/>
-                  </linearGradient>
-                </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.03)" vertical={false} />
-                <XAxis 
-                  dataKey="date" 
-                  stroke="var(--text-muted)" 
-                  tick={{ fill: 'var(--text-muted)', fontSize: 10, fontWeight: 500 }} 
-                  tickFormatter={formatDateBg}
-                  tickLine={false}
-                  axisLine={false}
-                  dy={10}
-                  minTickGap={50}
-                />
-                <YAxis 
-                  stroke="var(--text-muted)" 
-                  tick={{ fill: 'var(--text-muted)', fontSize: 10, fontWeight: 500 }}
-                  tickFormatter={(val) => `${val.toFixed(2)}%`}
-                  tickLine={false}
-                  axisLine={false}
-                  domain={['auto', 'auto']}
-                />
-                <Tooltip content={<CustomChartTooltip />} />
-                
-                {showMro && (
-                  <Area 
-                    type="stepAfter" 
-                    dataKey="mro" 
-                    fill="url(#colorMro)" 
-                    stroke="none"
-                    tooltipType="none"
-                    isAnimationActive={false}
-                  />
-                )}
-                {showDfr && (
-                  <Area 
-                    type="stepAfter" 
-                    dataKey="dfr" 
-                    fill="url(#colorDfr)" 
-                    stroke="none"
-                    tooltipType="none"
-                    isAnimationActive={false}
-                  />
-                )}
-                {showMlf && (
-                  <Area 
-                    type="stepAfter" 
-                    dataKey="mlf" 
-                    fill="url(#colorMlf)" 
-                    stroke="none"
-                    tooltipType="none"
-                    isAnimationActive={false}
-                  />
-                )}
-
-                {showMro && (
-                  <Line 
-                    type="stepAfter" 
-                    dataKey="mro" 
-                    name="Основна лихва (MRO)" 
-                    stroke="#22c55e" 
-                    strokeWidth={3} 
-                    dot={filteredData.length < 50 ? { r: 3, strokeWidth: 1 } : false}
-                    activeDot={{ r: 6, strokeWidth: 0 }}
-                    isAnimationActive={false}
-                  />
-                )}
-                {showDfr && (
-                  <Line 
-                    type="stepAfter" 
-                    dataKey="dfr" 
-                    name="Депозитно улеснение (DFR)" 
-                    stroke="#3b9df5" 
-                    strokeWidth={3} 
-                    dot={filteredData.length < 50 ? { r: 3, strokeWidth: 1 } : false}
-                    activeDot={{ r: 6, strokeWidth: 0 }}
-                    isAnimationActive={false}
-                  />
-                )}
-                {showMlf && (
-                  <Line 
-                    type="stepAfter" 
-                    dataKey="mlf" 
-                    name="Пределно кредитно (MLF)" 
-                    stroke="#d9a63a" 
-                    strokeWidth={3} 
-                    dot={filteredData.length < 50 ? { r: 3, strokeWidth: 1 } : false}
-                    activeDot={{ r: 6, strokeWidth: 0 }}
-                    isAnimationActive={false}
-                  />
-                )}
-              </ComposedChart>
-            </ResponsiveContainer>
-          </div>
-          <div className="mt-3 text-right text-[10px] text-[var(--text-muted)] italic font-medium">
-            Източник: ECB Data Portal;
-          </div>
-      </div>
-
-      {/* Dynamic 2-Paragraph Report Panel */}
-      <AiAnalysisPanel data={displayData} type="ecb" />
-
-      {/* Historical Progression Table */}
-      {filteredData.length > 0 && (
-        <div className="glass-panel p-6 animate-fade-in">
-          <div className="mb-4">
-            <h3 className="text-xs font-bold uppercase tracking-wider flex items-center gap-2" style={{ color: 'var(--primary)' }}>
-              <Calendar size={14} />
-              Хронологичен регистър на промените
-            </h3>
-            <p className="text-[10px] text-[var(--text-muted)] mt-1 font-medium">
-              Списък с последните три решения на ЕЦБ за промени в лихвените нива
-            </p>
-          </div>
-
-          <div className="overflow-x-auto rounded-lg border border-[var(--border-color)]">
-            <table className="w-full text-left text-xs text-[var(--text-main)] border-collapse">
-              <thead className="bg-white/5 border-b border-[var(--border-color)] text-[var(--primary)] font-semibold uppercase tracking-wider text-[9px]">
-                <tr>
-                  <th className="px-4 py-3 font-semibold">Дата на влизане в сила</th>
-                  <th className="px-4 py-3 font-semibold text-center">Основна лихва (MRO)</th>
-                  <th className="px-4 py-3 font-semibold text-center">Депозитно улеснение (DFR)</th>
-                  <th className="px-4 py-3 font-semibold text-center">Пределно кредитно (MLF)</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--border-color)] text-[11px] text-[var(--text-muted)]">
-                {(() => {
-                  const changeRows: any[] = [];
-                  for (let i = 0; i < filteredData.length; i++) {
-                    const current = filteredData[i];
-                    const prev = i > 0 ? filteredData[i - 1] : null;
-                    if (!prev || 
-                        current.mro !== prev.mro || 
-                        current.dfr !== prev.dfr || 
-                        current.mlf !== prev.mlf) {
-                      changeRows.push({
-                        ...current,
-                        prevMro: prev ? prev.mro : null,
-                        prevDfr: prev ? prev.dfr : null,
-                        prevMlf: prev ? prev.mlf : null
-                      });
+        <div style={{ width: '100%', height: '380px' }}>
+          <ResponsiveContainer width="100%" height="100%">
+            <ComposedChart
+              data={chartData}
+              margin={{ top: 26, right: 12, left: 4, bottom: 6 }}
+            >
+              {/* Monetary Policy Phases computed from data */}
+              {visiblePhases.map((phase) => (
+                <ReferenceArea
+                  key={`${phase.label}-${phase.x1}`}
+                  x1={phase.x1}
+                  x2={phase.x2}
+                  fill={EDITORIAL_CHART_COLORS.phaseBg}
+                  fillOpacity={1}
+                  stroke="none"
+                  ifOverflow="extendDomain"
+                  label={(props: any) => {
+                    const vb = props?.viewBox;
+                    const minPixelWidth = Math.max(48, phase.label.length * 6.3 + 8);
+                    if (!vb || typeof vb.x !== 'number' || vb.width < minPixelWidth) {
+                      return <g />;
                     }
-                  }
-                  
-                  const latestChanges = changeRows.reverse().slice(0, 3);
-                  
-                  return latestChanges.map((row, index) => {
                     return (
-                      <tr key={index} className="hover:bg-white/2 transition-colors">
-                        <td className="px-4 py-3 font-bold text-[var(--text-main)] whitespace-nowrap">
-                          {formatDateBg(row.date)}
-                        </td>
-                        <td className="px-4 py-3 text-center">
-                          <span className="font-semibold text-white">
-                            {typeof row.mro === 'number' ? `${row.mro.toFixed(2)}%` : '--'}
-                          </span>
-                          {row.prevMro !== null && typeof row.mro === 'number' && typeof row.prevMro === 'number' && (
-                            <DeltaBadge current={row.mro} previous={row.prevMro} />
-                          )}
-                        </td>
-                        <td className="px-4 py-3 text-center">
-                          <span className="font-semibold text-white">
-                            {typeof row.dfr === 'number' ? `${row.dfr.toFixed(2)}%` : '--'}
-                          </span>
-                          {row.prevDfr !== null && typeof row.dfr === 'number' && typeof row.prevDfr === 'number' && (
-                            <DeltaBadge current={row.dfr} previous={row.prevDfr} />
-                          )}
-                        </td>
-                        <td className="px-4 py-3 text-center">
-                          <span className="font-semibold text-white">
-                            {typeof row.mlf === 'number' ? `${row.mlf.toFixed(2)}%` : '--'}
-                          </span>
-                          {row.prevMlf !== null && typeof row.mlf === 'number' && typeof row.prevMlf === 'number' && (
-                            <DeltaBadge current={row.mlf} previous={row.prevMlf} />
-                          )}
-                        </td>
-                      </tr>
+                      <text
+                        x={vb.x + 4}
+                        y={Math.max(12, vb.y - 8)}
+                        fill="var(--le-text-secondary)"
+                        fontSize={11}
+                        fontWeight={600}
+                        fontFamily="var(--le-font-sans)"
+                        textAnchor="start"
+                      >
+                        {phase.label}
+                      </text>
                     );
-                  });
-                })()}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
+                  }}
+                />
+              ))}
 
+              <CartesianGrid {...EDITORIAL_GRID_PROPS} />
+
+              <XAxis
+                dataKey="ts"
+                type="number"
+                scale="time"
+                domain={xDomain}
+                ticks={xTicks}
+                tick={EDITORIAL_AXIS_TICK_STYLE}
+                tickFormatter={(val) => formatTsAxisLabel(Number(val), timeframe)}
+                tickLine={false}
+                axisLine={false}
+                dy={8}
+                minTickGap={36}
+              />
+
+              <YAxis
+                domain={yDomain}
+                ticks={yTicks}
+                tick={EDITORIAL_AXIS_TICK_STYLE}
+                tickFormatter={(val) => formatAxisPercent(Number(val), 2)}
+                tickLine={false}
+                axisLine={false}
+                width={56}
+              />
+
+              {/* Dedicated 0% line */}
+              <ReferenceLine
+                y={0}
+                stroke={EDITORIAL_CHART_COLORS.zeroLine}
+                strokeWidth={1}
+              />
+
+              {/* Shaded Corridor Band DFR–MLF */}
+              {showDfr && showMlf && (
+                <Area
+                  type="stepAfter"
+                  dataKey="corridorRange"
+                  fill={EDITORIAL_CHART_COLORS.bandCorridor}
+                  fillOpacity={1}
+                  stroke="none"
+                  activeDot={false}
+                  isAnimationActive={false}
+                  tooltipType="none"
+                />
+              )}
+
+              {/* Dashed Vertical Marker on Selected Decision */}
+              {selectedChartX && (
+                <ReferenceLine
+                  x={selectedChartX}
+                  stroke={EDITORIAL_CHART_COLORS.selectedMarker}
+                  strokeDasharray="4 4"
+                  strokeWidth={1}
+                />
+              )}
+
+              <Tooltip
+                content={
+                  <EditorialChartTooltip
+                    seriesConfig={TOOLTIP_SERIES.filter(
+                      (s) =>
+                        (s.dataKey === 'mro' && showMro) ||
+                        (s.dataKey === 'dfr' && showDfr) ||
+                        (s.dataKey === 'mlf' && showMlf)
+                    )}
+                    extraFooter={(row) =>
+                      typeof row.mlf === 'number' && typeof row.dfr === 'number'
+                        ? `Коридор: ${formatBasisPoints(
+                            Math.round((row.mlf - row.dfr) * 100)
+                          )}`
+                        : null
+                    }
+                  />
+                }
+              />
+
+              {/* Step-after Official ECB Series (MRO is lead 2.8px, rendered on top) */}
+              {showMlf && (
+                <Line
+                  type="stepAfter"
+                  dataKey="mlf"
+                  name="Пределно кредитно (MLF)"
+                  stroke={EDITORIAL_CHART_COLORS.series3}
+                  strokeWidth={EDITORIAL_STROKE.secondary}
+                  dot={false}
+                  activeDot={{ r: 4, strokeWidth: 0 }}
+                  isAnimationActive={false}
+                />
+              )}
+
+              {showDfr && (
+                <Line
+                  type="stepAfter"
+                  dataKey="dfr"
+                  name="Депозитно улеснение (DFR)"
+                  stroke={EDITORIAL_CHART_COLORS.series2}
+                  strokeWidth={EDITORIAL_STROKE.secondary}
+                  dot={false}
+                  activeDot={{ r: 4, strokeWidth: 0 }}
+                  isAnimationActive={false}
+                />
+              )}
+
+              {showMro && (
+                <Line
+                  type="stepAfter"
+                  dataKey="mro"
+                  name="Основна лихва (MRO)"
+                  stroke={EDITORIAL_CHART_COLORS.series1}
+                  strokeWidth={EDITORIAL_STROKE.lead}
+                  dot={false}
+                  activeDot={{ r: 4, strokeWidth: 0 }}
+                  isAnimationActive={false}
+                />
+              )}
+            </ComposedChart>
+          </ResponsiveContainer>
+        </div>
+      </ChartPanel>
+
+      {/* 4 & 5. Two-Column Editorial Analysis + Governing Council Decision List */}
+      <div
+        style={{
+          display: 'flex',
+          flexWrap: 'wrap',
+          gap: '36px 48px',
+          alignItems: 'flex-start',
+        }}
+      >
+        <AnalysisBlock
+          paragraphs={analysisParagraphs}
+          facts={[
+            {
+              label: 'Промяна при решението',
+              value: <DeltaText diff={dfrDelta} fontSize="15px" />,
+            },
+            {
+              label: 'Ширина на коридора',
+              value: formatBasisPoints(corridorWidthBps),
+            },
+            {
+              label: 'DFR спрямо 12 м. по-рано',
+              value:
+                dfrYoyDiff !== null ? (
+                  <DeltaText diff={dfrYoyDiff} fontSize="15px" />
+                ) : (
+                  '—'
+                ),
+            },
+          ]}
+        />
+
+        <DecisionList
+          heading="РЕШЕНИЯ НА УС ЗА DFR"
+          items={latestDecisionItems}
+          onSelect={(dateId) => setSelectedDate(dateId)}
+        />
+      </div>
     </div>
   );
 }
-
-// Delta Change Indicator Badge
-function DeltaBadge({ current, previous }: { current: number, previous: number }) {
-  if (typeof current !== 'number' || typeof previous !== 'number' || isNaN(current) || isNaN(previous)) return null;
-  const diff = current - previous;
-  if (Math.abs(diff) < 0.001) return null;
-  const isUp = diff > 0;
-  
-  return (
-    <span className={`inline-flex items-center gap-0.5 ml-2 text-[9px] font-bold ${
-      isUp ? 'text-amber-500' : 'text-[var(--primary)]'
-    }`}>
-      {isUp ? <TrendingUp size={10} /> : <TrendingDown size={10} />}
-      {isUp ? `+${diff.toFixed(2)}` : `${diff.toFixed(2)}`}%
-    </span>
-  );
-}
-
-// Sub-component: Timeframe Select Button
-function TimeframeButton({ active, label, onClick }: { active: boolean, label: string, onClick: () => void }) {
-  return (
-    <button
-      onClick={onClick}
-      className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all duration-200 border ${
-        active 
-          ? 'bg-[#13b15b] text-[#081d3f] border-[#13b15b] shadow-[0_0_12px_rgba(19,177,91,0.35)] scale-105' 
-          : 'bg-[#0d131f]/80 text-[#94a3b8] border-white/10 hover:text-white hover:border-white/20 hover:bg-[#131e33]'
-      } cursor-pointer`}
-    >
-      {label}
-    </button>
-  );
-}
-
-// Sub-component: Custom tooltip for Recharts LineChart
-const CustomChartTooltip = ({ active, payload }: any) => {
-  if (active && payload && payload.length) {
-    const data = payload[0].payload;
-    const parts = data.date.split('-');
-    const bgDateStr = parts.length === 3 ? `${parts[2]}.${parts[1]}.${parts[0]}` : data.date;
-
-    // Filter out the Area series which have entry.name as their dataKey (mro, dfr, mlf)
-    const filteredPayload = payload.filter((entry: any) => 
-      entry.name !== 'mro' && entry.name !== 'dfr' && entry.name !== 'mlf'
-    );
-
-    if (filteredPayload.length === 0) return null;
-
-    return (
-      <div className="bg-[rgba(10,14,23,0.9)] text-white border border-[var(--border-color)] p-3 rounded-lg shadow-xl text-xs backdrop-blur-md space-y-2">
-        <p className="font-bold border-b border-white/10 pb-1.5 mb-1.5 flex items-center gap-1">
-          <Calendar size={12} className="text-[var(--primary)]" />
-          {bgDateStr}
-        </p>
-        <div className="space-y-1 font-semibold">
-          {filteredPayload.map((entry: any, i: number) => {
-            const color = entry.stroke || entry.color || 'var(--primary)';
-            return (
-              <div key={i} className="flex items-center justify-between gap-6">
-                <span className="flex items-center gap-1.5 text-[var(--text-muted)]">
-                  <span className="w-2 h-2 rounded-full" style={{ backgroundColor: color }}></span>
-                  {entry.name}:
-                </span>
-                <span style={{ color: color }} className="font-extrabold">
-                  {typeof entry.value === 'number' ? `${entry.value.toFixed(2)}%` : '--'}
-                </span>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-    );
-  }
-  return null;
-};
