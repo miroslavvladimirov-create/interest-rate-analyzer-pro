@@ -240,14 +240,6 @@ function extractMortgageCountryRate(
     const val = Number(row[specificKey]);
     if (Number.isFinite(val)) return val;
   }
-  if (
-    (country === 'BG' || country === 'U2') &&
-    row[fieldBase] !== undefined &&
-    row[fieldBase] !== null
-  ) {
-    const val = Number(row[fieldBase]);
-    if (Number.isFinite(val)) return val;
-  }
   return null;
 }
 
@@ -260,15 +252,6 @@ function extractMortgageCountryVol(
   const specificKey = `${fieldBase}_${country}`;
   if (row[specificKey] !== undefined && row[specificKey] !== null) {
     const val = Number(row[specificKey]);
-    if (Number.isFinite(val)) return val;
-  }
-  if (
-    country === 'BG' &&
-    row[fieldBase] !== undefined &&
-    row[fieldBase] !== null &&
-    Object.keys(row).every((k) => !k.startsWith(`${fieldBase}_`))
-  ) {
-    const val = Number(row[fieldBase]);
     if (Number.isFinite(val)) return val;
   }
   return null;
@@ -284,10 +267,7 @@ function resolveMortgageMetricValue(
     return extractMortgageCountryVol(row, volKey, country);
   }
   const fix = context?.fixation || 'upTo1y';
-  return (
-    extractMortgageCountryRate(row, `interest_${fix}`, country) ??
-    extractMortgageCountryRate(row, 'hp_new_business', country)
-  );
+  return extractMortgageCountryRate(row, `interest_${fix}`, country);
 }
 
 function resolveMarketMaturityValue(

@@ -21,7 +21,7 @@ const fallbackDeposits = [
 ];
 
 const fallbackMortgages = [
-  { date: '2025-04-15', interest_upTo1y: 2.47, aprc_upTo1y: 2.73 },
+  { date: '2025-04-15', interest_upTo1y_BG: 2.47, aprc_upTo1y_BG: 2.73 },
 ];
 
 interface PresentationStep {
@@ -100,7 +100,7 @@ export default function ObsPrompter({
 
   const currentMortgage = useMemo(() => {
     const data = mortgageData.length > 0 ? mortgageData : fallbackMortgages;
-    return data[data.length - 1] || { interest_upTo1y: 2.47, aprc_upTo1y: 2.73 };
+    return data[data.length - 1] || { interest_upTo1y_BG: 2.47, aprc_upTo1y_BG: 2.73 };
   }, [mortgageData]);
 
   const currentMarket = useMemo(() => {
@@ -144,7 +144,7 @@ export default function ObsPrompter({
       targetTab: 'mortgages',
       script: `Накрая, нека обърнем поглед към най-горещата тема – българския ипотечен пазар.
 
-Средната договорена лихва по жилищните кредити у нас остава рекордно ниска – около ${currentMortgage.interest_upTo1y.toFixed(2)}%, а средният Годишен процент на разходите (ГПР) се движи около ${currentMortgage.aprc_upTo1y.toFixed(2)}%.
+Средната договорена лихва по жилищните кредити у нас остава рекордно ниска – около ${typeof currentMortgage.interest_upTo1y_BG === 'number' ? currentMortgage.interest_upTo1y_BG.toFixed(2) : '—'}%, а средният Годишен процент на разходите (ГПР) се движи около ${typeof currentMortgage.aprc_upTo1y_BG === 'number' ? currentMortgage.aprc_upTo1y_BG.toFixed(2) : '—'}%.
 
 Общият ипотечен обем в нашата база данни възлиза на над 51 милиона евро от общо 66 милиона обем на кредитите. Това съставлява лъвския дял от над 76 процента, поддържайки силен темп на купувачите на недвижими имоти.`
     },
@@ -687,8 +687,8 @@ export default function ObsPrompter({
     const dfr = currentEcb.dfr;
     const depBg = currentDeposit.composite_BG;
     const depEu = currentDeposit.composite_U2;
-    const mortInt = currentMortgage.interest_upTo1y;
-    const mortApr = currentMortgage.aprc_upTo1y;
+    const mortInt = currentMortgage.interest_upTo1y_BG;
+    const mortApr = currentMortgage.aprc_upTo1y_BG;
     const estr = currentMarket.estr;
     const eur3m = currentMarket.euribor3m;
 
@@ -728,11 +728,11 @@ export default function ObsPrompter({
           <div className="flex flex-col gap-2">
             <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/25 flex flex-col gap-0.5">
               <span className="text-[9px] text-amber-400 font-semibold uppercase tracking-wider">Ипотечна Лихва</span>
-              <span className="text-sm font-extrabold text-white">{mortInt.toFixed(2)}%</span>
+              <span className="text-sm font-extrabold text-white">{typeof mortInt === 'number' ? `${mortInt.toFixed(2)}%` : '—'}</span>
             </div>
             <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/25 flex flex-col gap-0.5">
               <span className="text-[9px] text-amber-400 font-semibold uppercase tracking-wider">ГПР (APRC)</span>
-              <span className="text-sm font-extrabold text-white">{mortApr.toFixed(2)}%</span>
+              <span className="text-sm font-extrabold text-white">{typeof mortApr === 'number' ? `${mortApr.toFixed(2)}%` : '—'}</span>
             </div>
           </div>
         );

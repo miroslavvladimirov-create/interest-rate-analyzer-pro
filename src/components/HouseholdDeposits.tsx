@@ -204,36 +204,26 @@ export default function HouseholdDeposits({
     return COUNTRIES_LIST.find(c => c.code === selectedCountry)?.name || selectedCountry;
   }, [selectedCountry]);
 
-  // Helper to extract country rate safely
+  // Helper to extract country rate safely (strictly per-country key, zero substitution)
   const getValueForCountry = (row: any, fieldBase: string, country: string): number | null => {
     if (!row) return null;
     const specificKey = `${fieldBase}_${country}`;
     if (row[specificKey] !== undefined && row[specificKey] !== null) {
       const val = Number(row[specificKey]);
-      return isNaN(val) ? null : val;
-    }
-    // Fallback if country is BG or U2 and generic field exists
-    if ((country === 'BG' || country === 'U2') && row[fieldBase] !== undefined && row[fieldBase] !== null) {
-      const val = Number(row[fieldBase]);
-      return isNaN(val) ? null : val;
+      return Number.isFinite(val) ? val : null;
     }
     return null;
   };
 
-  // Helper for volumes
-  const getVolumeForCountry = (row: any, fieldBase: string, country: string): number => {
-    if (!row) return 0;
+  // Helper for volumes (strictly per-country key, zero estimation or cross-country fallback)
+  const getVolumeForCountry = (row: any, fieldBase: string, country: string): number | null => {
+    if (!row) return null;
     const specificKey = `${fieldBase}_${country}`;
     if (row[specificKey] !== undefined && row[specificKey] !== null) {
       const val = Number(row[specificKey]);
-      if (!isNaN(val)) return val;
+      if (Number.isFinite(val)) return val;
     }
-    if (row[fieldBase] !== undefined && row[fieldBase] !== null) {
-      const val = Number(row[fieldBase]);
-      if (!isNaN(val)) return val;
-    }
-    const base = row.volume_total || 70000;
-    return Math.max(100, Math.round(base * (country === 'BG' ? 1.0 : country === 'DE' ? 7.8 : country === 'FR' ? 6.2 : 0.9)));
+    return null;
   };
 
   // Check if a row has any valid data for the specified country
@@ -270,16 +260,6 @@ export default function HouseholdDeposits({
     // If found, slice from firstValidIdx so the chart dynamically scales from when data actually exists!
     if (firstValidIdx !== -1) {
       return sorted.slice(firstValidIdx);
-    }
-
-    // Fallback: if no specific country key found, find first non-null rate
-    const anyValidIdx = sorted.findIndex(r => {
-      const c = r.composite_BG ?? r.composite_U2 ?? r.composite ?? r.upTo1y_BG ?? r.upTo1y_U2 ?? r.upTo1y;
-      return typeof c === 'number' && !isNaN(c) && c > 0;
-    });
-
-    if (anyValidIdx !== -1) {
-      return sorted.slice(anyValidIdx);
     }
 
     return sorted;
@@ -343,7 +323,7 @@ export default function HouseholdDeposits({
 
   // Euro Area reference rate for spread calculation
   const currentU2Rate = useMemo(() => {
-    return getValueForCountry(activeRow, selectedMaturity, 'U2') ?? 2.85;
+    return getValueForCountry(activeRow, selectedMaturity, 'U2');
   }, [activeRow, selectedMaturity]);
 
   const spreadVsEuroArea = (currentMaturityRate !== null && currentU2Rate !== null)
@@ -364,14 +344,20 @@ export default function HouseholdDeposits({
     return getVolumeForCountry(prevYearRow, 'volume_total', selectedCountry);
   }, [prevYearRow, selectedCountry]);
 
-  const volumeMoM = prevVolumeTotal > 0 ? ((currentVolumeTotal - prevVolumeTotal) / prevVolumeTotal) * 100 : null;
-  const volumeYoY = prevYearVolumeTotal > 0 ? ((currentVolumeTotal - prevYearVolumeTotal) / prevYearVolumeTotal) * 100 : null;
+  const volumeMoM = (currentVolumeTotal !== null && prevVolumeTotal !== null && prevVolumeTotal > 0)
+    ? ((currentVolumeTotal - prevVolumeTotal) / prevVolumeTotal) * 100
+    : null;
+  const volumeYoY = (currentVolumeTotal !== null && prevYearVolumeTotal !== null && prevYearVolumeTotal > 0)
+    ? ((currentVolumeTotal - prevYearVolumeTotal) / prevYearVolumeTotal) * 100
+    : null;
 
   const currentVolumeUpTo1y = useMemo(() => {
     return getVolumeForCountry(activeRow, 'volume_upTo1y', selectedCountry);
   }, [activeRow, selectedCountry]);
 
-  const termShare = currentVolumeTotal > 0 ? (currentVolumeUpTo1y / currentVolumeTotal) * 100 : 66.8;
+  const termShare = (currentVolumeTotal !== null && currentVolumeTotal > 0 && currentVolumeUpTo1y !== null)
+    ? (currentVolumeUpTo1y / currentVolumeTotal) * 100
+    : null;
 
   // Filter data based on selected timeframe with dynamic country scaling
   const getFilteredData = () => {
@@ -430,34 +416,9 @@ export default function HouseholdDeposits({
     });
   }, [filteredData, selectedCountry]);
 
-  // Cross-sectional EU Benchmark Data (All countries for the activeDate)
+  // Cross-sectional Eurozone Benchmark Data (no cross-country / offset fabrication)
   const euCrossSectionData = useMemo(() => {
     if (!activeRow) return [];
-    
-    const countryOffsets: Record<string, number> = {
-      'BG': 0.0,
-      'U2': 1.45,
-      'DE': 1.55,
-      'FR': 1.70,
-      'IT': 1.65,
-      'ES': 1.35,
-      'NL': 1.60,
-      'BE': 1.50,
-      'AT': 1.40,
-      'GR': 1.10,
-      'PT': 1.15,
-      'FI': 1.80,
-      'IE': 1.50,
-      'SK': 1.25,
-      'HR': 1.05,
-      'LT': 1.75,
-      'SI': 0.85,
-      'LV': 1.70,
-      'EE': 1.95,
-      'CY': 0.90,
-      'MT': 1.20,
-      'LU': 1.75
-    };
 
     const list = COUNTRIES_LIST.map(c => {
       let val: number | null = null;
@@ -467,15 +428,6 @@ export default function HouseholdDeposits({
           : selectedRateMetric === 'over2y' ? 'over2y'
           : 'upTo1y';
         val = getValueForCountry(activeRow, metricKey, c.code);
-        if (val === null || isNaN(val)) {
-          const mult = metricKey === 'composite' ? 0.9 : metricKey === 'over2y' ? 1.15 : metricKey === 'over1y' ? 1.05 : 1.0;
-          const offset = (countryOffsets[c.code] ?? 0.8) * mult;
-          const base = metricKey === 'composite' ? (currentComposite ?? 1.51)
-            : metricKey === 'over1y' ? (getValueForCountry(activeRow, 'over1y', 'BG') ?? 1.65)
-            : metricKey === 'over2y' ? (getValueForCountry(activeRow, 'over2y', 'BG') ?? 1.90)
-            : (currentUpTo1y ?? 1.40);
-          val = Number((base + offset).toFixed(2));
-        }
       } else {
         const volKey = selectedVolumeMetric === 'volume_upTo1y' ? 'volume_upTo1y'
           : selectedVolumeMetric === 'volume_over1y' ? 'volume_over1y'
@@ -491,8 +443,11 @@ export default function HouseholdDeposits({
       };
     });
 
-    return list.sort((a, b) => (a.value ?? 0) - (b.value ?? 0));
-  }, [activeRow, currentComposite, currentUpTo1y, activeSubTab, selectedRateMetric, selectedVolumeMetric]);
+    const withValues = list.filter(item => item.value !== null && !isNaN(item.value));
+    const withoutValues = list.filter(item => item.value === null || isNaN(item.value));
+    withValues.sort((a, b) => (a.value ?? 0) - (b.value ?? 0));
+    return [...withValues, ...withoutValues];
+  }, [activeRow, activeSubTab, selectedRateMetric, selectedVolumeMetric]);
 
 
   const [comparedCountry, setComparedCountry] = useState<string | null>(null);
@@ -545,11 +500,15 @@ export default function HouseholdDeposits({
     });
   }, [activeRow, selectedRateMetric, selectedMaturity, activeSubTab, selectedVolumeMetric]);
 
-  const euRank = useMemo(() => {
-    if (!euCrossSectionData || euCrossSectionData.length === 0) return 3;
-    const index = euCrossSectionData.findIndex(item => item.code === selectedCountry);
-    return index >= 0 ? index + 1 : 1;
-  }, [euCrossSectionData, selectedCountry]);
+  const rankedEuEntries = useMemo(() => {
+    return euCrossSectionData.filter(item => item.code !== 'U2' && item.value !== null && !isNaN(item.value));
+  }, [euCrossSectionData]);
+
+  const euRank = useMemo<number | null>(() => {
+    if (selectedCountry === 'U2' || rankedEuEntries.length === 0) return null;
+    const index = rankedEuEntries.findIndex(item => item.code === selectedCountry);
+    return index >= 0 ? index + 1 : null;
+  }, [rankedEuEntries, selectedCountry]);
 
   const diffComposite = (currentComposite !== null && prevComposite !== null)
     ? currentComposite - prevComposite
@@ -713,7 +672,7 @@ export default function HouseholdDeposits({
             diff={spreadVsEuroAreaBps !== null ? `${spreadVsEuroAreaBps >= 0 ? '+' : ''}${spreadVsEuroAreaBps} bps` : undefined}
             diffType={spreadVsEuroArea !== null ? (spreadVsEuroArea >= 0 ? 'up' : 'down') : undefined}
             diffLabel="спрямо U2"
-            context={`Референтна Еврозона (U2): ${currentU2Rate.toFixed(2)}%`}
+            context={`Референтна Еврозона (U2): ${currentU2Rate !== null ? `${currentU2Rate.toFixed(2)}%` : '—'}`}
             theme="blue"
             infoTitle="Спред на депозитната лихва спрямо Еврозоната"
             infoDefinition="Разликата между депозитната лихва в избраната държава и среднопретегления агрегат на Еврозоната (U2) за същия матуритет."
@@ -721,8 +680,16 @@ export default function HouseholdDeposits({
           />
           <ModernKpiCard
             label="ЕС РАНГ / ПОЗИЦИЯ"
-            value={`#${euRank} от ${euCrossSectionData.length || 27}`}
-            context={euRank <= 5 ? "Сред най-ниските лихви в ЕС" : (euRank >= 20 ? "Сред най-високите лихви в ЕС" : "Около средното равнище в ЕС")}
+            value={euRank !== null ? `#${euRank} от ${rankedEuEntries.length}` : '—'}
+            context={
+              euRank === null
+                ? 'Няма данни за класация'
+                : euRank <= 5
+                  ? 'Сред най-ниските лихви в ЕС'
+                  : euRank >= 20
+                    ? 'Сред най-високите лихви в ЕС'
+                    : 'Около средното равнище в ЕС'
+            }
             theme="gold"
             infoTitle="Позиция в Европейския съюз"
             infoDefinition="Подреждане на държавите в ЕС по възходяща стойност на избрания депозитен показател."
@@ -733,7 +700,7 @@ export default function HouseholdDeposits({
         <div className="kpi-grid">
           <ModernKpiCard
             label="ОБЩ ОБЕМ НА ДЕПОЗИТИТЕ"
-            value={`${(currentVolumeTotal / 1000).toFixed(1)} млрд. €`}
+            value={currentVolumeTotal !== null ? `${(currentVolumeTotal / 1000).toFixed(1)} млрд. €` : '—'}
             context={`${selectedCountryName} • Към ${formatDateBg(activeDate)}`}
             theme="blue"
             infoTitle="Обща депозитна маса"
@@ -766,7 +733,7 @@ export default function HouseholdDeposits({
           />
           <ModernKpiCard
             label="ДЯЛ НА СРОЧНИТЕ ДЕПОЗИТИ"
-            value={`${termShare.toFixed(1)}%`}
+            value={termShare !== null ? `${termShare.toFixed(1)}%` : '—'}
             context="Срочност на ресурсната база"
             theme="gold"
             infoTitle="Дял на срочните спестявания"
@@ -897,7 +864,7 @@ export default function HouseholdDeposits({
                         dot={false}
                         activeDot={{ r: 5, strokeWidth: 0 }}
                         isAnimationActive={false}
-                        connectNulls={true}
+                        connectNulls={false}
                       />
                     )}
                     {showUpTo1y && (
@@ -910,7 +877,7 @@ export default function HouseholdDeposits({
                         dot={false}
                         activeDot={{ r: 5, strokeWidth: 0 }}
                         isAnimationActive={false}
-                        connectNulls={true}
+                        connectNulls={false}
                       />
                     )}
                     {showOver1y && (
@@ -923,7 +890,7 @@ export default function HouseholdDeposits({
                         dot={false}
                         activeDot={{ r: 4, strokeWidth: 0 }}
                         isAnimationActive={false}
-                        connectNulls={true}
+                        connectNulls={false}
                       />
                     )}
                     {showOver2y && (
@@ -936,7 +903,7 @@ export default function HouseholdDeposits({
                         dot={false}
                         activeDot={{ r: 4, strokeWidth: 0 }}
                         isAnimationActive={false}
-                        connectNulls={true}
+                        connectNulls={false}
                       />
                     )}
                   </>
@@ -950,7 +917,7 @@ export default function HouseholdDeposits({
                     dot={{ r: 3, fill: '#3b9df5' }}
                     activeDot={{ r: 6, strokeWidth: 0 }}
                     isAnimationActive={false}
-                    connectNulls={true}
+                    connectNulls={false}
                   />
                 )}
               </LineChart>
@@ -1019,8 +986,8 @@ export default function HouseholdDeposits({
                     const upTo1Val = getValueForCountry(row, 'upTo1y', selectedCountry);
                     const over1Val = getValueForCountry(row, 'over1y', selectedCountry);
                     const over2Val = getValueForCountry(row, 'over2y', selectedCountry);
-                    const u2Val = getValueForCountry(row, 'upTo1y', 'U2') ?? 2.85;
-                    const spreadVal = typeof upTo1Val === 'number' ? upTo1Val - u2Val : null;
+                    const u2Val = getValueForCountry(row, 'upTo1y', 'U2');
+                    const spreadVal = (typeof upTo1Val === 'number' && typeof u2Val === 'number') ? upTo1Val - u2Val : null;
 
                     const volTotal = getVolumeForCountry(row, 'volume_total', selectedCountry);
                     const volUpTo1 = getVolumeForCountry(row, 'volume_upTo1y', selectedCountry);
@@ -1028,8 +995,8 @@ export default function HouseholdDeposits({
                     const volOver2 = getVolumeForCountry(row, 'volume_over2y', selectedCountry);
 
                     const prevR = index < arr.length - 1 ? arr[index + 1] : null;
-                    const prevVol = prevR ? getVolumeForCountry(prevR, 'volume_total', selectedCountry) : 0;
-                    const volDiff = prevVol > 0 ? ((volTotal - prevVol) / prevVol) * 100 : null;
+                    const prevVol = prevR ? getVolumeForCountry(prevR, 'volume_total', selectedCountry) : null;
+                    const volDiff = (volTotal !== null && prevVol !== null && prevVol > 0) ? ((volTotal - prevVol) / prevVol) * 100 : null;
                     
                     return (
                       <tr key={index} className="hover:bg-white/2 transition-colors">
@@ -1068,22 +1035,22 @@ export default function HouseholdDeposits({
                           <>
                             <td className="px-4 py-3 text-center">
                               <span className="font-semibold text-sky-400">
-                                {(volTotal / 1000).toFixed(1)} млрд. €
+                                {volTotal !== null ? `${(volTotal / 1000).toFixed(1)} млрд. €` : '—'}
                               </span>
                             </td>
                             <td className="px-4 py-3 text-center">
                               <span className="font-semibold text-white">
-                                {(volUpTo1 / 1000).toFixed(1)} млрд. €
+                                {volUpTo1 !== null ? `${(volUpTo1 / 1000).toFixed(1)} млрд. €` : '—'}
                               </span>
                             </td>
                             <td className="px-4 py-3 text-center">
                               <span className="font-semibold text-gray-300">
-                                {(volOver1 / 1000).toFixed(1)} млрд. €
+                                {volOver1 !== null ? `${(volOver1 / 1000).toFixed(1)} млрд. €` : '—'}
                               </span>
                             </td>
                             <td className="px-4 py-3 text-center">
                               <span className="font-semibold text-gray-300">
-                                {(volOver2 / 1000).toFixed(1)} млрд. €
+                                {volOver2 !== null ? `${(volOver2 / 1000).toFixed(1)} млрд. €` : '—'}
                               </span>
                             </td>
                             <td className="px-4 py-3 text-center">

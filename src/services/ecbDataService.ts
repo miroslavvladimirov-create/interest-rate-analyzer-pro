@@ -25,6 +25,8 @@ const safeRows = (docSnap: any): any[] => {
   return Array.isArray(data?.rows) ? data.rows : (Array.isArray(data?.data) ? data.data : []);
 };
 
+const CURRENT_SCHEMA_VER = 'v5_no_country_fallback';
+
 /**
  * Intelligently fetches and transforms master data from the user's Firestore 'ecb_indicators'
  * and 'ecb_master' collections with version-based caching (0ms load if unchanged).
@@ -48,7 +50,6 @@ export async function fetchMasterEcbData(forceRefresh = false): Promise<MasterEc
     console.warn("Could not check ecb_master/metadata:", err);
   }
 
-  const CURRENT_SCHEMA_VER = 'v4_mro_mbr_merged';
   const cachedSchemaVer = localStorage.getItem('master_ecb_schema_ver');
 
   // 2. If version matches, schema matches, and we have complete local cache, return instant cache!
@@ -297,16 +298,12 @@ export async function fetchMasterEcbData(forceRefresh = false): Promise<MasterEc
     timestamp: new Date(d).getTime()
   }));
 
-  // D. Process Mortgage Rates
+  // D. Process Mortgage Rates (strictly per-country keys; zero BG-to-U2 or cross-country fallback)
   const mortMap: Record<string, any> = {};
   const addMortSeries = (rows: any[], field: string) => {
     rows.forEach((r: any) => {
       if (!r.date) return;
       if (!mortMap[r.date]) mortMap[r.date] = { date: r.date };
-      const val = (r.BG !== undefined && r.BG !== null) ? r.BG : r.U2;
-      if (val !== undefined && val !== null) {
-        mortMap[r.date][field] = val;
-      }
       Object.keys(r).forEach((k) => {
         if (k !== 'date' && r[k] !== null && r[k] !== undefined) {
           mortMap[r.date][`${field}_${k}`] = r[k];
@@ -368,7 +365,7 @@ export async function syncAndPersistEcbPolicyRates(): Promise<PersistEcbPolicyRe
   const nowIso = new Date().toISOString();
 
   localStorage.setItem('ecb_rates_data', JSON.stringify(rows));
-  localStorage.setItem('master_ecb_schema_ver', 'v4_mro_mbr_merged');
+  localStorage.setItem('master_ecb_schema_ver', CURRENT_SCHEMA_VER);
 
   let firestorePersisted = false;
   let firestoreError: string | undefined;

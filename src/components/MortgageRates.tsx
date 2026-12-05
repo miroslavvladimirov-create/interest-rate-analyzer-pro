@@ -399,7 +399,7 @@ export default function MortgageRates({
     return COUNTRIES_LIST.find((c) => c.code === comparedCountry)?.name || comparedCountry;
   }, [comparedCountry]);
 
-  // Helper to extract country rate safely
+  // Helper to extract country rate safely (strictly country-specific key, zero substitution)
   const getValueForCountry = (row: any, fieldBase: string, country: string): number | null => {
     if (!row) return null;
     const specificKey = `${fieldBase}_${country}`;
@@ -407,32 +407,15 @@ export default function MortgageRates({
       const val = Number(row[specificKey]);
       return Number.isFinite(val) ? val : null;
     }
-    if (
-      (country === 'BG' || country === 'U2') &&
-      row[fieldBase] !== undefined &&
-      row[fieldBase] !== null
-    ) {
-      const val = Number(row[fieldBase]);
-      return Number.isFinite(val) ? val : null;
-    }
     return null;
   };
 
-  // Helper for volumes: returns null when real volume data is absent (never fabricates estimates)
+  // Helper for volumes: returns null when real volume data is absent (strictly country-specific key)
   const getVolumeForCountry = (row: any, fieldBase: string, country: string): number | null => {
     if (!row) return null;
     const specificKey = `${fieldBase}_${country}`;
     if (row[specificKey] !== undefined && row[specificKey] !== null) {
       const val = Number(row[specificKey]);
-      if (Number.isFinite(val)) return val;
-    }
-    if (
-      country === 'BG' &&
-      row[fieldBase] !== undefined &&
-      row[fieldBase] !== null &&
-      Object.keys(row).every((k) => !k.startsWith(`${fieldBase}_`))
-    ) {
-      const val = Number(row[fieldBase]);
       if (Number.isFinite(val)) return val;
     }
     return null;
@@ -444,9 +427,7 @@ export default function MortgageRates({
     const cost =
       getValueForCountry(row, `cost_${selectedFixation}`, country) ??
       getValueForCountry(row, 'cost_upTo1y', country);
-    const interest =
-      getValueForCountry(row, `interest_${selectedFixation}`, country) ??
-      getValueForCountry(row, 'hp_new_business', country);
+    const interest = getValueForCountry(row, `interest_${selectedFixation}`, country);
     const aprc =
       getValueForCountry(row, `aprc_${selectedFixation}`, country) ??
       getValueForCountry(row, 'aprc_upTo1y', country);
@@ -472,18 +453,6 @@ export default function MortgageRates({
     const firstValidIdx = displayData.findIndex((r) => rowHasMortgageData(r, selectedCountry));
     if (firstValidIdx !== -1) {
       return displayData.slice(firstValidIdx);
-    }
-    const anyValidIdx = displayData.findIndex((r) => {
-      const c =
-        r.interest_upTo1y_BG ??
-        r.interest_upTo1y_U2 ??
-        r.interest_upTo1y ??
-        r.cost_upTo1y_BG ??
-        r.cost_upTo1y;
-      return typeof c === 'number' && Number.isFinite(c) && c > 0;
-    });
-    if (anyValidIdx !== -1) {
-      return displayData.slice(anyValidIdx);
     }
     return displayData;
   }, [displayData, selectedCountry, activeSubTab, selectedFixation]);
@@ -549,8 +518,7 @@ export default function MortgageRates({
     getValueForCountry(row, 'cost_upTo1y', country);
 
   const extractInterest = (row: any, country: string): number | null =>
-    getValueForCountry(row, `interest_${selectedFixation}`, country) ??
-    getValueForCountry(row, 'hp_new_business', country);
+    getValueForCountry(row, `interest_${selectedFixation}`, country);
 
   const extractAprc = (row: any, country: string): number | null =>
     getValueForCountry(row, `aprc_${selectedFixation}`, country) ??
@@ -725,11 +693,7 @@ export default function MortgageRates({
         if (selectedRateMetric === 'over10y') {
           return getValueForCountry(activeRow, 'interest_over10y', code);
         }
-        return (
-          getValueForCountry(activeRow, 'interest_upTo1y', code) ??
-          getValueForCountry(activeRow, 'hp_new_business', code) ??
-          getValueForCountry(activeRow, `cost_${selectedFixation}`, code)
-        );
+        return getValueForCountry(activeRow, 'interest_upTo1y', code);
       }
       return getVolumeForCountry(activeRow, selectedVolumeMetric, code);
     };
@@ -1317,6 +1281,78 @@ export default function MortgageRates({
         } · фиксация ${getFixationLabel(selectedFixation)}`
       : `${selectedCountryName} · ${getSelectedVolumeLabel(selectedVolumeMetric)}`;
 
+  const lateStartNotes = useMemo<string[]>(() => {
+    if (chartViewMode !== 'trend' || displayData.length === 0 || chartData.length === 0) {
+      return [];
+    }
+    const periodStartDate =
+      timeframe === 'all' ? displayData[0]?.date || '' : chartData[0]?.date || '';
+    if (!periodStartDate) return [];
+    const periodStartYm = periodStartDate.slice(0, 7);
+
+    const findFirstDate = (extractor: (row: any) => number | null): string | null => {
+      for (const row of displayData) {
+        if (isFiniteNum(extractor(row))) {
+          return row.date;
+        }
+      }
+      return null;
+    };
+
+    const notes: string[] = [];
+    const formatNoteDate = (d: string) => formatMonthYearBg(d).toLowerCase();
+
+    if (activeSubTab === 'rates') {
+      if (showInterest) {
+        const d = findFirstDate((r) => extractInterest(r, selectedCountry));
+        if (d && d.slice(0, 7) > periodStartYm) {
+          notes.push(`Данни за ${selectedCountryName}: Средна лихва от ${formatNoteDate(d)}.`);
+        }
+      }
+      if (showCost) {
+        const d = findFirstDate((r) => extractCost(r, selectedCountry));
+        if (d && d.slice(0, 7) > periodStartYm) {
+          notes.push(
+            `Данни за ${selectedCountryName}: Цена на финансиране от ${formatNoteDate(d)}.`
+          );
+        }
+      }
+      if (showAprc) {
+        const d = findFirstDate((r) => extractAprc(r, selectedCountry));
+        if (d && d.slice(0, 7) > periodStartYm) {
+          notes.push(`Данни за ${selectedCountryName}: ГПР от ${formatNoteDate(d)}.`);
+        }
+      }
+    } else if (hasVolumeChartData) {
+      const d = findFirstDate((r) =>
+        getVolumeForCountry(r, selectedVolumeMetric, selectedCountry)
+      );
+      if (d && d.slice(0, 7) > periodStartYm) {
+        notes.push(
+          `Данни за ${selectedCountryName}: ${getShortVolumeLabel(
+            selectedVolumeMetric
+          )} от ${formatNoteDate(d)}.`
+        );
+      }
+    }
+
+    return notes;
+  }, [
+    chartViewMode,
+    displayData,
+    chartData,
+    timeframe,
+    activeSubTab,
+    showInterest,
+    showCost,
+    showAprc,
+    hasVolumeChartData,
+    selectedCountry,
+    selectedCountryName,
+    selectedFixation,
+    selectedVolumeMetric,
+  ]);
+
   const activeEuMetricId =
     selectedRateMetric === 'cost'
       ? 'cost'
@@ -1601,7 +1637,18 @@ export default function MortgageRates({
             />
           ) : undefined
         }
-        captionLeft={chartCaptionLeft}
+        captionLeft={
+          lateStartNotes.length > 0 ? (
+            <span style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+              <span>{chartCaptionLeft}</span>
+              {lateStartNotes.map((note, idx) => (
+                <span key={idx}>{note}</span>
+              ))}
+            </span>
+          ) : (
+            chartCaptionLeft
+          )
+        }
         sourceRight={sourceCaptionText}
       >
         {chartViewMode === 'eu_comparison' ? (
@@ -1707,7 +1754,7 @@ export default function MortgageRates({
                     stroke={EDITORIAL_CHART_COLORS.series4}
                     strokeWidth={EDITORIAL_STROKE.secondary}
                     dot={false}
-                    connectNulls={true}
+                    connectNulls={false}
                     activeDot={{ r: 4, strokeWidth: 0 }}
                     isAnimationActive={false}
                   />
@@ -1721,7 +1768,7 @@ export default function MortgageRates({
                     stroke={EDITORIAL_CHART_COLORS.series2}
                     strokeWidth={EDITORIAL_STROKE.secondary}
                     dot={false}
-                    connectNulls={true}
+                    connectNulls={false}
                     activeDot={{ r: 4, strokeWidth: 0 }}
                     isAnimationActive={false}
                   />
@@ -1731,12 +1778,12 @@ export default function MortgageRates({
                   <Line
                     type="linear"
                     dataKey="chartCompare"
-                    name={comparedCountryName}
+                    name={comparedCountry === 'U2' ? 'Еврозона (средно)' : comparedCountryName}
                     stroke={EDITORIAL_CHART_COLORS.series3}
                     strokeWidth={EDITORIAL_STROKE.secondary}
                     strokeDasharray="5 4"
                     dot={false}
-                    connectNulls={true}
+                    connectNulls={false}
                     activeDot={{ r: 4, strokeWidth: 0 }}
                     isAnimationActive={false}
                   />
@@ -1750,7 +1797,7 @@ export default function MortgageRates({
                     stroke={EDITORIAL_CHART_COLORS.series1}
                     strokeWidth={EDITORIAL_STROKE.lead}
                     dot={false}
-                    connectNulls={true}
+                    connectNulls={false}
                     activeDot={{ r: 4, strokeWidth: 0 }}
                     isAnimationActive={false}
                   />
@@ -1851,6 +1898,7 @@ export default function MortgageRates({
                       stroke={EDITORIAL_CHART_COLORS.series1}
                       strokeWidth={EDITORIAL_STROKE.lead}
                       dot={false}
+                      connectNulls={false}
                       activeDot={{ r: 4, strokeWidth: 0 }}
                       isAnimationActive={false}
                     />
@@ -1861,12 +1909,12 @@ export default function MortgageRates({
                   <Line
                     type="linear"
                     dataKey="chartCompare"
-                    name={comparedCountryName}
+                    name={comparedCountry === 'U2' ? 'Еврозона (средно)' : comparedCountryName}
                     stroke={EDITORIAL_CHART_COLORS.series3}
                     strokeWidth={EDITORIAL_STROKE.secondary}
                     strokeDasharray="5 4"
                     dot={false}
-                    connectNulls={true}
+                    connectNulls={false}
                     activeDot={{ r: 4, strokeWidth: 0 }}
                     isAnimationActive={false}
                   />
