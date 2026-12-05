@@ -54,18 +54,18 @@ export function interpretZScore(z: number): string {
   }
 }
 
-// Same 5 Z-score classifications formatted grammatically after "нивото е ..."
+// Same 5 Z-score classifications formatted grammatically after "нивото е ..." (no nested parentheses)
 function classifyZScoreLevel(z: number): string {
   if (Math.abs(z) < 0.5) {
-    return 'в зона на историческа норма (около средните нива)';
+    return 'близо до средното си ниво';
   } else if (z >= 0.5 && z < 1.5) {
-    return 'умерено завишено спрямо историческия период';
+    return 'умерено над средното си ниво';
   } else if (z >= 1.5) {
-    return 'в зона на необичайно високи стойности (значително над историческата средна)';
+    return 'значително над средното си ниво';
   } else if (z <= -0.5 && z > -1.5) {
-    return 'умерено понижено спрямо историческия период';
+    return 'умерено под средното си ниво';
   } else {
-    return 'в зона на необичайно ниски стойности (значително под историческата средна)';
+    return 'значително под средното си ниво';
   }
 }
 
