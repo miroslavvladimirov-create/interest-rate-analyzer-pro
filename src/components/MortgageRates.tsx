@@ -783,8 +783,6 @@ export default function MortgageRates({
     selectedVolumeMetric,
   ]);
 
-  void eurozoneAverage;
-
   const countriesWithCurrentValues = useMemo<EditorialCountryItem[]>(() => {
     const valByCode = new Map<string, number | null>(
       euCrossSectionData.map((item) => [item.code, item.value])
@@ -1225,14 +1223,35 @@ export default function MortgageRates({
     return items;
   }, [currentAprc, currentInterest, currentCost, ecbRatesData, activeDate]);
 
-  // Narrative analysis using existing mathAnalysis.ts template unchanged
+  // Narrative analysis wired to active filter (type + fixation / volume mode) and eurozone position
   const analysisParagraphs = useMemo(
     () =>
-      generateDynamicAnalysis(displayData, 'mortgages', {
+      generateDynamicAnalysis(countryData, 'mortgages', {
         activeDate,
         focusArea: selectedCountryName,
+        countryCode: selectedCountry,
+        mortgageSubTab: activeSubTab,
+        fixation: selectedFixation,
+        rateTypeLabel: selectedFixation === 'upTo1y' ? 'плаваща' : 'фиксирана',
+        fixationLabel: getFixationLabel(selectedFixation),
+        volumeMetric: selectedVolumeMetric,
+        volumeLabel: getSelectedVolumeLabel(selectedVolumeMetric),
+        rank: euRank,
+        totalCountries,
+        eurozoneAverage,
       }),
-    [displayData, activeDate, selectedCountryName]
+    [
+      countryData,
+      activeDate,
+      selectedCountryName,
+      selectedCountry,
+      activeSubTab,
+      selectedFixation,
+      selectedVolumeMetric,
+      euRank,
+      totalCountries,
+      eurozoneAverage,
+    ]
   );
 
   const hasRateChartData = useMemo(
@@ -1879,46 +1898,53 @@ export default function MortgageRates({
       </ChartPanel>
 
       {/* 5. Two-Column Editorial Narrative + Ключови разлики */}
-      <div
-        style={{
-          display: 'flex',
-          flexWrap: 'wrap',
-          gap: '48px',
-          alignItems: 'flex-start',
-        }}
-      >
-        <div style={{ flex: '999 1 560px', minWidth: 0 }}>
-          <AnalysisBlock paragraphs={analysisParagraphs} />
-        </div>
+      {(analysisParagraphs.length > 0 ||
+        (activeSubTab === 'rates' && keyDifferenceItems.length > 0)) && (
+        <div
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            gap: '48px',
+            alignItems: 'flex-start',
+          }}
+        >
+          {analysisParagraphs.length > 0 && (
+            <div style={{ flex: '999 1 560px', minWidth: 0 }}>
+              <AnalysisBlock paragraphs={analysisParagraphs} />
+            </div>
+          )}
 
-        <KeyDifferencesList
-          heading="КЛЮЧОВИ РАЗЛИКИ"
-          items={keyDifferenceItems}
-          footerAction={
-            onNavigateTab ? (
-              <button
-                type="button"
-                onClick={() => onNavigateTab('ecb')}
-                style={{
-                  background: 'transparent',
-                  border: 0,
-                  padding: 0,
-                  font: 'inherit',
-                  fontSize: '13px',
-                  fontWeight: 500,
-                  color: 'var(--le-accent)',
-                  textDecoration: 'underline',
-                  textUnderlineOffset: '2px',
-                  cursor: 'pointer',
-                  textAlign: 'left',
-                }}
-              >
-                Към лихвите на ЕЦБ →
-              </button>
-            ) : undefined
-          }
-        />
-      </div>
+          {activeSubTab === 'rates' && (
+            <KeyDifferencesList
+              heading="КЛЮЧОВИ РАЗЛИКИ"
+              items={keyDifferenceItems}
+              footerAction={
+                onNavigateTab ? (
+                  <button
+                    type="button"
+                    onClick={() => onNavigateTab('ecb')}
+                    style={{
+                      background: 'transparent',
+                      border: 0,
+                      padding: 0,
+                      font: 'inherit',
+                      fontSize: '13px',
+                      fontWeight: 500,
+                      color: 'var(--le-accent)',
+                      textDecoration: 'underline',
+                      textUnderlineOffset: '2px',
+                      cursor: 'pointer',
+                      textAlign: 'left',
+                    }}
+                  >
+                    Към лихвите на ЕЦБ →
+                  </button>
+                ) : undefined
+              }
+            />
+          )}
+        </div>
+      )}
     </div>
   );
 }

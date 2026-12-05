@@ -7,6 +7,16 @@ export interface AnalysisContext {
   activeDate?: string;
   focusArea?: string;
   maturity?: '1m' | '3m' | '6m' | '12m';
+  countryCode?: string;
+  mortgageSubTab?: 'rates' | 'volumes';
+  fixation?: 'upTo1y' | '1to5y' | '5to10y' | 'over10y';
+  rateTypeLabel?: string;
+  fixationLabel?: string;
+  volumeMetric?: string;
+  volumeLabel?: string;
+  rank?: number | null;
+  totalCountries?: number | null;
+  eurozoneAverage?: number | null;
 }
 
 const MONTHS_BG_LOWER = [
@@ -201,6 +211,85 @@ function cleanDoublePeriods(text: string): string {
   return text.replace(/\.{2,}/g, '.');
 }
 
+function formatSignedZ(z: number): string {
+  const rounded = Math.round(z * 100) / 100;
+  if (Math.abs(rounded) < 0.005) return '0,00';
+  if (rounded < 0) return `\u2212${formatNum(Math.abs(rounded))}`;
+  return formatNum(rounded);
+}
+
+function formatBgOrdinalNeuter(n: number): string {
+  const abs = Math.abs(Math.trunc(n));
+  const mod100 = abs % 100;
+  if (mod100 >= 11 && mod100 <= 19) return `${abs}-о`;
+  const mod10 = abs % 10;
+  if (mod10 === 1) return `${abs}-во`;
+  if (mod10 === 2) return `${abs}-ро`;
+  if (mod10 === 3 || mod10 === 4) return `${abs}-то`;
+  return `${abs}-о`;
+}
+
+function extractMortgageCountryRate(
+  row: any,
+  fieldBase: string,
+  country: string
+): number | null {
+  if (!row) return null;
+  const specificKey = `${fieldBase}_${country}`;
+  if (row[specificKey] !== undefined && row[specificKey] !== null) {
+    const val = Number(row[specificKey]);
+    if (Number.isFinite(val)) return val;
+  }
+  if (
+    (country === 'BG' || country === 'U2') &&
+    row[fieldBase] !== undefined &&
+    row[fieldBase] !== null
+  ) {
+    const val = Number(row[fieldBase]);
+    if (Number.isFinite(val)) return val;
+  }
+  return null;
+}
+
+function extractMortgageCountryVol(
+  row: any,
+  fieldBase: string,
+  country: string
+): number | null {
+  if (!row) return null;
+  const specificKey = `${fieldBase}_${country}`;
+  if (row[specificKey] !== undefined && row[specificKey] !== null) {
+    const val = Number(row[specificKey]);
+    if (Number.isFinite(val)) return val;
+  }
+  if (
+    country === 'BG' &&
+    row[fieldBase] !== undefined &&
+    row[fieldBase] !== null &&
+    Object.keys(row).every((k) => !k.startsWith(`${fieldBase}_`))
+  ) {
+    const val = Number(row[fieldBase]);
+    if (Number.isFinite(val)) return val;
+  }
+  return null;
+}
+
+function resolveMortgageMetricValue(
+  row: any,
+  context?: AnalysisContext
+): number | null {
+  const country = context?.countryCode || 'BG';
+  if (context?.mortgageSubTab === 'volumes') {
+    const volKey = context.volumeMetric || 'volume_total';
+    return extractMortgageCountryVol(row, volKey, country);
+  }
+  const fix = context?.fixation || 'upTo1y';
+  return (
+    extractMortgageCountryRate(row, `interest_${fix}`, country) ??
+    extractMortgageCountryRate(row, 'hp_new_business', country)
+  );
+}
+
 function resolveMarketMaturityValue(
   row: any,
   maturity: '1m' | '3m' | '6m' | '12m'
@@ -237,6 +326,9 @@ export function generateDynamicAnalysis(
   context?: AnalysisContext
 ): string[] {
   if (!data || data.length === 0) {
+    if (type === 'mortgages') {
+      return [];
+    }
     return [
       'Няма налични данни за анализ. Моля, въведете или качете файл с данни в панела за управление.',
       'Асистентът на MV Consult изисква исторически данни за изчисляване на спредове и Z-score отклонения.',
@@ -250,26 +342,34 @@ export function generateDynamicAnalysis(
           ...row,
           _activeEuribor: resolveMarketMaturityValue(row, marketMaturity),
         }))
-      : data;
+      : type === 'mortgages'
+        ? data.map((row) => ({
+            ...row,
+            _activeMortgageVal: resolveMortgageMetricValue(row, context),
+          }))
+        : data;
 
   const valueKey =
-    type === 'ecb' ? 'mro' : type === 'market' ? '_activeEuribor' : undefined;
+    type === 'ecb'
+      ? 'mro'
+      : type === 'market'
+        ? '_activeEuribor'
+        : type === 'mortgages'
+          ? '_activeMortgageVal'
+          : undefined;
   const { latest, prevRecord, prevMonth, prevYear } = getHistoricalPoints(
     sourceData,
     valueKey,
     context?.activeDate
   );
   if (!latest) {
+    if (type === 'mortgages') {
+      return [];
+    }
     return ['Недостатъчно данни за изчисления.', 'Моля, проверете периода.'].map(
       cleanDoublePeriods
     );
   }
-
-  const dateObj = parseCalendarDate(latest.date);
-  const formattedDate = dateObj.toLocaleDateString('bg-BG', {
-    month: 'long',
-    year: 'numeric',
-  });
 
   if (type === 'ecb') {
     const mroValues = data
@@ -404,59 +504,228 @@ export function generateDynamicAnalysis(
   }
 
   if (type === 'mortgages') {
-    const interestValues = data
-      .map((d) => d.interest_over10y)
-      .filter((v): v is number => v !== null && v !== undefined);
-    const currentInterest = latest.interest_over10y ?? 0;
-    const currentAprc = latest.aprc_over10y ?? 0;
+    const activeVal = latest._activeMortgageVal;
+    if (typeof activeVal !== 'number' || !Number.isFinite(activeVal)) {
+      return [];
+    }
+
+    const countryCode = context?.countryCode || 'BG';
+    const cleanArea = context?.focusArea?.trim() || '';
+    const areaPhrase =
+      countryCode === 'U2' || cleanArea.toLowerCase() === 'еврозона'
+        ? ' в еврозоната'
+        : cleanArea
+          ? ` ${/^[вфВФ]/.test(cleanArea) ? 'във' : 'в'} ${cleanArea}`
+          : '';
+    const monthYearStr = formatMonthYearLowerBg(latest.date);
+
+    if (context?.mortgageSubTab === 'volumes') {
+      const volKey = context.volumeMetric || 'volume_total';
+      const volDesc = (context.volumeLabel || 'общ обем').toLowerCase();
+      const hasPrevMonth =
+        prevMonth &&
+        typeof prevMonth._activeMortgageVal === 'number' &&
+        Number.isFinite(prevMonth._activeMortgageVal) &&
+        prevMonth._activeMortgageVal > 0;
+      const hasPrevYear =
+        prevYear &&
+        typeof prevYear._activeMortgageVal === 'number' &&
+        Number.isFinite(prevYear._activeMortgageVal) &&
+        prevYear._activeMortgageVal > 0;
+
+      const changes: string[] = [];
+      if (hasPrevMonth) {
+        const momPct =
+          ((activeVal - prevMonth._activeMortgageVal) / prevMonth._activeMortgageVal) * 100;
+        const momRounded = Math.round(momPct * 10) / 10;
+        if (momRounded === 0) {
+          changes.push('без промяна спрямо предходния месец');
+        } else if (momRounded > 0) {
+          changes.push(`с +${formatNum(momRounded, 1)}% спрямо предходния месец`);
+        } else {
+          changes.push(`с \u2212${formatNum(Math.abs(momRounded), 1)}% спрямо предходния месец`);
+        }
+      }
+      if (hasPrevYear) {
+        const yoyPct =
+          ((activeVal - prevYear._activeMortgageVal) / prevYear._activeMortgageVal) * 100;
+        const yoyRounded = Math.round(yoyPct * 10) / 10;
+        if (yoyRounded === 0) {
+          changes.push('без промяна на годишна база');
+        } else if (yoyRounded > 0) {
+          changes.push(`с +${formatNum(yoyRounded, 1)}% спрямо 12 месеца по-рано`);
+        } else {
+          changes.push(`с \u2212${formatNum(Math.abs(yoyRounded), 1)}% спрямо 12 месеца по-рано`);
+        }
+      }
+
+      const changeSuffix =
+        changes.length === 2
+          ? `, ${changes[0]} и ${changes[1]}`
+          : changes.length === 1
+            ? `, ${changes[0]}`
+            : '';
+
+      let shareSentence = '';
+      const totalVol = extractMortgageCountryVol(latest, 'volume_total', countryCode);
+      if (totalVol !== null && totalVol > 0) {
+        if (volKey !== 'volume_total') {
+          const sharePct = (activeVal / totalVol) * 100;
+          shareSentence = ` Делът на избрания сегмент е ${formatNum(sharePct, 1)}% от общия обем (${formatNum(totalVol, 1)} млн. €).`;
+        } else {
+          const upTo1yVol = extractMortgageCountryVol(latest, 'volume_upTo1y', countryCode);
+          if (upTo1yVol !== null) {
+            const sharePct = (upTo1yVol / activeVal) * 100;
+            shareSentence = ` От общия обем ${formatNum(upTo1yVol, 1)} млн. € (${formatNum(sharePct, 1)}%) са с плаваща лихва (фиксация до 1 година).`;
+          }
+        }
+      }
+
+      const paragraphs = [
+        `През ${monthYearStr} г. месечният обем на новите жилищни кредити${areaPhrase} (${volDesc}) е ${formatNum(activeVal, 1)} млн. €${changeSuffix}.${shareSentence}`,
+      ];
+
+      if (
+        context.rank != null &&
+        context.totalCountries != null &&
+        context.totalCountries > 0 &&
+        countryCode !== 'U2' &&
+        cleanArea
+      ) {
+        paragraphs.push(
+          `По месечен обем ${cleanArea} е на ${formatBgOrdinalNeuter(
+            context.rank
+          )} място от ${context.totalCountries} държави в еврозоната.`
+        );
+      }
+
+      return paragraphs.map(cleanDoublePeriods);
+    }
+
+    // Rates mode
+    const fix = context?.fixation || 'upTo1y';
+    const rateTypeLabel =
+      context?.rateTypeLabel || (fix === 'upTo1y' ? 'плаваща' : 'фиксирана');
+    const fixationLabel =
+      context?.fixationLabel ||
+      (fix === 'upTo1y'
+        ? 'до 1 година'
+        : fix === '1to5y'
+          ? '1–5 години'
+          : fix === '5to10y'
+            ? '5–10 години'
+            : 'над 10 години');
+
+    const interestValues = sourceData
+      .map((d) => d._activeMortgageVal)
+      .filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
 
     const meanInterest = getMean(interestValues);
     const stdDevInterest = getStdDev(interestValues, meanInterest);
     const zScore =
-      stdDevInterest > 0 ? (currentInterest - meanInterest) / stdDevInterest : 0;
+      stdDevInterest > 0 ? (activeVal - meanInterest) / stdDevInterest : 0;
 
-    const momChange =
-      prevMonth && prevMonth.interest_over10y !== null && prevMonth.interest_over10y !== undefined
-        ? currentInterest - prevMonth.interest_over10y
-        : 0;
-    const spread = currentAprc - currentInterest;
+    const hasPrevMonth =
+      prevMonth &&
+      typeof prevMonth._activeMortgageVal === 'number' &&
+      Number.isFinite(prevMonth._activeMortgageVal);
+    const hasPrevYear =
+      prevYear &&
+      typeof prevYear._activeMortgageVal === 'number' &&
+      Number.isFinite(prevYear._activeMortgageVal);
 
-    const cleanArea = context?.focusArea?.trim();
-    const prep = cleanArea && /^[вфВФ]/.test(cleanArea) ? 'във' : 'в';
-    const areaSuffix = cleanArea ? ` ${prep} ${cleanArea}` : '';
-
-    const momClause =
-      Math.abs(momChange) <= 0.0005
-        ? 'нулево изменение'
-        : momChange > 0
-          ? `повишение с ${formatNum(momChange)} п.п.`
-          : `спад с ${formatNum(Math.abs(momChange))} п.п.`;
-
-    let yoyPart = '';
-    if (prevYear && typeof prevYear.interest_over10y === 'number') {
-      const yoyChange = currentInterest - prevYear.interest_over10y;
-      const yoyClause =
-        Math.abs(yoyChange) <= 0.0005
-          ? 'същата стойност'
-          : yoyChange > 0
-            ? `нарастване с ${formatNum(yoyChange)} п.п.`
-            : `намаление с ${formatNum(Math.abs(yoyChange))} п.п.`;
-      yoyPart = ` и ${yoyClause} на годишна база`;
+    const changes: string[] = [];
+    if (hasPrevMonth) {
+      const momRounded = Math.round((activeVal - prevMonth._activeMortgageVal) * 100) / 100;
+      if (momRounded === 0) {
+        changes.push('без промяна спрямо предходния месец');
+      } else if (momRounded > 0) {
+        changes.push(`с +${formatNum(momRounded)} п.п. спрямо предходния месец`);
+      } else {
+        changes.push(`с \u2212${formatNum(Math.abs(momRounded))} п.п. спрямо предходния месец`);
+      }
+    }
+    if (hasPrevYear) {
+      const yoyRounded = Math.round((activeVal - prevYear._activeMortgageVal) * 100) / 100;
+      if (yoyRounded === 0) {
+        changes.push('без промяна спрямо 12 месеца по-рано');
+      } else if (yoyRounded > 0) {
+        changes.push(`по-висока с ${formatNum(yoyRounded)} п.п. спрямо 12 месеца по-рано`);
+      } else {
+        changes.push(`по-ниска с ${formatNum(Math.abs(yoyRounded))} п.п. спрямо 12 месеца по-рано`);
+      }
     }
 
-    const p1 = `В сегмента на дългосрочното жилищно кредитиране${areaSuffix}, средният лихвен процент за договори над 10 години е ${formatNum(
-      currentInterest
-    )}% през ${formattedDate}. Динамиката се характеризира с ${momClause} спрямо предходния отчетен период${yoyPart}. Съгласно анализа на MV Consult, лихвената ниша${areaSuffix} ${interpretZScore(
-      zScore
-    )} (Z-score: ${zScore.toFixed(2)}), запазвайки стабилност на фона на външните влияния.`;
+    const changeSuffix =
+      changes.length === 2
+        ? `, ${changes[0]} и ${changes[1]}`
+        : changes.length === 1
+          ? `, ${changes[0]}`
+          : '';
 
-    const p2 = `Годишният процент на разходите (ГПР), отразяващ пълната цена на кредита, възлиза на ${formatNum(
-      currentAprc
-    )}%, което определя спред от ${formatNum(
-      spread
-    )} процентни пункта над чистата лихва. Този марж описва средната тежест на банковите такси, комисиони и застраховки${areaSuffix}. Ниската стойност на спреда свидетелства за висока прозрачност при кредитирането и остра конкуренция между основните търговски банки.`;
+    const zSentence =
+      interestValues.length >= 2 && stdDevInterest > 0
+        ? ` Спрямо историята на серията нивото е ${classifyZScoreLevel(
+            zScore
+          )} (Z-score: ${formatSignedZ(zScore)}).`
+        : '';
 
-    return [p1, p2].map(cleanDoublePeriods);
+    const paragraphs: string[] = [
+      `През ${monthYearStr} г. средната лихва по новите жилищни кредити${areaPhrase} (${rateTypeLabel}, фиксация ${fixationLabel}) е ${formatNum(
+        activeVal
+      )}%${changeSuffix}.${zSentence}`,
+    ];
+
+    // p2: only if APRC exists for the SAME fixation segment
+    const segmentAprc = extractMortgageCountryRate(latest, `aprc_${fix}`, countryCode);
+    if (segmentAprc !== null) {
+      const diffRounded = Math.round((segmentAprc - activeVal) * 100) / 100;
+      if (diffRounded > 0) {
+        paragraphs.push(
+          `Годишният процент на разходите (ГПР) е ${formatNum(
+            segmentAprc
+          )}%, с ${formatNum(
+            diffRounded
+          )} п.п. над лихвения процент — разликата включва таксите, комисионите и застраховките по кредита.`
+        );
+      } else if (diffRounded < 0) {
+        paragraphs.push(
+          `Годишният процент на разходите (ГПР) е ${formatNum(
+            segmentAprc
+          )}%, с ${formatNum(
+            Math.abs(diffRounded)
+          )} п.п. под лихвения процент — разликата отразява различния обхват на показателите.`
+        );
+      } else {
+        paragraphs.push(
+          `Годишният процент на разходите (ГПР) е ${formatNum(
+            segmentAprc
+          )}%, равен на лихвения процент.`
+        );
+      }
+    }
+
+    // p3: only if country rank exists (excludes aggregate U2)
+    if (
+      context?.rank != null &&
+      context?.totalCountries != null &&
+      context.totalCountries > 0 &&
+      countryCode !== 'U2' &&
+      cleanArea
+    ) {
+      const avgPart =
+        typeof context.eurozoneAverage === 'number' &&
+        Number.isFinite(context.eurozoneAverage)
+          ? ` (средно за еврозоната: ${formatNum(context.eurozoneAverage)}%)`
+          : '';
+      paragraphs.push(
+        `По това ниво ${cleanArea} е на ${formatBgOrdinalNeuter(
+          context.rank
+        )} място от ${context.totalCountries} държави в еврозоната${avgPart}.`
+      );
+    }
+
+    return paragraphs.map(cleanDoublePeriods);
   }
 
   // Dashboard Fallbacks (when viewing dynamic aggregates on front/back)
