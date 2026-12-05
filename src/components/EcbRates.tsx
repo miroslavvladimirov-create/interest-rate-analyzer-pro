@@ -8,7 +8,6 @@ import {
   CartesianGrid,
   Tooltip,
   ReferenceLine,
-  ReferenceArea,
   ResponsiveContainer,
 } from 'recharts';
 import { useTranslation } from 'react-i18next';
@@ -27,6 +26,10 @@ import DeltaText from './editorial/DeltaText';
 import LegendPills, { type LegendPillItem } from './editorial/LegendPills';
 import PeriodPills, { type PeriodPillOption } from './editorial/PeriodPills';
 import ChartPanel from './editorial/ChartPanel';
+import PhaseRibbon, {
+  type PhaseRibbonSegment,
+  type PolicyPhaseKind,
+} from './editorial/PhaseRibbon';
 import AnalysisBlock from './editorial/AnalysisBlock';
 import DecisionList, { type DecisionListItem } from './editorial/DecisionList';
 import {
@@ -76,12 +79,7 @@ interface PolicyPhaseSpan {
   startDate: string;
   endDate: string;
   label: string;
-}
-
-interface VisiblePolicyPhase {
-  x1: number;
-  x2: number;
-  label: string;
+  kind: PolicyPhaseKind;
 }
 
 function dateToUtcMs(dateStr: string): number {
@@ -139,6 +137,7 @@ function computePolicyPhasesFromData(
         startDate: negStart,
         endDate: String(row.date),
         label: 'Отрицателни лихви',
+        kind: 'negative',
       });
       negStart = null;
     }
@@ -150,6 +149,7 @@ function computePolicyPhasesFromData(
         startDate: negStart,
         endDate: lastDate,
         label: 'Отрицателни лихви',
+        kind: 'negative',
       });
     }
   }
@@ -189,6 +189,7 @@ function computePolicyPhasesFromData(
         startDate: cycleStart,
         endDate: cycleEnd,
         label: cycleDir === 'hike' ? 'Затягане' : 'Облекчаване',
+        kind: cycleDir === 'hike' ? 'tightening' : 'easing',
       });
     }
     cycleStart = null;
@@ -224,6 +225,7 @@ function computePolicyPhasesFromData(
             startDate: cyc.startDate,
             endDate: neg.startDate,
             label: cyc.label,
+            kind: cyc.kind,
           });
         }
         // Right piece after negative span
@@ -232,6 +234,7 @@ function computePolicyPhasesFromData(
             startDate: neg.endDate,
             endDate: cyc.endDate,
             label: cyc.label,
+            kind: cyc.kind,
           });
         }
       }
@@ -614,10 +617,10 @@ export default function EcbRates({
     [chronologicalData, allDecisions]
   );
 
-  const visiblePhases = useMemo<VisiblePolicyPhase[]>(() => {
+  const visiblePhases = useMemo<PhaseRibbonSegment[]>(() => {
     if (chartData.length < 2) return [];
     const [minTs, maxTs] = xDomain;
-    const result: VisiblePolicyPhase[] = [];
+    const result: PhaseRibbonSegment[] = [];
 
     for (const span of allPolicyPhases) {
       const x1 = Math.max(dateToUtcMs(span.startDate), minTs);
@@ -626,7 +629,10 @@ export default function EcbRates({
         result.push({
           x1,
           x2,
+          startDate: span.startDate,
+          endDate: span.endDate,
           label: span.label,
+          kind: span.kind,
         });
       }
     }
@@ -871,52 +877,18 @@ export default function EcbRates({
             onSelect={setTimeframe}
           />
         }
-        captionLeft="Засенчено синьо: коридор DFR–MLF. Сиви полета: фази на паричната политика."
+        aboveChartSlot={
+          <PhaseRibbon domain={xDomain} segments={visiblePhases} />
+        }
+        captionLeft="Засенчено синьо: коридор DFR–MLF. Лентата отгоре: фази на паричната политика."
         sourceRight={`Източник: ECB Data Portal · към ${formatDateDdMmYyyy(activeDate)}`}
       >
-        <div style={{ width: '100%', height: '380px' }}>
+        <div style={{ width: '100%', height: '360px' }}>
           <ResponsiveContainer width="100%" height="100%">
             <ComposedChart
               data={chartData}
-              margin={{ top: 26, right: 12, left: 4, bottom: 6 }}
+              margin={{ top: 10, right: 12, left: 4, bottom: 6 }}
             >
-              {/* Monetary Policy Phases computed from data */}
-              {visiblePhases.map((phase) => (
-                <ReferenceArea
-                  key={`${phase.label}-${phase.x1}`}
-                  x1={phase.x1}
-                  x2={phase.x2}
-                  fill={EDITORIAL_CHART_COLORS.phaseBg}
-                  fillOpacity={1}
-                  stroke="none"
-                  ifOverflow="extendDomain"
-                  label={(props: any) => {
-                    const vb = props?.viewBox;
-                    if (
-                      !vb ||
-                      typeof vb.x !== 'number' ||
-                      typeof vb.width !== 'number' ||
-                      vb.width < 80
-                    ) {
-                      return <g />;
-                    }
-                    return (
-                      <text
-                        x={vb.x + 4}
-                        y={Math.max(12, vb.y - 8)}
-                        fill="var(--le-text-secondary)"
-                        fontSize={11}
-                        fontWeight={600}
-                        fontFamily="var(--le-font-sans)"
-                        textAnchor="start"
-                      >
-                        {phase.label}
-                      </text>
-                    );
-                  }}
-                />
-              ))}
-
               <CartesianGrid {...EDITORIAL_GRID_PROPS} />
 
               <XAxis

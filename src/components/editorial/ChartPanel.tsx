@@ -5,6 +5,7 @@ export interface ChartPanelProps {
   title: string;
   legendSlot?: ReactNode;
   periodSlot?: ReactNode;
+  aboveChartSlot?: ReactNode;
   onReset?: () => void;
   onCopyLink?: () => void;
   captionLeft?: ReactNode;
@@ -17,6 +18,7 @@ export default function ChartPanel({
   title,
   legendSlot,
   periodSlot,
+  aboveChartSlot,
   onReset,
   onCopyLink,
   captionLeft,
@@ -105,6 +107,8 @@ export default function ChartPanel({
 
         {periodSlot}
       </div>
+
+      {aboveChartSlot}
 
       {/* Chart Canvas Panel */}
       <div
