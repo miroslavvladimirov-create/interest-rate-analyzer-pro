@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 
 export interface EditorialHeaderProps {
@@ -34,6 +35,28 @@ export default function EditorialHeader({
 }: EditorialHeaderProps) {
   const { t, i18n } = useTranslation();
   const isBg = !i18n.language || i18n.language.startsWith('bg');
+  const navRef = useRef<HTMLElement | null>(null);
+  const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+
+  useEffect(() => {
+    const navEl = navRef.current;
+    const activeEl = tabRefs.current[activeTab];
+    if (!navEl || !activeEl || navEl.scrollWidth <= navEl.clientWidth) return;
+
+    const navRect = navEl.getBoundingClientRect();
+    const btnRect = activeEl.getBoundingClientRect();
+    if (btnRect.left < navRect.left) {
+      navEl.scrollTo({
+        left: Math.max(0, navEl.scrollLeft + (btnRect.left - navRect.left) - 16),
+        behavior: 'smooth',
+      });
+    } else if (btnRect.right > navRect.right) {
+      navEl.scrollTo({
+        left: navEl.scrollLeft + (btnRect.right - navRect.right) + 16,
+        behavior: 'smooth',
+      });
+    }
+  }, [activeTab]);
 
   const handleToggleLanguage = () => {
     const newLang = isBg ? 'en' : 'bg';
@@ -130,113 +153,126 @@ export default function EditorialHeader({
 
           <div style={{ flex: '1 1 auto' }} />
 
-          {/* Right Controls: Freshness + AI Assistant + Language + Logout */}
+          {/* Right Controls: Freshness + Single-row Action Buttons */}
           <div
             style={{
               display: 'flex',
               flexWrap: 'wrap',
               alignItems: 'center',
-              gap: '10px',
+              gap: '8px 14px',
+              maxWidth: '100%',
             }}
           >
             <span
               style={{
                 fontSize: '12px',
                 color: 'var(--le-text-muted)',
-                marginRight: '4px',
               }}
             >
               {dataFreshnessText}
             </span>
 
-            <button
-              type="button"
-              onClick={onToggleAi}
-              aria-pressed={isAiOpen}
+            <div
               style={{
-                height: '40px',
-                minWidth: '44px',
-                padding: '0 14px',
-                borderRadius: '8px',
-                border: '1px solid var(--le-control-border)',
-                background: isAiOpen ? 'var(--le-bg-raised)' : 'transparent',
-                boxShadow: isAiOpen ? 'var(--le-shadow-segment)' : 'none',
-                fontSize: '13px',
-                fontWeight: 500,
-                cursor: 'pointer',
-                color: 'var(--le-ink)',
-                display: 'inline-flex',
+                display: 'flex',
+                flexWrap: 'nowrap',
                 alignItems: 'center',
                 gap: '8px',
+                maxWidth: '100%',
               }}
             >
-              <svg
-                width="16"
-                height="16"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="var(--le-accent)"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
+              <button
+                type="button"
+                onClick={onToggleAi}
+                aria-pressed={isAiOpen}
+                style={{
+                  height: '40px',
+                  minWidth: '44px',
+                  padding: '0 12px',
+                  borderRadius: '8px',
+                  border: '1px solid var(--le-control-border)',
+                  background: isAiOpen ? 'var(--le-bg-raised)' : 'transparent',
+                  boxShadow: isAiOpen ? 'var(--le-shadow-segment)' : 'none',
+                  fontSize: '13px',
+                  fontWeight: 500,
+                  cursor: 'pointer',
+                  color: 'var(--le-ink)',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '7px',
+                  whiteSpace: 'nowrap',
+                  flexShrink: 0,
+                }}
               >
-                <path d="M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2z" />
-              </svg>
-              <span>{isBg ? 'AI асистент' : 'AI Assistant'}</span>
-            </button>
+                <svg
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="var(--le-accent)"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2z" />
+                </svg>
+                <span>{isBg ? 'AI асистент' : 'AI Assistant'}</span>
+              </button>
 
-            <button
-              type="button"
-              onClick={handleToggleLanguage}
-              aria-label={isBg ? 'Превключи езика на английски' : 'Switch language to Bulgarian'}
-              title={isBg ? 'Switch to English' : 'Премини на Български'}
-              style={{
-                height: '40px',
-                minWidth: '44px',
-                padding: '0 12px',
-                borderRadius: '8px',
-                border: '1px solid var(--le-control-border)',
-                background: 'transparent',
-                fontSize: '12px',
-                fontWeight: 600,
-                cursor: 'pointer',
-                color: 'var(--le-ink)',
-              }}
-            >
-              {isBg ? 'BG' : 'EN'}
-            </button>
+              <button
+                type="button"
+                onClick={handleToggleLanguage}
+                aria-label={isBg ? 'Превключи езика на английски' : 'Switch language to Bulgarian'}
+                title={isBg ? 'Switch to English' : 'Премини на Български'}
+                style={{
+                  height: '40px',
+                  minWidth: '44px',
+                  padding: '0 12px',
+                  borderRadius: '8px',
+                  border: '1px solid var(--le-control-border)',
+                  background: 'transparent',
+                  fontSize: '12px',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                  color: 'var(--le-ink)',
+                  whiteSpace: 'nowrap',
+                  flexShrink: 0,
+                }}
+              >
+                {isBg ? 'BG' : 'EN'}
+              </button>
 
-            <button
-              type="button"
-              onClick={onLogout}
-              title={isBg ? 'Изход от профила' : 'Sign out'}
-              style={{
-                height: '40px',
-                minWidth: '44px',
-                padding: '0 14px',
-                borderRadius: '8px',
-                border: '1px solid var(--le-control-border)',
-                background: 'transparent',
-                fontSize: '13px',
-                fontWeight: 500,
-                cursor: 'pointer',
-                color: 'var(--le-ink)',
-              }}
-            >
-              {isBg ? 'Изход' : 'Sign out'}
-            </button>
+              <button
+                type="button"
+                onClick={onLogout}
+                title={isBg ? 'Изход от профила' : 'Sign out'}
+                style={{
+                  height: '40px',
+                  minWidth: '44px',
+                  padding: '0 12px',
+                  borderRadius: '8px',
+                  border: '1px solid var(--le-control-border)',
+                  background: 'transparent',
+                  fontSize: '13px',
+                  fontWeight: 500,
+                  cursor: 'pointer',
+                  color: 'var(--le-ink)',
+                  whiteSpace: 'nowrap',
+                  flexShrink: 0,
+                }}
+              >
+                {isBg ? 'Изход' : 'Sign out'}
+              </button>
+            </div>
           </div>
         </div>
 
         {/* Module Navigation Tabs */}
         <nav
+          ref={navRef}
           aria-label={isBg ? 'Модули' : 'Modules'}
-          style={{
-            display: 'flex',
-            flexWrap: 'wrap',
-            gap: '4px 28px',
-          }}
+          className="le-header-tabs"
         >
           {NAV_TABS.map((tab) => {
             const isActive = activeTab === tab.id;
@@ -244,6 +280,9 @@ export default function EditorialHeader({
             return (
               <button
                 key={tab.id}
+                ref={(el) => {
+                  tabRefs.current[tab.id] = el;
+                }}
                 type="button"
                 onClick={() => onSelectTab(tab.id)}
                 aria-current={isActive ? 'page' : undefined}
@@ -259,6 +298,8 @@ export default function EditorialHeader({
                   fontWeight: isActive ? 600 : 400,
                   fontSize: '14px',
                   cursor: 'pointer',
+                  whiteSpace: 'nowrap',
+                  flexShrink: 0,
                   transition: 'color 0.15s ease, border-color 0.15s ease',
                 }}
               >
