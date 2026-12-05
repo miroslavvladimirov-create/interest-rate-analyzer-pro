@@ -99,12 +99,24 @@ function formatTsAxisLabel(ts: number, period: string): string {
   return String(year);
 }
 
+function addMonthsUtcMs(dateStr: string, monthsToAdd: number): number {
+  const parts = dateStr.split('-').map(Number);
+  if (parts.length < 3) return dateToUtcMs(dateStr);
+  return Date.UTC(parts[0], parts[1] - 1 + monthsToAdd, parts[2]);
+}
+
+function isAtLeastThreeMonths(startDate: string, endDate: string): boolean {
+  return dateToUtcMs(endDate) >= addMonthsUtcMs(startDate, 3);
+}
+
 /**
- * Pure data-driven computation of monetary policy phases (DESIGN-SPEC §4 & Step 4.3):
- * 1. Negative DFR (< 0) -> "Отрицателни лихви"
- * 2. Consecutive series of >= 2 non-negative DFR hikes -> "Затягане"
- * 3. Consecutive series of >= 2 non-negative DFR cuts -> "Облекчаване"
- * Phases are mutually exclusive so grey ReferenceAreas never stack or collide.
+ * Pure data-driven computation of monetary policy cycle phases:
+ * - Cycle rule: "Затягане" starts at the first DFR hike and continues through the last DFR hike
+ *   before the first DFR cut (holding periods inside the cycle remain part of it).
+ *   "Облекчаване" — vice versa (first DFR cut through last DFR cut before the first DFR hike).
+ * - "Отрицателни лихви": from the first record with DFR < 0 to the first record with DFR >= 0.
+ *   Has priority: any cycle overlapping it is trimmed to its boundaries.
+ * - Phases shorter than 3 months are excluded.
  */
 function computePolicyPhasesFromData(
   chronologicalRows: any[],
@@ -112,31 +124,29 @@ function computePolicyPhasesFromData(
 ): PolicyPhaseSpan[] {
   if (!chronologicalRows || chronologicalRows.length < 2) return [];
 
-  const spans: PolicyPhaseSpan[] = [];
-
-  // 1. Negative DFR spans
+  // 1. Priority phase: "Отрицателни лихви" (first DFR < 0 to first DFR >= 0)
+  const negativeSpans: PolicyPhaseSpan[] = [];
   let negStart: string | null = null;
   for (let i = 0; i < chronologicalRows.length; i++) {
     const row = chronologicalRows[i];
     const dfr = typeof row.dfr === 'number' ? row.dfr : null;
     if (dfr !== null && dfr < 0) {
       if (negStart === null) {
-        negStart = row.date;
+        negStart = String(row.date);
       }
-    } else if (negStart !== null) {
-      // Because ECB rates are step-after, the negative rate remains active right until this row's date
-      spans.push({
+    } else if (negStart !== null && dfr !== null && dfr >= 0) {
+      negativeSpans.push({
         startDate: negStart,
-        endDate: row.date,
+        endDate: String(row.date),
         label: 'Отрицателни лихви',
       });
       negStart = null;
     }
   }
   if (negStart !== null) {
-    const lastDate = chronologicalRows[chronologicalRows.length - 1]?.date;
-    if (lastDate && lastDate > negStart) {
-      spans.push({
+    const lastDate = String(chronologicalRows[chronologicalRows.length - 1]?.date || '');
+    if (lastDate > negStart) {
+      negativeSpans.push({
         startDate: negStart,
         endDate: lastDate,
         label: 'Отрицателни лихви',
@@ -144,73 +154,97 @@ function computePolicyPhasesFromData(
     }
   }
 
-  // 2. Consecutive hike ("Затягане") and cut ("Облекчаване") cycles outside negative-DFR territory
-  let runStart: string | null = null;
-  let runEnd: string | null = null;
-  let runDir: 'hike' | 'cut' | null = null;
-  let runCount = 0;
-
-  const flushRun = () => {
-    if (runDir && runCount >= 2 && runStart && runEnd && runStart < runEnd) {
-      spans.push({
-        startDate: runStart,
-        endDate: runEnd,
-        label: runDir === 'hike' ? 'Затягане' : 'Облекчаване',
-      });
-    }
-    runStart = null;
-    runEnd = null;
-    runDir = null;
-    runCount = 0;
-  };
+  // 2. Extract all non-zero DFR rate changes to form continuous tightening/easing cycles
+  const dfrMoves: Array<{ date: string; dir: 'hike' | 'cut' }> = [];
 
   if (
     decisions.length >= 2 &&
     decisions[0].prevDfr === null &&
     typeof decisions[0].dfr === 'number' &&
-    decisions[0].dfr >= 0 &&
+    decisions[0].dfr <= 0.001 &&
     typeof decisions[1].dfr === 'number' &&
-    decisions[1].dfr > decisions[0].dfr &&
-    decisions[0].dfr <= 0.001
+    decisions[1].dfr > decisions[0].dfr
   ) {
-    runStart = decisions[0].date;
-    runEnd = decisions[0].date;
-    runDir = 'hike';
-    runCount = 1;
+    dfrMoves.push({ date: decisions[0].date, dir: 'hike' });
   }
 
   for (const d of decisions) {
-    if (typeof d.dfr !== 'number' || typeof d.prevDfr !== 'number') {
-      continue;
-    }
-    // Negative-DFR regime is already classified as "Отрицателни лихви"
-    if (d.dfr < 0) {
-      // If an easing cycle led directly into negative rates, close it cleanly at the boundary
-      if (runDir === 'cut' && runCount >= 2 && runStart) {
-        runEnd = d.date;
-      }
-      flushRun();
-      continue;
-    }
-
+    if (typeof d.dfr !== 'number' || typeof d.prevDfr !== 'number') continue;
     const diff = d.dfr - d.prevDfr;
     if (Math.abs(diff) <= 0.0005) continue;
+    dfrMoves.push({
+      date: d.date,
+      dir: diff > 0 ? 'hike' : 'cut',
+    });
+  }
 
-    const dir: 'hike' | 'cut' = diff > 0 ? 'hike' : 'cut';
-    if (dir === runDir) {
-      runEnd = d.date;
-      runCount += 1;
+  const rawCycles: PolicyPhaseSpan[] = [];
+  let cycleStart: string | null = null;
+  let cycleEnd: string | null = null;
+  let cycleDir: 'hike' | 'cut' | null = null;
+
+  const flushCycle = () => {
+    if (cycleDir && cycleStart && cycleEnd && cycleStart < cycleEnd) {
+      rawCycles.push({
+        startDate: cycleStart,
+        endDate: cycleEnd,
+        label: cycleDir === 'hike' ? 'Затягане' : 'Облекчаване',
+      });
+    }
+    cycleStart = null;
+    cycleEnd = null;
+    cycleDir = null;
+  };
+
+  for (const move of dfrMoves) {
+    if (move.dir === cycleDir) {
+      // Same cycle continues across any intermediate holds up to this move
+      cycleEnd = move.date;
     } else {
-      flushRun();
-      runStart = d.date;
-      runEnd = d.date;
-      runDir = dir;
-      runCount = 1;
+      flushCycle();
+      cycleStart = move.date;
+      cycleEnd = move.date;
+      cycleDir = move.dir;
     }
   }
-  flushRun();
+  flushCycle();
 
-  return spans;
+  // 3. Trim cycles against priority "Отрицателни лихви" spans
+  let trimmedCycles: PolicyPhaseSpan[] = rawCycles;
+  for (const neg of negativeSpans) {
+    const nextList: PolicyPhaseSpan[] = [];
+    for (const cyc of trimmedCycles) {
+      if (cyc.endDate <= neg.startDate || cyc.startDate >= neg.endDate) {
+        // Disjoint
+        nextList.push(cyc);
+      } else {
+        // Left piece before negative span
+        if (cyc.startDate < neg.startDate) {
+          nextList.push({
+            startDate: cyc.startDate,
+            endDate: neg.startDate,
+            label: cyc.label,
+          });
+        }
+        // Right piece after negative span
+        if (cyc.endDate > neg.endDate) {
+          nextList.push({
+            startDate: neg.endDate,
+            endDate: cyc.endDate,
+            label: cyc.label,
+          });
+        }
+      }
+    }
+    trimmedCycles = nextList;
+  }
+
+  // 4. Combine & filter out any phase shorter than 3 months
+  const combined = [...negativeSpans, ...trimmedCycles]
+    .filter((p) => p.startDate < p.endDate && isAtLeastThreeMonths(p.startDate, p.endDate))
+    .sort((a, b) => a.startDate.localeCompare(b.startDate));
+
+  return combined;
 }
 
 const TOOLTIP_SERIES: EditorialTooltipSeriesConfig[] = [
@@ -588,8 +622,7 @@ export default function EcbRates({
     for (const span of allPolicyPhases) {
       const x1 = Math.max(dateToUtcMs(span.startDate), minTs);
       const x2 = Math.min(dateToUtcMs(span.endDate), maxTs);
-      // Require at least ~60 days visible width
-      if (x2 - x1 >= 60 * 24 * 60 * 60 * 1000) {
+      if (x2 > x1) {
         result.push({
           x1,
           x2,
@@ -859,8 +892,12 @@ export default function EcbRates({
                   ifOverflow="extendDomain"
                   label={(props: any) => {
                     const vb = props?.viewBox;
-                    const minPixelWidth = Math.max(48, phase.label.length * 6.3 + 8);
-                    if (!vb || typeof vb.x !== 'number' || vb.width < minPixelWidth) {
+                    if (
+                      !vb ||
+                      typeof vb.x !== 'number' ||
+                      typeof vb.width !== 'number' ||
+                      vb.width < 80
+                    ) {
                       return <g />;
                     }
                     return (
