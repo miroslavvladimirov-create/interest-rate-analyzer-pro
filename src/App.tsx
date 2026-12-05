@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import { Landmark, Home, Coins, TrendingUp, Calculator, Upload, Sparkles, X, Send, Bot, User, Info, PiggyBank, Loader2, Tv, LogOut, Lock, Unlock } from 'lucide-react';
+import { useState, useEffect, useMemo } from 'react';
+import { Upload, Sparkles, X, Send, Bot, User, Info, Loader2, Tv, Lock, Unlock } from 'lucide-react';
 import AdminPanel from './components/AdminPanel';
 import Dashboard from './components/Dashboard';
 import EcbRates from './components/EcbRates';
@@ -10,6 +10,8 @@ import QuantitativeAnalysis from './components/QuantitativeAnalysis';
 import ObsPrompter from './components/ObsPrompter';
 import IntroCard from './components/IntroCard';
 import OutroCard from './components/OutroCard';
+import EditorialHeader from './components/editorial/EditorialHeader';
+import { formatDateDdMmYyyy } from './utils/formatDisplay';
 import { useTranslation } from 'react-i18next';
 import LanguageSwitcher from './components/common/LanguageSwitcher';
 import { auth } from './firebase';
@@ -431,6 +433,65 @@ function App() {
     ];
   }, [ecbRatesData, marketRatesData]);
 
+  void tickerItems;
+
+  const isLightModule = activeTab === 'ecb';
+
+  const dataFreshnessText = useMemo(() => {
+    const getLatestDate = (arr: any[], filterHistory = false) => {
+      if (!Array.isArray(arr) || arr.length === 0) return null;
+      const filtered = filterHistory
+        ? arr.filter((r: any) => r && r.type === 'history' && r.date)
+        : arr.filter((r: any) => r && r.date);
+      if (filtered.length === 0) return null;
+      return filtered[filtered.length - 1]?.date as string;
+    };
+
+    if (activeTab === 'market') {
+      const d = getLatestDate(marketRatesData, true);
+      return `Данни: ЕЦБ / EMMI, актуализация ${d ? formatDateDdMmYyyy(d) : todayStr}`;
+    }
+    if (activeTab === 'mortgages') {
+      const d = getLatestDate(mortgageRatesData);
+      return `Данни: БНБ / ЕЦБ, към ${d ? formatDateDdMmYyyy(d) : todayStr}`;
+    }
+    if (activeTab === 'deposits') {
+      const d = getLatestDate(depositRatesData);
+      return `Данни: БНБ / ЕЦБ, към ${d ? formatDateDdMmYyyy(d) : todayStr}`;
+    }
+    const ecbDate = getLatestDate(ecbRatesData) || '2026-06-17';
+    return `Данни: ECB Data Portal, към ${formatDateDdMmYyyy(ecbDate)}`;
+  }, [activeTab, ecbRatesData, marketRatesData, mortgageRatesData, depositRatesData, todayStr]);
+
+  const relatedModules = useMemo(() => {
+    if (activeTab === 'ecb') {
+      return [
+        { id: 'market', label: 'Пазарни лихви' },
+        { id: 'mortgages', label: 'Ипотечен пазар' },
+        { id: 'math', label: 'Количествени модели' },
+      ];
+    }
+    if (activeTab === 'market') {
+      return [
+        { id: 'ecb', label: 'ЕЦБ лихви' },
+        { id: 'mortgages', label: 'Ипотечен пазар' },
+        { id: 'math', label: 'Количествени модели' },
+      ];
+    }
+    if (activeTab === 'mortgages') {
+      return [
+        { id: 'ecb', label: 'ЕЦБ лихви' },
+        { id: 'deposits', label: 'Депозитен пазар' },
+        { id: 'math', label: 'Количествени модели' },
+      ];
+    }
+    return [
+      { id: 'ecb', label: 'ЕЦБ лихви' },
+      { id: 'market', label: 'Пазарни лихви' },
+      { id: 'mortgages', label: 'Ипотечен пазар' },
+    ];
+  }, [activeTab]);
+
   if (isObsMode) {
     return (
       <ObsPrompter 
@@ -502,8 +563,13 @@ function App() {
   }
 
   return (
-    <div className="flex flex-col min-h-screen bg-[var(--bg-dark)] font-sans w-full max-w-full">
-      <div className="app-content-wrapper flex flex-col flex-1 w-full min-w-0">
+    <div
+      className={`flex flex-col min-h-screen w-full max-w-full ${isLightModule ? 'theme-light' : 'font-sans'}`}
+      style={{
+        background: isLightModule ? 'var(--le-bg-paper)' : 'var(--bg-dark)',
+      }}
+    >
+      <div className={`${isLightModule ? '' : 'app-content-wrapper'} flex flex-col flex-1 w-full min-w-0`}>
         {activeTab === 'math' ? (
         /* Premium Paid Pro Workspace Header - Standard Header Style with Left Exit Button */
         <header className="app-header flex-shrink-0 relative">
@@ -511,7 +577,7 @@ function App() {
           <div className="absolute left-4 md:left-8 top-1/2 -translate-y-1/2 z-50">
             <button 
               onClick={() => setActiveTab('volume')}
-              className="px-3 py-1.5 md:px-4 md:py-2 text-[10px] md:text-xs font-bold uppercase tracking-wider rounded-lg border border-[#f43f5e]/30 bg-[#f43f5e]/10 text-[#f43f5e] hover:bg-[#f43f5e] hover:text-white transition-all shadow-[0_0_10px_rgba(244,63,94,0.1)] active:scale-95 cursor-pointer"
+              className="px-3 py-1.5 md:px-4 md:py-2 text-[10px] md:text-xs font-bold uppercase tracking-wider rounded-lg border border-[var(--accent-danger)]/30 bg-[var(--accent-danger)]/10 text-[var(--accent-danger)] hover:bg-[var(--accent-danger)] hover:text-white transition-all active:scale-95 cursor-pointer"
               style={{ transition: 'var(--transition-normal)' }}
             >
               Назад към основния панел
@@ -533,135 +599,64 @@ function App() {
           </div>
         </header>
       ) : (
-        <>
-          {/* Main Header (Premium Dark Glassmorphism) */}
-          <header className="app-header flex-shrink-0 relative">
-            {/* Left Corner: Logout button */}
-            <div className="absolute left-4 md:left-8 top-1/2 -translate-y-1/2 z-50">
-              <button 
-                onClick={handleLogout}
-                className="flex items-center gap-1.5 px-3 py-1.5 text-[10px] md:text-xs font-bold uppercase tracking-wider rounded-lg border border-[#f43f5e]/30 bg-[#f43f5e]/10 text-[#f43f5e] hover:bg-[#f43f5e] hover:text-white transition-all shadow-[0_0_10px_rgba(244,63,94,0.1)] active:scale-95 cursor-pointer"
-                title="Изход от профила"
-              >
-                <LogOut size={14} />
-                <span>Изход</span>
-              </button>
-            </div>
-
-            <div className="header-center-area">
-              <h1 className="brand-name">
-                {t('app.title')}
-              </h1>
-              <div className="logo-subtext">
-                {t('app.developed_by')} <a href="https://mvconsult.bg/" target="_blank" rel="noopener noreferrer">MV Consult Ltd</a>
-              </div>
-            </div>
-            <div className="absolute right-4 md:right-8 top-1/2 -translate-y-1/2">
-              <LanguageSwitcher />
-            </div>
-          </header>
-
-          {/* Seamless Real Rates & Benchmarks Ticker Tape */}
-          <div className="ticker-wrap flex-shrink-0 z-20 relative px-4" title="Пауза при посочване с мишката">
-            <div className="ticker-content py-2">
-              {[1, 2].map((group) => (
-                <React.Fragment key={group}>
-                  {tickerItems.map((item: any) => (
-                    <span className="ticker-item cursor-default" key={`${group}-${item.id}`}>
-                      <span className="text-xs select-none">{item.icon}</span>
-                      <span className="text-[9px] font-bold uppercase tracking-wider text-purple-300/80 bg-purple-500/10 px-1.5 py-0.5 rounded border border-purple-500/20">
-                        {item.category}
-                      </span>
-                      <span className="text-xs font-semibold text-gray-200">
-                        {item.name}:
-                      </span>
-                      <span className="ticker-value text-xs font-extrabold text-[var(--primary)]">
-                        {item.val}
-                      </span>
-                      <span className={`inline-flex items-center gap-0.5 text-[9px] font-bold px-1.5 py-0.5 rounded border ${item.trend.badgeClass}`}>
-                        <span>{item.trend.icon}</span>
-                        {item.trend.diff && <span>{item.trend.diff}</span>}
-                      </span>
-                      <span className="text-white/20 select-none ml-1">│</span>
-                    </span>
-                  ))}
-                  <span className="ticker-item cursor-default" key={`${group}-update`}>
-                    <span className="text-xs select-none">📢</span>
-                    <span className="text-[9px] font-bold uppercase tracking-wider text-sky-300/80 bg-sky-500/10 px-1.5 py-0.5 rounded border border-sky-500/20">
-                      Синхронизация
-                    </span>
-                    <span className="text-xs font-semibold text-gray-300">
-                      Последна актуализация:
-                    </span>
-                    <span className="ticker-value text-xs font-bold text-sky-400">
-                      {todayStr}
-                    </span>
-                    <span className="text-white/20 select-none ml-1">│</span>
-                  </span>
-                </React.Fragment>
-              ))}
-            </div>
-          </div>
-
-          {/* Top Navigation Tabs (Adhering to Glassmorphism specifications) */}
-          <div className="px-4 md:px-8 mb-6 md:mb-8 flex-shrink-0">
-            <div className="w-full">
-              <nav className="premium-nav-bar justify-start md:justify-center overflow-x-auto max-w-full custom-scrollbar flex-nowrap md:flex-wrap">
-                <TopNavItem 
-                  icon={<Landmark size={18} />} 
-                  label={t('nav.ecb')} 
-                  isActive={activeTab === 'ecb'} 
-                  onClick={() => setActiveTab('ecb')} 
-                />
-                <TopNavItem 
-                  icon={<TrendingUp size={18} />} 
-                  label={t('nav.market')} 
-                  isActive={activeTab === 'market'} 
-                  onClick={() => setActiveTab('market')} 
-                />
-                <TopNavItem 
-                  icon={<Home size={18} />} 
-                  label={t('nav.mortgages')} 
-                  isActive={activeTab === 'mortgages'} 
-                  onClick={() => setActiveTab('mortgages')} 
-                />
-                <TopNavItem 
-                  icon={<PiggyBank size={18} />} 
-                  label={t('nav.deposits')} 
-                  isActive={activeTab === 'deposits'} 
-                  onClick={() => setActiveTab('deposits')} 
-                />
-                <TopNavItem 
-                  icon={<Coins size={18} />} 
-                  label={t('nav.volume')} 
-                  isActive={activeTab === 'volume'} 
-                  onClick={() => setActiveTab('volume')} 
-                />
-                <TopNavItem 
-                  icon={<Calculator size={18} />} 
-                  label={t('nav.math')} 
-                  isActive={activeTab === 'math'} 
-                  onClick={() => setActiveTab('math')} 
-                />
-              </nav>
-            </div>
-          </div>
-        </>
+        <EditorialHeader
+          activeTab={activeTab}
+          onSelectTab={setActiveTab}
+          dataFreshnessText={dataFreshnessText}
+          isAiOpen={isAiOpen}
+          onToggleAi={() => {
+            setIsAiOpen(!isAiOpen);
+            setShowAiWelcome(false);
+          }}
+          onLogout={handleLogout}
+        />
       )}
 
       {/* Main Content Area */}
-      <main className="flex-1 px-4 py-6 md:px-8 md:py-8 relative min-w-0 w-full max-w-full box-border">
+      <main
+        className={
+          isLightModule
+            ? 'le-main-light flex-1 relative min-w-0 w-full max-w-full box-border'
+            : 'flex-1 px-4 py-6 md:px-8 md:py-8 relative min-w-0 w-full max-w-full box-border'
+        }
+      >
         <div className="w-full min-w-0 max-w-full box-border">
           {isDataLoading ? (
-            <div className="glass-panel min-h-[400px] flex items-center justify-center flex-col gap-4 text-center">
-              <div className="p-4 bg-white/5 rounded-full mb-2">
-                <Loader2 size={48} className="text-[var(--primary)] animate-spin" />
+            isLightModule ? (
+              <div className="le-module-container">
+                <div
+                  style={{
+                    minHeight: '320px',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '12px',
+                    background: 'var(--le-bg-panel)',
+                    border: '1px solid var(--le-rule-soft)',
+                    borderRadius: '4px',
+                    padding: '32px',
+                    textAlign: 'center',
+                  }}
+                >
+                  <Loader2 size={32} className="animate-spin" style={{ color: 'var(--le-accent)' }} />
+                  <h3 style={{ margin: 0, fontSize: '20px', fontWeight: 600 }}>Изтегляне на данни…</h3>
+                  <p style={{ margin: 0, fontSize: '14px', color: 'var(--le-text-muted)', maxWidth: '420px' }}>
+                    Синхронизиране с базата данни (Firestore). Моля изчакайте секунда…
+                  </p>
+                </div>
               </div>
-              <h3 className="text-xl font-medium text-white">Изтегляне на данни...</h3>
-              <p className="text-[var(--text-muted)] max-w-md">
-                Синхронизиране с базата данни (Firestore). Моля изчакайте секунда...
-              </p>
-            </div>
+            ) : (
+              <div className="glass-panel min-h-[400px] flex items-center justify-center flex-col gap-4 text-center">
+                <div className="p-4 bg-white/5 rounded-full mb-2">
+                  <Loader2 size={48} className="text-[var(--primary)] animate-spin" />
+                </div>
+                <h3 className="text-xl font-medium text-white">Изтегляне на данни...</h3>
+                <p className="text-[var(--text-muted)] max-w-md">
+                  Синхронизиране с базата данни (Firestore). Моля изчакайте секунда...
+                </p>
+              </div>
+            )
           ) : activeTab === 'admin' && isAdmin ? (
             <AdminPanel 
               onKnowledgeBaseUpload={handleKbUpload} 
@@ -724,47 +719,135 @@ function App() {
       </main>
       </div>
 
-      {/* AI Collapsible Sidebar */}
-      <div className={`ai-sidebar ${isAiOpen ? 'open' : ''}`}>
+      {/* AI Collapsible Sidebar — Restyled in Light Editorial */}
+      <div className={`ai-sidebar theme-light ${isAiOpen ? 'open' : ''}`}>
         {/* Sidebar Header */}
-        <div className="flex items-center justify-between p-4 border-b border-[var(--border-color)] bg-white/5">
-          <div className="flex items-center gap-2 text-[var(--primary)] font-bold text-xs uppercase tracking-wider">
-            <Sparkles size={16} className="animate-pulse" />
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            padding: '16px 20px',
+            borderBottom: '1px solid var(--le-rule)',
+            background: 'var(--le-bg-paper)',
+          }}
+        >
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '8px',
+              color: 'var(--le-accent)',
+              fontWeight: 700,
+              fontSize: '12px',
+              letterSpacing: '0.1em',
+              textTransform: 'uppercase',
+            }}
+          >
+            <Sparkles size={16} />
             <span>{t('ai.title')}</span>
           </div>
-          <button 
+          <button
+            type="button"
             onClick={() => setIsAiOpen(false)}
-            className="text-gray-400 hover:text-white p-1 rounded-lg hover:bg-white/5 cursor-pointer transition-colors"
+            aria-label="Затвори AI асистента"
+            style={{
+              width: '40px',
+              height: '40px',
+              borderRadius: '8px',
+              border: '1px solid var(--le-control-border)',
+              background: 'transparent',
+              color: 'var(--le-ink)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              cursor: 'pointer',
+            }}
           >
             <X size={18} />
           </button>
         </div>
 
         {/* Active Context Banner */}
-        <div className="px-4 py-2 bg-[rgba(0,240,255,0.04)] border-b border-[var(--border-color)] flex items-center gap-2 text-[10px] font-semibold">
-          <div className="w-1.5 h-1.5 rounded-full bg-[var(--success)] animate-pulse"></div>
-          <span className="text-[var(--text-muted)]">{t('ai.context')}</span>
-          <span className="text-[var(--primary)]">{getTabName(activeTab)}</span>
+        <div
+          style={{
+            padding: '10px 20px',
+            background: 'var(--le-bg-sunken)',
+            borderBottom: '1px solid var(--le-rule)',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px',
+            fontSize: '12px',
+          }}
+        >
+          <span
+            aria-hidden="true"
+            style={{
+              width: '7px',
+              height: '7px',
+              borderRadius: '999px',
+              background: 'var(--le-accent)',
+              flexShrink: 0,
+            }}
+          />
+          <span style={{ color: 'var(--le-text-muted)' }}>{t('ai.context')}</span>
+          <span style={{ color: 'var(--le-ink)', fontWeight: 600 }}>{getTabName(activeTab)}</span>
         </div>
 
         {/* Chat History Area */}
-        <div className="flex-1 overflow-y-auto p-4 space-y-4 text-xs scrollbar-thin">
+        <div
+          className="flex-1 overflow-y-auto scrollbar-thin"
+          style={{
+            padding: '20px',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '16px',
+            background: 'var(--le-bg-paper)',
+          }}
+        >
           {aiMessages.map((msg) => (
-            <div 
-              key={msg.id} 
-              className={`flex gap-3 max-w-[85%] ${msg.sender === 'user' ? 'ml-auto flex-row-reverse' : 'mr-auto'}`}
+            <div
+              key={msg.id}
+              style={{
+                display: 'flex',
+                gap: '10px',
+                maxWidth: '90%',
+                marginLeft: msg.sender === 'user' ? 'auto' : undefined,
+                marginRight: msg.sender === 'ai' ? 'auto' : undefined,
+                flexDirection: msg.sender === 'user' ? 'row-reverse' : 'row',
+              }}
             >
-              {/* Icon */}
-              <div className={`w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0 border ${
-                msg.sender === 'user' ? 'chat-icon-user' : 'chat-icon-ai'
-              }`}>
+              <div
+                style={{
+                  width: '32px',
+                  height: '32px',
+                  borderRadius: '8px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flexShrink: 0,
+                  background: msg.sender === 'user' ? 'var(--le-accent)' : 'var(--le-bg-sunken)',
+                  color: msg.sender === 'user' ? 'var(--le-bg-raised)' : 'var(--le-ink)',
+                  border: msg.sender === 'user' ? 'none' : '1px solid var(--le-rule)',
+                }}
+              >
                 {msg.sender === 'user' ? <User size={14} /> : <Bot size={14} />}
               </div>
 
-              {/* Bubble */}
-              <div className={`p-3 rounded-xl leading-relaxed text-xs border ${
-                msg.sender === 'user' ? 'chat-bubble-user' : 'chat-bubble-ai'
-              }`}>
+              <div
+                style={{
+                  padding: '12px 14px',
+                  borderRadius: '8px',
+                  lineHeight: 1.55,
+                  fontSize: '13px',
+                  background: msg.sender === 'user' ? 'var(--le-bg-sunken)' : 'var(--le-bg-raised)',
+                  color: 'var(--le-ink-body)',
+                  border:
+                    msg.sender === 'user'
+                      ? '1px solid var(--le-control-border)'
+                      : '1px solid var(--le-rule-soft)',
+                }}
+              >
                 {msg.text}
               </div>
             </div>
@@ -772,45 +855,79 @@ function App() {
         </div>
 
         {/* Chat Input Bar & Disclaimer */}
-        <div className="p-3 border-t border-[var(--border-color)] bg-white/2 space-y-2 flex-shrink-0">
-          <form 
+        <div
+          style={{
+            padding: '14px 20px 16px',
+            borderTop: '1px solid var(--le-rule)',
+            background: 'var(--le-bg-paper)',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '10px',
+          }}
+        >
+          <form
             onSubmit={(e) => {
               e.preventDefault();
               if (chatInput.trim()) {
                 handleSendUserQuery(chatInput);
               }
             }}
-            className="flex gap-2"
+            style={{ display: 'flex', gap: '8px' }}
           >
-            <input 
+            <input
               type="text"
               value={chatInput}
               onChange={(e) => setChatInput(e.target.value)}
               placeholder="Задайте въпрос за лихвите..."
-              className="flex-1 text-xs focus:outline-none"
+              style={{
+                flex: 1,
+                height: '40px',
+                fontSize: '13px',
+                padding: '0 12px',
+              }}
             />
-            <button 
+            <button
               type="submit"
-              className="p-2 rounded-lg bg-[var(--primary)] text-white hover:brightness-110 hover:scale-105 active:scale-95 transition-all flex items-center justify-center cursor-pointer"
+              aria-label="Изпрати въпроса"
+              style={{
+                width: '44px',
+                height: '40px',
+                borderRadius: '8px',
+                border: 0,
+                background: 'var(--le-accent)',
+                color: 'var(--le-bg-raised)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                cursor: 'pointer',
+              }}
             >
-              <Send size={14} />
+              <Send size={15} />
             </button>
           </form>
-          <div className="text-[10px] text-[var(--text-muted)] text-center leading-relaxed font-medium">
-            Този AI модел анализира изключително само данни от Европейската централна банка и е обучен и конфигуриран от <span className="text-[var(--primary)]">MV Consult Ltd</span>.
+          <div
+            style={{
+              fontSize: '11px',
+              color: 'var(--le-text-muted)',
+              lineHeight: 1.45,
+              textAlign: 'center',
+            }}
+          >
+            Този AI модел анализира данни от Европейската централна банка и е конфигуриран от{' '}
+            <strong style={{ color: 'var(--le-ink)', fontWeight: 600 }}>MV Consult Ltd</strong>.
           </div>
         </div>
       </div>
 
-      {/* Floating AI Bubble Hint (Auto-collapsible welcome notification) */}
-      {showAiWelcome && (
+      {/* Floating AI trigger kept only when on 'math' tab (which still renders its standalone header) */}
+      {activeTab === 'math' && showAiWelcome && (
         <div className="ai-welcome-bubble flex flex-col gap-1.5">
           <div className="flex items-center justify-between border-b border-white/5 pb-0.5">
             <span className="font-bold text-[10px] text-[var(--primary)] uppercase tracking-wider flex items-center gap-1">
               <Sparkles size={10} />
               AI Асистент
             </span>
-            <button 
+            <button
               onClick={() => setShowAiWelcome(false)}
               className="text-gray-500 hover:text-white"
             >
@@ -823,111 +940,135 @@ function App() {
         </div>
       )}
 
-      {/* Floating AI Sparkle Button */}
-      <button 
-        onClick={() => {
-          setIsAiOpen(!isAiOpen);
-          setShowAiWelcome(false);
+      {activeTab === 'math' && (
+        <button
+          onClick={() => {
+            setIsAiOpen(!isAiOpen);
+            setShowAiWelcome(false);
+          }}
+          className="floating-ai-btn"
+          title="AI Анализатор"
+        >
+          {isAiOpen ? <X size={24} /> : <Sparkles size={24} />}
+        </button>
+      )}
+
+      {/* Editorial Footer (§3.6 — no marquee) */}
+      <footer
+        className="theme-light w-full flex-shrink-0"
+        style={{
+          background: 'var(--le-bg-paper)',
+          color: 'var(--le-text-muted)',
+          fontFamily: 'var(--le-font-sans)',
         }}
-        className="floating-ai-btn"
-        title="AI Анализатор"
       >
-        {isAiOpen ? <X size={24} /> : <Sparkles size={24} />}
-      </button>
-      
-      {/* Global Footer */}
-      <footer className="bg-[var(--bg-dark)] border-t border-[var(--border-color)] mt-8 flex-shrink-0 w-full z-10 relative flex flex-col items-center">
-        <div className="w-full px-6 py-10 flex flex-col items-center gap-8">
-          
-          {/* Section 1: Social Media */}
-          <div className="flex flex-col items-center gap-4">
-            <h4 className="text-[10px] font-bold tracking-[0.2em] uppercase" style={{ color: '#ffffff' }}>Последвайте ни в социалните мрежи</h4>
-            <div className="flex items-center gap-4">
-              <a href="#" className="p-3 bg-[var(--bg-card)] rounded-full text-gray-400 hover:text-white hover:bg-[var(--primary)] hover:shadow-[0_0_15px_var(--primary-glow)] transition-all cursor-pointer border border-[var(--border-color)]" title="Facebook">
-                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z"/></svg>
-              </a>
-              <a href="#" className="p-3 bg-[var(--bg-card)] rounded-full text-gray-400 hover:text-white hover:bg-[var(--primary)] hover:shadow-[0_0_15px_var(--primary-glow)] transition-all cursor-pointer border border-[var(--border-color)]" title="LinkedIn">
-                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-2-2 2 2 0 0 0-2 2v7h-4v-7a6 6 0 0 1 6-6z"/><rect x="2" y="9" width="4" height="12"/><circle cx="4" cy="4" r="2"/></svg>
-              </a>
-              <a href="#" className="p-3 bg-[var(--bg-card)] rounded-full text-gray-400 hover:text-white hover:bg-[var(--primary)] hover:shadow-[0_0_15px_var(--primary-glow)] transition-all cursor-pointer border border-[var(--border-color)]" title="Instagram">
-                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="2" width="20" height="20" rx="5" ry="5"/><path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"/><line x1="17.5" y1="6.5" x2="17.51" y2="6.5"/></svg>
-              </a>
-              <a href="#" className="p-3 bg-[var(--bg-card)] rounded-full text-gray-400 hover:text-white hover:bg-[var(--primary)] hover:shadow-[0_0_15px_var(--primary-glow)] transition-all cursor-pointer border border-[var(--border-color)]" title="YouTube">
-                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M22.54 6.42a2.78 2.78 0 0 0-1.94-2C18.88 4 12 4 12 4s-6.88 0-8.6.46a2.78 2.78 0 0 0-1.94 2A29 29 0 0 0 1 11.75a29 29 0 0 0 .46 5.33A2.78 2.78 0 0 0 3.4 19c1.72.46 8.6.46 8.6.46s6.88 0 8.6-.46a2.78 2.78 0 0 0 1.94-2 29 29 0 0 0 .46-5.25 29 29 0 0 0-.46-5.33z"/><polygon points="9.75 15.02 15.5 11.75 9.75 8.48 9.75 15.02"/></svg>
-              </a>
+        <div className="le-footer-inner">
+          <div
+            style={{
+              borderTop: '1px solid var(--le-rule)',
+              paddingTop: '20px',
+              display: 'flex',
+              flexWrap: 'wrap',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              gap: '12px',
+              fontSize: '12px',
+              color: 'var(--le-text-muted)',
+            }}
+          >
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '10px' }}>
+              <span>© MV Consult Ltd · Лихвен анализатор Pro</span>
+              {isAdmin && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('prompter')}
+                    style={{
+                      background: 'transparent',
+                      border: 0,
+                      padding: '4px 6px',
+                      cursor: 'pointer',
+                      color: activeTab === 'prompter' ? 'var(--le-accent)' : 'var(--le-text-muted)',
+                      fontWeight: activeTab === 'prompter' ? 600 : 400,
+                      fontSize: '12px',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '4px',
+                    }}
+                  >
+                    <Tv size={12} />
+                    <span>{t('nav.prompter')}</span>
+                  </button>
+                  <span aria-hidden="true">·</span>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('admin')}
+                    style={{
+                      background: 'transparent',
+                      border: 0,
+                      padding: '4px 6px',
+                      cursor: 'pointer',
+                      color: activeTab === 'admin' ? 'var(--le-accent)' : 'var(--le-text-muted)',
+                      fontWeight: activeTab === 'admin' ? 600 : 400,
+                      fontSize: '12px',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '4px',
+                    }}
+                  >
+                    <Upload size={12} />
+                    <span>{t('nav.admin')}</span>
+                  </button>
+                </>
+              )}
+              <button
+                type="button"
+                onClick={handleAuth}
+                aria-label={currentUserEmail ? `Вписан като ${currentUserEmail} (Изход)` : 'Вход за администратор'}
+                title={currentUserEmail ? `Вписан като ${currentUserEmail} (Изход)` : 'Вход'}
+                style={{
+                  background: 'transparent',
+                  border: 0,
+                  padding: '4px',
+                  cursor: 'pointer',
+                  color: 'var(--le-text-muted)',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                }}
+              >
+                {currentUserEmail ? <Unlock size={12} /> : <Lock size={12} />}
+              </button>
             </div>
-          </div>
 
-          <div className="w-full h-px bg-gradient-to-r from-transparent via-[var(--border-color)] to-transparent opacity-50"></div>
-
-          {/* Section 2: Disclaimer */}
-          <div className="max-w-4xl text-center space-y-1">
-            <p className="text-[11px] text-[#94a3b8] leading-relaxed">
-              Предоставените данни, изчисления и аналитични модели са с информационна цел и не представляват индивидуална кредитна, финансова или инвестиционна препоръка.
-            </p>
-            <p className="text-[11px] text-[#94a3b8] leading-relaxed">
-              Източник на данните: <strong className="text-white font-medium">Европейска централна банка (ECB Data Portal)</strong>. Обработка, изчисления, визуализация и анализ: <strong className="text-[var(--primary)] font-medium">MV Consult</strong>.
-            </p>
-          </div>
-
-          {/* Section 3: Copyright & Links */}
-          <div className="flex flex-col md:flex-row items-center gap-3 md:gap-4 text-[11px] md:text-xs font-medium text-[var(--text-muted)]">
-            <span>Лихвен Анализатор Про &copy; {new Date().getFullYear()}</span>
-            <span className="hidden md:inline text-[var(--border-color)]">|</span>
-            <span className="text-white font-bold">MV Consult Ltd</span>
-            <span className="hidden md:inline text-[var(--border-color)]">|</span>
-            <a href="#" className="text-[var(--primary)] hover:text-white transition-colors cursor-pointer border-b border-transparent hover:border-[var(--primary)]">Заяви кредитна консултация</a>
-            {isAdmin && (
-              <>
-                <span className="hidden md:inline text-[var(--border-color)]">|</span>
-                <button onClick={() => setActiveTab('prompter')} className={`hover:text-white transition-colors cursor-pointer flex items-center gap-1 ${activeTab === 'prompter' ? 'text-[var(--primary)] font-bold' : 'text-[var(--text-muted)]'}`}>
-                  <Tv size={12} />
-                  {t('nav.prompter')}
-                </button>
-                <span className="hidden md:inline text-[var(--border-color)]">|</span>
-                <button onClick={() => setActiveTab('admin')} className={`hover:text-white transition-colors cursor-pointer flex items-center gap-1 ${activeTab === 'admin' ? 'text-[var(--primary)] font-bold' : 'text-[var(--text-muted)]'}`}>
-                  <Upload size={12} />
-                  {t('nav.admin')}
-                </button>
-              </>
-            )}
-            <span className="hidden md:inline text-[var(--border-color)]">|</span>
-            <button onClick={handleAuth} className="text-[var(--text-muted)] hover:text-white transition-colors cursor-pointer flex items-center gap-1" title={currentUserEmail ? `Вписан като ${currentUserEmail} (Изход)` : "Вход"}>
-              {currentUserEmail ? <Unlock size={12} /> : <Lock size={12} />}
-            </button>
-          </div>
-
-        </div>
-
-        {/* Section 4: Marquee */}
-        <div className="w-full border-t border-[var(--border-color)] bg-[rgba(13,19,31,0.6)] py-3 overflow-hidden flex items-center relative">
-          <div className="ticker-content" style={{ animationDuration: '40s' }}>
-            {Array.from({ length: 4 }).map((_, i) => (
-              <div key={i} className="flex items-center gap-6 mr-6 text-[11px] md:text-xs text-[var(--text-muted)]">
-                <span className="whitespace-nowrap"><strong className="text-white">W. Edwards Deming:</strong> <span className="text-[var(--primary)] italic">"In God we trust; all others must bring data."</span></span>
-                <span className="text-[var(--border-color)] text-[8px] opacity-50">⬤</span>
-                <span className="whitespace-nowrap font-bold text-white tracking-wide">MV Consult Ltd <span className="font-normal text-[var(--text-muted)]">— Полезни сме с това което знаем</span></span>
-                <span className="text-[var(--border-color)] text-[8px] opacity-50">⬤</span>
-                <span className="whitespace-nowrap"><strong className="text-white">У. Едуардс Деминг:</strong> <span className="text-[var(--primary)] italic">"На Бог вярваме; всички останали трябва да носят данни."</span></span>
-                <span className="text-[var(--border-color)] text-[8px] opacity-50">⬤</span>
-              </div>
-            ))}
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px' }}>
+              <span>Свързани:</span>
+              {relatedModules.map((mod, idx) => (
+                <span key={mod.id} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                  {idx > 0 && <span aria-hidden="true">·</span>}
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab(mod.id)}
+                    style={{
+                      background: 'transparent',
+                      border: 0,
+                      padding: 0,
+                      cursor: 'pointer',
+                      color: 'var(--le-accent)',
+                      fontSize: '12px',
+                      textDecoration: 'underline',
+                      textUnderlineOffset: '2px',
+                    }}
+                  >
+                    {mod.label}
+                  </button>
+                </span>
+              ))}
+            </div>
           </div>
         </div>
       </footer>
     </div>
-  );
-}
-
-function TopNavItem({ icon, label, isActive, onClick }: { icon: React.ReactNode, label: string, isActive: boolean, onClick: () => void }) {
-  return (
-    <button 
-      onClick={onClick}
-      className={`nav-item ${isActive ? 'active' : ''} whitespace-nowrap flex-shrink-0`}
-    >
-      {icon}
-      <span>{label}</span>
-    </button>
   );
 }
 
