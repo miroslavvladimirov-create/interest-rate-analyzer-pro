@@ -80,6 +80,7 @@ interface PolicyPhaseSpan {
   endDate: string;
   label: string;
   kind: PolicyPhaseKind;
+  isCurrent?: boolean;
 }
 
 function normalizeIsoDateStr(raw: string): string {
@@ -194,19 +195,39 @@ function computePolicyPhasesFromData(
     });
   }
 
+  const lastDataDate = String(
+    chronologicalRows[chronologicalRows.length - 1]?.date || ''
+  );
+
   const rawCycles: PolicyPhaseSpan[] = [];
   let cycleStart: string | null = null;
   let cycleEnd: string | null = null;
   let cycleDir: 'hike' | 'cut' | null = null;
 
-  const flushCycle = () => {
-    if (cycleDir && cycleStart && cycleEnd && cycleStart < cycleEnd) {
-      rawCycles.push({
-        startDate: cycleStart,
-        endDate: cycleEnd,
-        label: cycleDir === 'hike' ? 'Затягане' : 'Облекчаване',
-        kind: cycleDir === 'hike' ? 'tightening' : 'easing',
-      });
+  const flushCycle = (isOpenEnded: boolean) => {
+    if (cycleDir && cycleStart && cycleEnd) {
+      if (isOpenEnded) {
+        const ongoingEnd =
+          lastDataDate && lastDataDate >= cycleStart ? lastDataDate : cycleEnd;
+        rawCycles.push({
+          startDate: cycleStart,
+          endDate: ongoingEnd,
+          label:
+            cycleDir === 'hike'
+              ? 'Затягане (текущо)'
+              : 'Облекчаване (текущо)',
+          kind: cycleDir === 'hike' ? 'tightening' : 'easing',
+          isCurrent: true,
+        });
+      } else if (cycleStart < cycleEnd) {
+        rawCycles.push({
+          startDate: cycleStart,
+          endDate: cycleEnd,
+          label: cycleDir === 'hike' ? 'Затягане' : 'Облекчаване',
+          kind: cycleDir === 'hike' ? 'tightening' : 'easing',
+          isCurrent: false,
+        });
+      }
     }
     cycleStart = null;
     cycleEnd = null;
@@ -218,20 +239,20 @@ function computePolicyPhasesFromData(
       // Same cycle continues across any intermediate holds up to this move
       cycleEnd = move.date;
     } else {
-      flushCycle();
+      flushCycle(false);
       cycleStart = move.date;
       cycleEnd = move.date;
       cycleDir = move.dir;
     }
   }
-  flushCycle();
+  flushCycle(true);
 
   // 3. Trim cycles against priority "Отрицателни лихви" spans
   let trimmedCycles: PolicyPhaseSpan[] = rawCycles;
   for (const neg of negativeSpans) {
     const nextList: PolicyPhaseSpan[] = [];
     for (const cyc of trimmedCycles) {
-      if (cyc.endDate <= neg.startDate || cyc.startDate >= neg.endDate) {
+      if (cyc.endDate < neg.startDate || (cyc.endDate === neg.startDate && !cyc.isCurrent) || cyc.startDate >= neg.endDate) {
         // Disjoint
         nextList.push(cyc);
       } else {
@@ -240,8 +261,9 @@ function computePolicyPhasesFromData(
           nextList.push({
             startDate: cyc.startDate,
             endDate: neg.startDate,
-            label: cyc.label,
+            label: cyc.kind === 'tightening' ? 'Затягане' : 'Облекчаване',
             kind: cyc.kind,
+            isCurrent: false,
           });
         }
         // Right piece after negative span
@@ -251,6 +273,7 @@ function computePolicyPhasesFromData(
             endDate: cyc.endDate,
             label: cyc.label,
             kind: cyc.kind,
+            isCurrent: cyc.isCurrent,
           });
         }
       }
@@ -258,9 +281,13 @@ function computePolicyPhasesFromData(
     trimmedCycles = nextList;
   }
 
-  // 4. Combine & filter out any phase shorter than 3 months
+  // 4. Combine & filter out historical phases shorter than 3 months (rule does NOT apply to current cycle)
   const combined = [...negativeSpans, ...trimmedCycles]
-    .filter((p) => p.startDate < p.endDate && isAtLeastThreeMonths(p.startDate, p.endDate))
+    .filter((p) =>
+      p.isCurrent
+        ? p.startDate <= p.endDate
+        : p.startDate < p.endDate && isAtLeastThreeMonths(p.startDate, p.endDate)
+    )
     .sort((a, b) => a.startDate.localeCompare(b.startDate));
 
   return combined;
@@ -658,7 +685,8 @@ export default function EcbRates({
 
     for (const span of allPolicyPhases) {
       const x1 = Math.max(dateToUtcMs(span.startDate), minTs);
-      const x2 = Math.min(dateToUtcMs(span.endDate), maxTs);
+      const rawX2 = span.isCurrent ? maxTs : dateToUtcMs(span.endDate);
+      const x2 = Math.min(rawX2, maxTs);
       if (x2 > x1) {
         result.push({
           x1,
