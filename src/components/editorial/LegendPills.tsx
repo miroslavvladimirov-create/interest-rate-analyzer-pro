@@ -4,6 +4,7 @@ export interface LegendPillItem {
   color: string;
   active: boolean;
   isLead?: boolean;
+  swatchHeight?: number;
 }
 
 export interface LegendPillsProps {
@@ -55,8 +56,12 @@ export default function LegendPills({
             aria-hidden="true"
             style={{
               width: '18px',
-              height: item.isLead ? '4px' : '3px',
-              borderRadius: '2px',
+              height: item.swatchHeight
+                ? `${item.swatchHeight}px`
+                : item.isLead
+                  ? '4px'
+                  : '3px',
+              borderRadius: item.swatchHeight && item.swatchHeight >= 6 ? '1px' : '2px',
               background: item.active ? item.color : 'var(--le-control-border)',
               flexShrink: 0,
             }}

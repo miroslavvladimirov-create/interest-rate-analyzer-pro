@@ -11,6 +11,7 @@ export interface AnalysisBlockProps {
   title?: string;
   paragraphs: string[];
   facts?: AnalysisFactItem[];
+  footerActions?: ReactNode;
 }
 
 export default function AnalysisBlock({
@@ -18,6 +19,7 @@ export default function AnalysisBlock({
   title = 'Какво показват данните',
   paragraphs,
   facts,
+  footerActions,
 }: AnalysisBlockProps) {
   if (!paragraphs || paragraphs.length === 0) {
     return null;
@@ -117,17 +119,23 @@ export default function AnalysisBlock({
       )}
 
       {/* Mandatory Disclaimer + Copyright Notice */}
-      <p
+      <div
         style={{
-          margin: 0,
+          display: 'flex',
+          flexWrap: 'wrap',
+          alignItems: 'center',
+          gap: '8px 20px',
           fontSize: '12px',
           color: 'var(--le-text-muted)',
           lineHeight: 1.5,
           paddingTop: '6px',
         }}
       >
-        Описателен анализ на историческите данни; не представлява прогноза или инвестиционен съвет. Защитено авторско съдържание.
-      </p>
+        <span>
+          Описателен анализ на историческите данни; не представлява прогноза или инвестиционен съвет. Защитено авторско съдържание.
+        </span>
+        {footerActions}
+      </div>
     </article>
   );
 }

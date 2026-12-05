@@ -154,8 +154,14 @@ export function formatDeltaPP(
   const suffix = options?.suffix ?? '';
   const flatLabel = options?.flatLabel ?? 'без промяна';
 
-  const direction = getDeltaDirection(diff);
-  if (direction === 'flat' || diff === null || diff === undefined) {
+  const factor = Math.pow(10, decimals);
+  const rounded =
+    diff !== null && diff !== undefined && !Number.isNaN(diff)
+      ? Math.round(diff * factor) / factor
+      : 0;
+
+  const direction = getDeltaDirection(rounded, 0);
+  if (direction === 'flat' || diff === null || diff === undefined || Number.isNaN(diff)) {
     return {
       direction: 'flat',
       arrow: '',
@@ -164,7 +170,7 @@ export function formatDeltaPP(
     };
   }
 
-  const absFormatted = Math.abs(diff).toFixed(decimals).replace('.', ',');
+  const absFormatted = Math.abs(rounded).toFixed(decimals).replace('.', ',');
   const arrow = direction === 'up' ? '▲' : '▼';
   const sign = direction === 'up' ? '+' : MINUS_SIGN;
   const unitPart = includeUnit ? ' п.п.' : '';
