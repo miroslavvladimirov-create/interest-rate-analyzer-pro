@@ -1,4 +1,11 @@
 import Papa from 'papaparse';
+import {
+  mergeMroSeries,
+  buildAlignedEcbPolicySeries,
+  type EcbPolicyRow,
+  type MroFirestoreDocRow,
+  type CorridorValidationWarning,
+} from './ecbPolicyRates';
 
 // Base URL of the ECB Data API
 const ECB_BASE_URL = 'https://data-api.ecb.europa.eu/service/data';
@@ -41,55 +48,47 @@ async function fetchSeries(dataflow: string, key: string): Promise<Record<string
   });
 }
 
+export interface SyncEcbRatesResult {
+  rows: EcbPolicyRow[];
+  mroDocRows: MroFirestoreDocRow[];
+  warnings: CorridorValidationWarning[];
+}
+
+/**
+ * Synchronizes ECB policy interest rates (MRO = FR ?? MBR, DFR, MLF) from the ECB SDMX API,
+ * returning both the aligned rows, the merged MRO Firestore indicator rows (with mroSource),
+ * and corridor validation warnings.
+ */
+export async function syncEcbRatesDetailed(): Promise<SyncEcbRatesResult> {
+  try {
+    // Fetch MRO Fixed Rate (MRR_FR) and MRO Minimum Bid Rate (MRR_MBR) in parallel alongside DFR & MLF
+    const [mroFrMap, mroMbrMap, dfrMap, mlfMap] = await Promise.all([
+      fetchSeries('FM', 'D.U2.EUR.4F.KR.MRR_FR.LEV'),
+      fetchSeries('FM', 'D.U2.EUR.4F.KR.MRR_MBR.LEV'),
+      fetchSeries('FM', 'D.U2.EUR.4F.KR.DFR.LEV'),
+      fetchSeries('FM', 'D.U2.EUR.4F.KR.MLFR.LEV'),
+    ]);
+
+    const mroMergedMap = mergeMroSeries(mroFrMap, mroMbrMap);
+
+    return buildAlignedEcbPolicySeries({
+      mroMergedMap,
+      dfrMap,
+      mlfMap,
+      compressUnchangedDays: true,
+    });
+  } catch (error) {
+    console.error('Error syncing ECB Rates from SDMX:', error);
+    throw error;
+  }
+}
+
 /**
  * Synchronizes the ECB interest rates (MRO, DFR, MLF) from the ECB SDMX API.
  */
-export async function syncEcbRates(): Promise<any[]> {
-  try {
-    // Keys for MRO, DFR, MLF
-    // 1. MRO: FM.D.U2.EUR.4F.KR.MRR_FR.LEV (Daily-businessweek)
-    // 2. DFR: FM.D.U2.EUR.4F.KR.DFR.LEV
-    // 3. MLF: FM.D.U2.EUR.4F.KR.MLFR.LEV
-    const [mroMap, dfrMap, mlfMap] = await Promise.all([
-      fetchSeries('FM', 'D.U2.EUR.4F.KR.MRR_FR.LEV'),
-      fetchSeries('FM', 'D.U2.EUR.4F.KR.DFR.LEV'),
-      fetchSeries('FM', 'D.U2.EUR.4F.KR.MLFR.LEV')
-    ]);
-
-    // Collect all dates
-    const allDatesSet = new Set([
-      ...Object.keys(mroMap),
-      ...Object.keys(dfrMap),
-      ...Object.keys(mlfMap)
-    ]);
-    
-    const dates = Array.from(allDatesSet).sort();
-    
-    // Merge dates
-    const mergedList: any[] = [];
-    let lastMro: number | null = null;
-    let lastDfr: number | null = null;
-    let lastMlf: number | null = null;
-
-    dates.forEach(date => {
-      if (mroMap[date] !== undefined) lastMro = mroMap[date];
-      if (dfrMap[date] !== undefined) lastDfr = dfrMap[date];
-      if (mlfMap[date] !== undefined) lastMlf = mlfMap[date];
-
-      mergedList.push({
-        date,
-        mro: lastMro,
-        dfr: lastDfr,
-        mlf: lastMlf,
-        timestamp: new Date(date).getTime()
-      });
-    });
-
-    return mergedList;
-  } catch (error) {
-    console.error("Error syncing ECB Rates from SDMX:", error);
-    throw error;
-  }
+export async function syncEcbRates(): Promise<EcbPolicyRow[]> {
+  const result = await syncEcbRatesDetailed();
+  return result.rows;
 }
 
 /**

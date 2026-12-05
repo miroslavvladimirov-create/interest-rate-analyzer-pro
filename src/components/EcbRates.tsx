@@ -955,13 +955,40 @@ export default function EcbRates({
                         (s.dataKey === 'dfr' && showDfr) ||
                         (s.dataKey === 'mlf' && showMlf)
                     )}
-                    extraFooter={(row) =>
-                      typeof row.mlf === 'number' && typeof row.dfr === 'number'
-                        ? `Коридор: ${formatBasisPoints(
-                            Math.round((row.mlf - row.dfr) * 100)
-                          )}`
-                        : null
-                    }
+                    extraFooter={(row) => {
+                      const corridorLine =
+                        typeof row.mlf === 'number' && typeof row.dfr === 'number'
+                          ? `Коридор: ${formatBasisPoints(
+                              Math.round((row.mlf - row.dfr) * 100)
+                            )}`
+                          : null;
+                      const mbrLine =
+                        showMro && row.mroSource === 'MBR'
+                          ? 'MRO: минимална лихва при търгове с променлива лихва (2000–2008)'
+                          : null;
+
+                      if (!corridorLine && !mbrLine) return null;
+
+                      return (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                          {corridorLine && <span>{corridorLine}</span>}
+                          {mbrLine && (
+                            <span
+                              style={{
+                                fontFamily: 'var(--le-font-sans)',
+                                fontSize: '11px',
+                                lineHeight: 1.35,
+                                color: 'var(--le-text-muted)',
+                                maxWidth: '240px',
+                                whiteSpace: 'normal',
+                              }}
+                            >
+                              {mbrLine}
+                            </span>
+                          )}
+                        </div>
+                      );
+                    }}
                   />
                 }
               />

@@ -1,5 +1,10 @@
 import { doc, getDoc } from 'firebase/firestore';
 import { db } from '../firebase';
+import {
+  mergeMroSeries,
+  splitMroRowsBySource,
+  buildAlignedEcbPolicySeries,
+} from '../utils/ecbPolicyRates';
 
 export interface MasterEcbDataResult {
   ecb: any[];
@@ -39,7 +44,7 @@ export async function fetchMasterEcbData(forceRefresh = false): Promise<MasterEc
     console.warn("Could not check ecb_master/metadata:", err);
   }
 
-  const CURRENT_SCHEMA_VER = 'v3_euribor_9m';
+  const CURRENT_SCHEMA_VER = 'v4_mro_mbr_merged';
   const cachedSchemaVer = localStorage.getItem('master_ecb_schema_ver');
 
   // 2. If version matches, schema matches, and we have complete local cache, return instant cache!
@@ -100,42 +105,32 @@ export async function fetchMasterEcbData(forceRefresh = false): Promise<MasterEc
     getDoc(doc(db, 'ecb_indicators', 'HP New Business'))
   ]);
 
-  // A. Process ECB Policy Rates
+  // A. Process ECB Policy Rates via shared mergeMroSeries + bounded forward-fill
   const dfrRows = safeRows(dfrSnap);
   const mroRows = safeRows(mroSnap);
   const mlfRows = safeRows(mlfSnap);
 
-  const ecbMap: Record<string, any> = {};
+  const dfrMap: Record<string, number> = {};
   dfrRows.forEach((r: any) => {
-    if (!r.date) return;
-    if (!ecbMap[r.date]) ecbMap[r.date] = { date: r.date };
-    if (r.U2 !== undefined && r.U2 !== null) ecbMap[r.date].dfr = r.U2;
+    if (r?.date && typeof r.U2 === 'number') {
+      dfrMap[String(r.date)] = r.U2;
+    }
   });
-  mroRows.forEach((r: any) => {
-    if (!r.date) return;
-    if (!ecbMap[r.date]) ecbMap[r.date] = { date: r.date };
-    if (r.U2 !== undefined && r.U2 !== null) ecbMap[r.date].mro = r.U2;
-  });
+
+  const mlfMap: Record<string, number> = {};
   mlfRows.forEach((r: any) => {
-    if (!r.date) return;
-    if (!ecbMap[r.date]) ecbMap[r.date] = { date: r.date };
-    if (r.U2 !== undefined && r.U2 !== null) ecbMap[r.date].mlf = r.U2;
+    if (r?.date && typeof r.U2 === 'number') {
+      mlfMap[String(r.date)] = r.U2;
+    }
   });
 
-  const sortedEcbDates = Object.keys(ecbMap).sort();
-  let lastDfr: number | null = null;
-  let lastMro: number | null = null;
-  let lastMlf: number | null = null;
-
-  const ecbRates = sortedEcbDates.map((d) => {
-    const item = ecbMap[d];
-    if (item.dfr !== undefined && item.dfr !== null) lastDfr = item.dfr; else item.dfr = lastDfr;
-    if (item.mro !== undefined && item.mro !== null) lastMro = item.mro; else item.mro = lastMro;
-    if (item.mlf !== undefined && item.mlf !== null) lastMlf = item.mlf; else item.mlf = lastMlf;
-    return {
-      ...item,
-      timestamp: new Date(d).getTime()
-    };
+  const { frMap, mbrMap } = splitMroRowsBySource(mroRows);
+  const mroMergedMap = mergeMroSeries(frMap, mbrMap);
+  const { rows: ecbRates } = buildAlignedEcbPolicySeries({
+    mroMergedMap,
+    dfrMap,
+    mlfMap,
+    compressUnchangedDays: false,
   });
 
   // B. Process Market Rates

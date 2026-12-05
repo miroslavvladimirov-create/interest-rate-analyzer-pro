@@ -2,8 +2,14 @@ import React, { useState, useRef } from 'react';
 import { Upload, FileSpreadsheet, AlertCircle, CheckCircle2, BookOpen, BrainCircuit, RefreshCw } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { db } from '../firebase';
-import { collection, getDocs, deleteDoc, doc, writeBatch } from 'firebase/firestore';
-import { syncEcbRates, syncMarketRates } from '../utils/sdmxClient';
+import { collection, getDocs, deleteDoc, doc, setDoc, writeBatch } from 'firebase/firestore';
+import { syncEcbRatesDetailed, syncMarketRates } from '../utils/sdmxClient';
+import {
+  mergeMroSeries,
+  splitMroRowsBySource,
+  buildAlignedEcbPolicySeries,
+  type CorridorValidationWarning,
+} from '../utils/ecbPolicyRates';
 
 export interface MappingRow {
   sheetName: string;
@@ -68,6 +74,7 @@ export default function AdminPanel({
   // 3. SDMX Sync States
   const [isSyncing, setIsSyncing] = useState<boolean>(false);
   const [syncStatus, setSyncStatus] = useState<{ success: boolean; msg: string } | null>(null);
+  const [corridorWarnings, setCorridorWarnings] = useState<CorridorValidationWarning[]>([]);
 
   const mockEcbDefinitions = [
     { indicator: 'Основна лихва на ЕЦБ (MRO)', category: 'Референтни лихви', source: 'ЕЦБ', description: 'Лихвеният процент по основните операции по рефинансиране, предоставящи ликвидност на търговските банки.' },
@@ -287,15 +294,28 @@ export default function AdminPanel({
     try {
       await Promise.all(files.map(f => readFileAsync(f)));
 
-      // Post-process sets (Sort and carry forward values for ECB to prevent gaps)
-      const ecbList = Object.values(ecbMerged).sort((a: any, b: any) => new Date(a.date).getTime() - new Date(b.date).getTime());
-      let lastMro: number | null = null, lastDfr: number | null = null, lastMlf: number | null = null;
-      const ecbListFilled = ecbList.map((item: any) => {
-        if (item.mro !== undefined) lastMro = item.mro; else item.mro = lastMro;
-        if (item.dfr !== undefined) lastDfr = item.dfr; else item.dfr = lastDfr;
-        if (item.mlf !== undefined) lastMlf = item.mlf; else item.mlf = lastMlf;
-        return item;
+      // Post-process ECB set via shared mergeMroSeries + bounded forward-fill + corridor validation
+      const ecbRawRows = Object.values(ecbMerged).sort(
+        (a: any, b: any) => new Date(a.date).getTime() - new Date(b.date).getTime()
+      );
+      const dfrUploadMap: Record<string, number> = {};
+      const mlfUploadMap: Record<string, number> = {};
+      ecbRawRows.forEach((r: any) => {
+        if (r?.date && typeof r.dfr === 'number') dfrUploadMap[String(r.date)] = r.dfr;
+        if (r?.date && typeof r.mlf === 'number') mlfUploadMap[String(r.date)] = r.mlf;
       });
+      const { frMap, mbrMap } = splitMroRowsBySource(ecbRawRows);
+      const mroMergedMap = mergeMroSeries(frMap, mbrMap);
+      const { rows: ecbListFilled, warnings: uploadWarnings } = buildAlignedEcbPolicySeries({
+        mroMergedMap,
+        dfrMap: dfrUploadMap,
+        mlfMap: mlfUploadMap,
+        compressUnchangedDays: false,
+      });
+      setCorridorWarnings(uploadWarnings);
+      if (uploadWarnings.length > 0) {
+        uploadWarnings.forEach((w) => console.warn('[ECB Corridor Warning]', w.message));
+      }
 
       const marketList = Object.values(marketMerged).sort((a: any, b: any) => new Date(a.date).getTime() - new Date(b.date).getTime());
       const mortgageList = Object.values(mortgageMerged).sort((a: any, b: any) => new Date(a.date).getTime() - new Date(b.date).getTime());
@@ -429,23 +449,63 @@ export default function AdminPanel({
   const handleSdmxSync = async () => {
     setIsSyncing(true);
     setSyncStatus(null);
+    setCorridorWarnings([]);
     try {
-      // 1. Sync ECB rates
-      const ecbData = await syncEcbRates();
+      // 1. Sync ECB rates (parallel FR + MBR merge, bounded forward-fill, corridor validation)
+      const { rows: ecbData, mroDocRows, warnings } = await syncEcbRatesDetailed();
+      setCorridorWarnings(warnings);
+      if (warnings.length > 0) {
+        warnings.forEach((w) => console.warn('[ECB Corridor Warning]', w.message));
+      }
+
+      const nowIso = new Date().toISOString();
       localStorage.setItem('ecb_rates_data', JSON.stringify(ecbData));
-      await saveCollection('ecb_rates', ecbData);
+      localStorage.setItem('master_ecb_schema_ver', 'v4_mro_mbr_merged');
       if (onEcbRatesUpload) onEcbRatesUpload(ecbData);
+
+      // Update the existing 'ECB Policy MRO' document in 'ecb_indicators' with mroSource ('FR' | 'MBR')
+      let firestoreNote = '';
+      try {
+        await setDoc(
+          doc(db, 'ecb_indicators', 'ECB Policy MRO'),
+          {
+            name: 'ECB Policy MRO',
+            rows: mroDocRows,
+            updatedAt: nowIso,
+          },
+          { merge: true }
+        );
+        await setDoc(
+          doc(db, 'ecb_master', 'metadata'),
+          { lastUpdated: nowIso },
+          { merge: true }
+        );
+        localStorage.setItem('master_ecb_last_updated', nowIso);
+      } catch (fsErr: any) {
+        console.warn('Could not update ecb_indicators/ECB Policy MRO directly:', fsErr);
+        firestoreNote = ` (Локален кеш обновен; записът в ecb_indicators изисква админ права: ${fsErr.message || fsErr})`;
+      }
+
+      try {
+        await saveCollection('ecb_rates', ecbData);
+      } catch (colErr) {
+        console.warn('Could not save legacy ecb_rates collection:', colErr);
+      }
 
       // 2. Sync Market rates
       const cachedMarket = JSON.parse(localStorage.getItem('market_rates_data') || '[]');
       const marketData = await syncMarketRates(cachedMarket);
       localStorage.setItem('market_rates_data', JSON.stringify(marketData));
-      await saveCollection('market_rates', marketData);
+      try {
+        await saveCollection('market_rates', marketData);
+      } catch (mErr) {
+        console.warn('Could not save legacy market_rates collection:', mErr);
+      }
       if (onMarketRatesUpload) onMarketRatesUpload(marketData);
 
-      setSyncStatus({ 
-        success: true, 
-        msg: "Успешна синхронизация! ЕЦБ референтните и пазарните лихви са обновени през SDMX." 
+      setSyncStatus({
+        success: true,
+        msg: `Успешна синхронизация! Обединени MRO записи (FR + MBR): ${mroDocRows.length}, нарушения на коридора: ${warnings.length}.${firestoreNote}`,
       });
     } catch (err: any) {
       console.error(err);
@@ -582,7 +642,7 @@ export default function AdminPanel({
         <button
           onClick={handleSdmxSync}
           disabled={isSyncing}
-          className="w-full md:w-auto px-5 py-2.5 rounded-lg bg-gradient-to-r from-[var(--primary)] to-[var(--accent)] text-[#0a0e17] font-extrabold text-xs uppercase tracking-wider hover:brightness-110 active:scale-97 transition-all cursor-pointer flex items-center justify-center gap-2"
+          className="w-full md:w-auto px-5 py-2.5 rounded-lg bg-gradient-to-r from-[var(--primary)] to-[var(--accent)] text-[var(--bg-primary)] font-extrabold text-xs uppercase tracking-wider hover:brightness-110 active:scale-97 transition-all cursor-pointer flex items-center justify-center gap-2"
         >
           {isSyncing ? 'Синхронизиране...' : 'Синхронизирай сега'}
         </button>
@@ -596,6 +656,20 @@ export default function AdminPanel({
         }`}>
           <AlertCircle size={16} className="flex-shrink-0" />
           <p className="font-semibold">{syncStatus.msg}</p>
+        </div>
+      )}
+
+      {corridorWarnings.length > 0 && (
+        <div className="p-4 rounded-xl border border-[var(--warning)] bg-[var(--bg-panel)] text-[var(--warning)] text-xs space-y-1.5 animate-fade-in">
+          <div className="font-bold uppercase tracking-wider flex items-center gap-2">
+            <AlertCircle size={15} />
+            <span>Предупреждения при валидация на коридора DFR ≤ MRO ≤ MLF ({corridorWarnings.length})</span>
+          </div>
+          <ul className="list-disc pl-5 space-y-0.5 font-mono text-[11px]">
+            {corridorWarnings.map((w) => (
+              <li key={w.date}>{w.message}</li>
+            ))}
+          </ul>
         </div>
       )}
 
@@ -833,7 +907,7 @@ export default function AdminPanel({
             </div>
             
             <button 
-              className="px-4 py-2 bg-[var(--primary)] text-[#0a0e17] font-bold text-xs uppercase tracking-wider rounded-lg hover:brightness-110 active:scale-97 transition-all cursor-pointer"
+              className="px-4 py-2 bg-[var(--primary)] text-[var(--bg-primary)] font-bold text-xs uppercase tracking-wider rounded-lg hover:brightness-110 active:scale-97 transition-all cursor-pointer"
               onClick={handleSaveToDatabase}
               disabled={isSaving}
             >
