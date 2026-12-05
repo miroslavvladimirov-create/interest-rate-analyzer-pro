@@ -2,8 +2,9 @@ import React, { useState, useRef } from 'react';
 import { Upload, FileSpreadsheet, AlertCircle, CheckCircle2, BookOpen, BrainCircuit, RefreshCw } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { db } from '../firebase';
-import { collection, getDocs, deleteDoc, doc, setDoc, writeBatch } from 'firebase/firestore';
-import { syncEcbRatesDetailed, syncMarketRates } from '../utils/sdmxClient';
+import { collection, getDocs, deleteDoc, doc, writeBatch } from 'firebase/firestore';
+import { syncMarketRates } from '../utils/sdmxClient';
+import { syncAndPersistEcbPolicyRates } from '../services/ecbDataService';
 import {
   mergeMroSeries,
   splitMroRowsBySource,
@@ -452,39 +453,23 @@ export default function AdminPanel({
     setCorridorWarnings([]);
     try {
       // 1. Sync ECB rates (parallel FR + MBR merge, bounded forward-fill, corridor validation)
-      const { rows: ecbData, mroDocRows, warnings } = await syncEcbRatesDetailed();
+      const {
+        rows: ecbData,
+        mroDocRows,
+        warnings,
+        firestorePersisted,
+        firestoreError,
+      } = await syncAndPersistEcbPolicyRates();
       setCorridorWarnings(warnings);
       if (warnings.length > 0) {
         warnings.forEach((w) => console.warn('[ECB Corridor Warning]', w.message));
       }
 
-      const nowIso = new Date().toISOString();
-      localStorage.setItem('ecb_rates_data', JSON.stringify(ecbData));
-      localStorage.setItem('master_ecb_schema_ver', 'v4_mro_mbr_merged');
       if (onEcbRatesUpload) onEcbRatesUpload(ecbData);
 
-      // Update the existing 'ECB Policy MRO' document in 'ecb_indicators' with mroSource ('FR' | 'MBR')
-      let firestoreNote = '';
-      try {
-        await setDoc(
-          doc(db, 'ecb_indicators', 'ECB Policy MRO'),
-          {
-            name: 'ECB Policy MRO',
-            rows: mroDocRows,
-            updatedAt: nowIso,
-          },
-          { merge: true }
-        );
-        await setDoc(
-          doc(db, 'ecb_master', 'metadata'),
-          { lastUpdated: nowIso },
-          { merge: true }
-        );
-        localStorage.setItem('master_ecb_last_updated', nowIso);
-      } catch (fsErr: any) {
-        console.warn('Could not update ecb_indicators/ECB Policy MRO directly:', fsErr);
-        firestoreNote = ` (Локален кеш обновен; записът в ecb_indicators изисква админ права: ${fsErr.message || fsErr})`;
-      }
+      const firestoreNote = firestorePersisted
+        ? ''
+        : ` (Локален кеш обновен; записът в ecb_indicators изисква админ права: ${firestoreError})`;
 
       try {
         await saveCollection('ecb_rates', ecbData);

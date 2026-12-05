@@ -10,13 +10,22 @@ import {
 // Base URL of the ECB Data API
 const ECB_BASE_URL = 'https://data-api.ecb.europa.eu/service/data';
 
-// Fetch and parse a single ECB SDMX CSV series
+// Fetch and parse a single ECB SDMX CSV series (with automatic retry on transient HTTP 503)
 async function fetchSeries(dataflow: string, key: string): Promise<Record<string, number>> {
   const url = `${ECB_BASE_URL}/${dataflow}/${key}?format=csvdata&detail=dataonly`;
-  
-  const response = await fetch(url);
-  if (!response.ok) {
+
+  let response: Response | null = null;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    response = await fetch(url);
+    if (response.ok) break;
+    if (response.status >= 500 && attempt < 2) {
+      await new Promise((r) => setTimeout(r, 700 * (attempt + 1)));
+      continue;
+    }
     throw new Error(`Failed to fetch series ${key} (HTTP ${response.status})`);
+  }
+  if (!response || !response.ok) {
+    throw new Error(`Failed to fetch series ${key}`);
   }
   
   const csvText = await response.text();
@@ -52,6 +61,13 @@ export interface SyncEcbRatesResult {
   rows: EcbPolicyRow[];
   mroDocRows: MroFirestoreDocRow[];
   warnings: CorridorValidationWarning[];
+}
+
+/**
+ * Fetches only the MRO Minimum Bid Rate (2000–2008 variable rate tenders) map from ECB SDMX.
+ */
+export async function fetchMroMbrMap(): Promise<Record<string, number>> {
+  return fetchSeries('FM', 'D.U2.EUR.4F.KR.MRR_MBR.LEV');
 }
 
 /**

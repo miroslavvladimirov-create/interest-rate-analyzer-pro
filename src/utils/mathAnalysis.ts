@@ -266,16 +266,20 @@ export function generateDynamicAnalysis(
           : yoyDiff > 0
             ? `по-висока с ${formatNum(yoyDiff)} п.п.`
             : `по-ниска с ${formatNum(Math.abs(yoyDiff))} п.п.`;
-      yoySentence = ` Спрямо 12 месеца по-рано тя е ${yoyClause}.`;
+      const yoyEnded = yoyClause.endsWith('.') ? yoyClause : `${yoyClause}.`;
+      yoySentence = ` Спрямо 12 месеца по-рано тя е ${yoyEnded}`;
     }
 
     const spreadMroDfr = currentMro - currentDfr;
     const corridorWidthBps = Math.round((currentMlf - currentDfr) * 100);
     const monthYearStr = formatMonthYearLowerBg(latest.date);
+    const decisionEnded = decisionClause.endsWith('.')
+      ? decisionClause
+      : `${decisionClause}.`;
 
     const p1 = `Към ${monthYearStr} г. основната лихва на ЕЦБ (MRO) е ${formatNum(
       currentMro
-    )}%, ${decisionClause}.${yoySentence} Спрямо историята от 1999 г. нивото е ${classifyZScoreLevel(
+    )}%, ${decisionEnded}${yoySentence} Спрямо историята от 1999 г. нивото е ${classifyZScoreLevel(
       zScore
     )} (Z-score: ${formatNum(zScore)}).`;
 

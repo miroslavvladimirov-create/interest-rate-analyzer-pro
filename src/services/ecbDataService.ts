@@ -1,10 +1,14 @@
-import { doc, getDoc } from 'firebase/firestore';
+import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { db } from '../firebase';
 import {
   mergeMroSeries,
   splitMroRowsBySource,
   buildAlignedEcbPolicySeries,
+  type EcbPolicyRow,
+  type MroFirestoreDocRow,
+  type CorridorValidationWarning,
 } from '../utils/ecbPolicyRates';
+import { syncEcbRatesDetailed, fetchMroMbrMap } from '../utils/sdmxClient';
 
 export interface MasterEcbDataResult {
   ecb: any[];
@@ -125,6 +129,25 @@ export async function fetchMasterEcbData(forceRefresh = false): Promise<MasterEc
   });
 
   const { frMap, mbrMap } = splitMroRowsBySource(mroRows);
+  // If Firestore 'ECB Policy MRO' has not yet been re-saved by an authenticated admin with MBR rows,
+  // enrich mbrMap on the fly from SDMX D.U2.EUR.4F.KR.MRR_MBR.LEV (filtered to existing DFR/MLF dates)
+  if (Object.keys(mbrMap).length === 0) {
+    try {
+      const sdmxMbrDaily = await fetchMroMbrMap();
+      for (const d of Object.keys(dfrMap)) {
+        if (sdmxMbrDaily[d] !== undefined) {
+          mbrMap[d] = sdmxMbrDaily[d];
+        }
+      }
+      for (const d of Object.keys(mlfMap)) {
+        if (sdmxMbrDaily[d] !== undefined) {
+          mbrMap[d] = sdmxMbrDaily[d];
+        }
+      }
+    } catch (mbrErr) {
+      console.warn('Could not fetch fallback MRR_MBR series from SDMX:', mbrErr);
+    }
+  }
   const mroMergedMap = mergeMroSeries(frMap, mbrMap);
   const { rows: ecbRates } = buildAlignedEcbPolicySeries({
     mroMergedMap,
@@ -274,5 +297,58 @@ export async function fetchMasterEcbData(forceRefresh = false): Promise<MasterEc
     deposit: depositRates,
     lastUpdated: remoteLastUpdated,
     fromCache: false
+  };
+}
+
+export interface PersistEcbPolicyResult {
+  rows: EcbPolicyRow[];
+  mroDocRows: MroFirestoreDocRow[];
+  warnings: CorridorValidationWarning[];
+  firestorePersisted: boolean;
+  firestoreError?: string;
+}
+
+/**
+ * Shared Admin SDMX sync & persistence routine for ECB policy rates:
+ * fetches FR + MBR + DFR + MLF in parallel, merges MRO with mroSource, validates dfr <= mro <= mlf,
+ * updates localStorage cache, and persists the merged MRO series to doc(db, 'ecb_indicators', 'ECB Policy MRO').
+ */
+export async function syncAndPersistEcbPolicyRates(): Promise<PersistEcbPolicyResult> {
+  const { rows, mroDocRows, warnings } = await syncEcbRatesDetailed();
+  const nowIso = new Date().toISOString();
+
+  localStorage.setItem('ecb_rates_data', JSON.stringify(rows));
+  localStorage.setItem('master_ecb_schema_ver', 'v4_mro_mbr_merged');
+
+  let firestorePersisted = false;
+  let firestoreError: string | undefined;
+
+  try {
+    await setDoc(
+      doc(db, 'ecb_indicators', 'ECB Policy MRO'),
+      {
+        name: 'ECB Policy MRO',
+        rows: mroDocRows,
+        updatedAt: nowIso,
+      },
+      { merge: true }
+    );
+    await setDoc(
+      doc(db, 'ecb_master', 'metadata'),
+      { lastUpdated: nowIso },
+      { merge: true }
+    );
+    localStorage.setItem('master_ecb_last_updated', nowIso);
+    firestorePersisted = true;
+  } catch (err: any) {
+    firestoreError = String(err?.message || err);
+  }
+
+  return {
+    rows,
+    mroDocRows,
+    warnings,
+    firestorePersisted,
+    firestoreError,
   };
 }
