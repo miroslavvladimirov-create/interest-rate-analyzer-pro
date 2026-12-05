@@ -63,8 +63,56 @@ export async function fetchMasterEcbData(forceRefresh = false): Promise<MasterEc
     cachedDeposit
   ) {
     try {
+      let parsedEcb = JSON.parse(cachedEcb);
+
+      // TODO: премахни след синхронизация на ECB Policy MRO с mroSource
+      if (
+        Array.isArray(parsedEcb) &&
+        parsedEcb.length > 0 &&
+        !parsedEcb.some((r: any) => r?.mroSource === 'MBR')
+      ) {
+        try {
+          const sdmxMbrDaily = await fetchMroMbrMap();
+          const dfrCachedMap: Record<string, number> = {};
+          const mlfCachedMap: Record<string, number> = {};
+          const frCachedMap: Record<string, number> = {};
+          const mbrCachedMap: Record<string, number> = {};
+
+          for (const row of parsedEcb) {
+            if (!row?.date) continue;
+            const d = String(row.date);
+            if (typeof row.dfr === 'number') dfrCachedMap[d] = row.dfr;
+            if (typeof row.mlf === 'number') mlfCachedMap[d] = row.mlf;
+            if (typeof row.mro === 'number' && row.mroSource !== 'MBR') {
+              frCachedMap[d] = row.mro;
+            }
+            if (sdmxMbrDaily[d] !== undefined) {
+              mbrCachedMap[d] = sdmxMbrDaily[d];
+            }
+          }
+
+          if (Object.keys(mbrCachedMap).length > 0) {
+            const enriched = buildAlignedEcbPolicySeries({
+              mroMergedMap: mergeMroSeries(frCachedMap, mbrCachedMap),
+              dfrMap: dfrCachedMap,
+              mlfMap: mlfCachedMap,
+              compressUnchangedDays: false,
+            }).rows;
+            if (enriched.length > 0) {
+              parsedEcb = enriched;
+              localStorage.setItem('ecb_rates_data', JSON.stringify(parsedEcb));
+            }
+          }
+        } catch (mbrCacheErr) {
+          console.warn(
+            'MRR_MBR browser enrichment failed on cached ECB data; rendering available series without MBR:',
+            mbrCacheErr
+          );
+        }
+      }
+
       return {
-        ecb: JSON.parse(cachedEcb),
+        ecb: parsedEcb,
         market: JSON.parse(cachedMarket),
         mortgage: JSON.parse(cachedMortgage),
         deposit: JSON.parse(cachedDeposit),
@@ -129,8 +177,7 @@ export async function fetchMasterEcbData(forceRefresh = false): Promise<MasterEc
   });
 
   const { frMap, mbrMap } = splitMroRowsBySource(mroRows);
-  // If Firestore 'ECB Policy MRO' has not yet been re-saved by an authenticated admin with MBR rows,
-  // enrich mbrMap on the fly from SDMX D.U2.EUR.4F.KR.MRR_MBR.LEV (filtered to existing DFR/MLF dates)
+  // TODO: премахни след синхронизация на ECB Policy MRO с mroSource
   if (Object.keys(mbrMap).length === 0) {
     try {
       const sdmxMbrDaily = await fetchMroMbrMap();
@@ -145,7 +192,10 @@ export async function fetchMasterEcbData(forceRefresh = false): Promise<MasterEc
         }
       }
     } catch (mbrErr) {
-      console.warn('Could not fetch fallback MRR_MBR series from SDMX:', mbrErr);
+      console.warn(
+        'Could not fetch fallback MRR_MBR series from SDMX; rendering available ECB series without MBR enrichment:',
+        mbrErr
+      );
     }
   }
   const mroMergedMap = mergeMroSeries(frMap, mbrMap);

@@ -29,6 +29,9 @@ async function fetchSeries(dataflow: string, key: string): Promise<Record<string
   }
   
   const csvText = await response.text();
+  if (!csvText || csvText.trimStart().startsWith('<') || !csvText.includes('TIME_PERIOD')) {
+    throw new Error(`Invalid SDMX CSV payload received for series ${key}`);
+  }
   
   return new Promise((resolve, reject) => {
     Papa.parse(csvText, {
@@ -48,6 +51,10 @@ async function fetchSeries(dataflow: string, key: string): Promise<Record<string
             }
           }
         });
+        if (Object.keys(dataMap).length === 0) {
+          reject(new Error(`Parsed 0 observations from SDMX series ${key}`));
+          return;
+        }
         resolve(dataMap);
       },
       error: (err: any) => {
@@ -63,11 +70,54 @@ export interface SyncEcbRatesResult {
   warnings: CorridorValidationWarning[];
 }
 
+// TODO: премахни след синхронизация на ECB Policy MRO с mroSource
+const MRR_MBR_CACHE_KEY = 'ecb_mrr_mbr_cache_v1';
+const MRR_MBR_CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
+
 /**
- * Fetches only the MRO Minimum Bid Rate (2000–2008 variable rate tenders) map from ECB SDMX.
+ * Fetches only the MRO Minimum Bid Rate (2000–2008 variable rate tenders) map from ECB SDMX,
+ * caching the result in localStorage for 24 hours so it is not re-downloaded on every page load.
+ * TODO: премахни след синхронизация на ECB Policy MRO с mroSource
  */
 export async function fetchMroMbrMap(): Promise<Record<string, number>> {
-  return fetchSeries('FM', 'D.U2.EUR.4F.KR.MRR_MBR.LEV');
+  if (typeof localStorage !== 'undefined') {
+    try {
+      const rawCache = localStorage.getItem(MRR_MBR_CACHE_KEY);
+      if (rawCache) {
+        const parsed = JSON.parse(rawCache);
+        if (
+          parsed &&
+          typeof parsed.fetchedAt === 'number' &&
+          Date.now() - parsed.fetchedAt < MRR_MBR_CACHE_TTL_MS &&
+          parsed.data &&
+          typeof parsed.data === 'object' &&
+          Object.keys(parsed.data).length > 0
+        ) {
+          return parsed.data as Record<string, number>;
+        }
+      }
+    } catch (cacheReadErr) {
+      console.warn('Could not read MRR_MBR cache from localStorage:', cacheReadErr);
+    }
+  }
+
+  const freshMap = await fetchSeries('FM', 'D.U2.EUR.4F.KR.MRR_MBR.LEV');
+
+  if (typeof localStorage !== 'undefined' && Object.keys(freshMap).length > 0) {
+    try {
+      localStorage.setItem(
+        MRR_MBR_CACHE_KEY,
+        JSON.stringify({
+          fetchedAt: Date.now(),
+          data: freshMap,
+        })
+      );
+    } catch (cacheWriteErr) {
+      console.warn('Could not persist MRR_MBR cache to localStorage:', cacheWriteErr);
+    }
+  }
+
+  return freshMap;
 }
 
 /**
