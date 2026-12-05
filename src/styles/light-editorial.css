@@ -1,0 +1,346 @@
+/**
+ * Light Editorial Design System ("Посока B · Светъл аналитичен доклад")
+ * Source of truth: design/light-redesign/DESIGN-SPEC.md
+ *
+ * All tokens use the --le-* prefix so Dark Emerald (:root) remains 100% intact
+ * and restorable.
+ */
+
+.theme-light {
+  /* §1. Повърхности */
+  --le-bg-paper: #F1F0EB;
+  --le-bg-panel: #F9F9F6;
+  --le-bg-sunken: #E7E6DF;
+  --le-bg-selected: #E2E1D9;
+  --le-bg-phase: #E9E9E2;
+  --le-bg-raised: #FFFFFF;
+
+  /* §1. Текст */
+  --le-ink: #16181D;
+  --le-ink-body: #23262D;
+  --le-text-secondary: #4A505B;
+  --le-text-muted: #5E6470;
+
+  /* §1. Линии и рамки */
+  --le-rule-strong: #16181D;
+  --le-rule: #D4D3CA;
+  --le-rule-soft: #E0DFD7;
+  --le-control-border: #C6C5BB;
+  --le-grid: #E5E4DD;
+  --le-zero-line: #85847A;
+
+  /* §1. Бранд акцент (MV Consult) */
+  --le-accent: #0B6E4F;
+  --le-accent-hover: #074A35;
+
+  /* §1. Цветове на сериите */
+  --le-series-1: #0B7A55;
+  --le-series-2: #1668D4;
+  --le-series-3: #E8590C;
+  --le-series-4: #7B4FD1;
+  --le-series-neutral: #85847A;
+  --le-band-corridor: rgba(22, 104, 212, 0.09);
+  --le-band-spread: rgba(11, 122, 85, 0.16);
+
+  /* §1. Промени (делти) */
+  --le-delta-up: #9A4F0C;
+  --le-delta-down: #1F56B3;
+  --le-delta-flat: #5E6470;
+
+  /* §2. Типография */
+  --le-font-serif: 'Source Serif 4', Georgia, serif;
+  --le-font-sans: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --le-font-mono: 'IBM Plex Mono', monospace;
+
+  /* §3. Сенки и радиуси */
+  --le-shadow-segment: 0 1px 2px rgba(22, 24, 29, 0.12);
+
+  font-family: var(--le-font-sans);
+  color: var(--le-ink);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+@theme inline {
+  --color-le-paper: var(--le-bg-paper);
+  --color-le-bg-paper: var(--le-bg-paper);
+  --color-le-panel: var(--le-bg-panel);
+  --color-le-bg-panel: var(--le-bg-panel);
+  --color-le-sunken: var(--le-bg-sunken);
+  --color-le-bg-sunken: var(--le-bg-sunken);
+  --color-le-selected: var(--le-bg-selected);
+  --color-le-bg-selected: var(--le-bg-selected);
+  --color-le-phase: var(--le-bg-phase);
+  --color-le-bg-phase: var(--le-bg-phase);
+  --color-le-raised: var(--le-bg-raised);
+  --color-le-bg-raised: var(--le-bg-raised);
+
+  --color-le-ink: var(--le-ink);
+  --color-le-ink-body: var(--le-ink-body);
+  --color-le-secondary: var(--le-text-secondary);
+  --color-le-text-secondary: var(--le-text-secondary);
+  --color-le-muted: var(--le-text-muted);
+  --color-le-text-muted: var(--le-text-muted);
+
+  --color-le-rule-strong: var(--le-rule-strong);
+  --color-le-rule: var(--le-rule);
+  --color-le-rule-soft: var(--le-rule-soft);
+  --color-le-control-border: var(--le-control-border);
+  --color-le-grid: var(--le-grid);
+  --color-le-zero-line: var(--le-zero-line);
+
+  --color-le-accent: var(--le-accent);
+  --color-le-accent-hover: var(--le-accent-hover);
+
+  --color-le-series-1: var(--le-series-1);
+  --color-le-series-2: var(--le-series-2);
+  --color-le-series-3: var(--le-series-3);
+  --color-le-series-4: var(--le-series-4);
+  --color-le-series-neutral: var(--le-series-neutral);
+  --color-le-band-corridor: var(--le-band-corridor);
+  --color-le-band-spread: var(--le-band-spread);
+
+  --color-le-delta-up: var(--le-delta-up);
+  --color-le-delta-down: var(--le-delta-down);
+  --color-le-delta-flat: var(--le-delta-flat);
+
+  --font-le-serif: var(--le-font-serif);
+  --font-le-sans: var(--le-font-sans);
+  --font-le-mono: var(--le-font-mono);
+
+  --shadow-le-segment: var(--le-shadow-segment);
+}
+
+/* Scoped Typography & Element Resets inside .theme-light */
+.theme-light h1,
+.theme-light h2,
+.theme-light h3,
+.theme-light h4 {
+  color: var(--le-ink);
+  font-family: var(--le-font-serif);
+}
+
+.theme-light button {
+  font-family: inherit;
+}
+
+.theme-light a {
+  color: var(--le-accent);
+  transition: color 0.15s ease;
+}
+
+.theme-light a:hover {
+  color: var(--le-accent-hover);
+}
+
+.theme-light input[type="date"],
+.theme-light select,
+.theme-light input[type="text"],
+.theme-light input[type="email"],
+.theme-light input[type="password"] {
+  background: var(--le-bg-panel) !important;
+  border: 1px solid var(--le-control-border) !important;
+  color: var(--le-ink) !important;
+  border-radius: 8px !important;
+  font-family: var(--le-font-sans) !important;
+  box-shadow: none !important;
+}
+
+.theme-light input[type="date"]:focus,
+.theme-light select:focus,
+.theme-light input[type="text"]:focus {
+  border-color: var(--le-accent) !important;
+  box-shadow: none !important;
+  outline: 2px solid var(--le-accent) !important;
+  outline-offset: 1px !important;
+}
+
+.theme-light .le-mono {
+  font-family: var(--le-font-mono);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' on;
+}
+
+/* Editorial Layout Container (§3: max-width 1240px, padding 40px 32px 64px) */
+.le-header-inner {
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 18px 32px 0;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.le-module-container {
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 40px 32px 64px;
+  width: 100%;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 40px;
+}
+
+@media (max-width: 640px) {
+  .le-header-inner {
+    padding: 14px 16px 0;
+  }
+
+  .le-module-container {
+    padding: 24px 16px 48px;
+    gap: 32px;
+  }
+}
+
+/* Editorial Lead Typography (§2) */
+.le-kicker {
+  font-family: var(--le-font-sans);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--le-accent);
+}
+
+.le-h1 {
+  margin: 0;
+  font-family: var(--le-font-serif);
+  font-size: clamp(30px, 6.5vw, 44px);
+  line-height: 1.1;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  color: var(--le-ink);
+}
+
+.le-lead-subtitle {
+  margin: 0;
+  font-family: var(--le-font-sans);
+  font-size: 16px;
+  line-height: 1.55;
+  color: var(--le-text-secondary);
+  max-width: 680px;
+}
+
+.le-h2 {
+  margin: 0;
+  font-family: var(--le-font-serif);
+  font-size: 24px;
+  line-height: 1.25;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--le-ink);
+}
+
+.le-h2-analysis {
+  margin: 0;
+  font-family: var(--le-font-serif);
+  font-size: 28px;
+  line-height: 1.2;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--le-ink);
+}
+
+/* Editorial Figures Row (§3: open horizontal rules & vertical dividers, no boxed cards) */
+.le-figure-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border-top: 2px solid var(--le-rule-strong);
+  border-bottom: 1px solid var(--le-rule);
+}
+
+.le-figure-cell {
+  padding: 20px 24px 22px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-right: 1px solid var(--le-rule-soft);
+  min-width: 0;
+}
+
+.le-figure-cell:first-child {
+  padding-left: 0;
+}
+
+.le-figure-cell:last-child {
+  padding-right: 0;
+  border-right: 0;
+}
+
+@media (max-width: 980px) {
+  .le-figure-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .le-figure-cell:nth-child(odd) {
+    padding: 18px 20px 20px 0;
+    border-right: 1px solid var(--le-rule-soft);
+  }
+
+  .le-figure-cell:nth-child(even) {
+    padding: 18px 0 20px 20px;
+    border-right: 0;
+  }
+
+  .le-figure-cell:nth-child(1),
+  .le-figure-cell:nth-child(2) {
+    border-bottom: 1px solid var(--le-rule-soft);
+  }
+}
+
+@media (max-width: 560px) {
+  .le-figure-row {
+    grid-template-columns: 1fr;
+  }
+
+  .le-figure-cell,
+  .le-figure-cell:nth-child(odd),
+  .le-figure-cell:nth-child(even),
+  .le-figure-cell:first-child,
+  .le-figure-cell:last-child {
+    padding: 16px 0;
+    border-right: 0;
+    border-bottom: 1px solid var(--le-rule-soft);
+  }
+
+  .le-figure-cell:last-child {
+    border-bottom: 0;
+  }
+}
+
+.le-figure-value {
+  font-family: var(--le-font-serif);
+  font-size: clamp(40px, 10vw, 52px);
+  line-height: 1;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--le-ink);
+}
+
+.le-figure-unit {
+  font-size: 24px;
+  font-weight: 600;
+  color: var(--le-text-muted);
+}
+
+/* Recharts line-join & typography inside Light Editorial chart panel */
+.theme-light .recharts-line-curve {
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.theme-light .recharts-cartesian-axis-tick-value {
+  font-family: var(--le-font-mono);
+  font-size: 11px;
+  fill: var(--le-text-muted);
+}
+
+/* Light Editorial AI Sidebar Overrides */
+.ai-sidebar.theme-light {
+  background: var(--le-bg-paper);
+  border-left: 1px solid var(--le-rule);
+  box-shadow: -8px 0 24px rgba(22, 24, 29, 0.08);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  color: var(--le-ink);
+}
