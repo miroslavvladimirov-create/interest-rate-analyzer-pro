@@ -367,6 +367,20 @@
   fill: var(--le-text-muted);
 }
 
+/* MarketRates right-column TermStructure wrapper so chart source stays above it on mobile */
+.le-market-term-wrap {
+  flex: 1 1 320px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+@media (min-width: 1040px) {
+  .le-market-term-wrap {
+    padding-bottom: 30px;
+  }
+}
+
 /* Light Editorial AI Sidebar Overrides */
 .ai-sidebar.theme-light {
   background: var(--le-bg-paper);

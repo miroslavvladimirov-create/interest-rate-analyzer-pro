@@ -789,26 +789,25 @@ export default function MarketRates({
       </FigureRow>
 
       {/* 3 & 4. Two-Column Historical Trend Chart + Term Structure Today */}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-        <div
+      <div
+        style={{
+          display: 'flex',
+          flexWrap: 'wrap',
+          gap: '32px',
+          alignItems: 'stretch',
+        }}
+      >
+        {/* Left Column: Euribor & €STR Chart */}
+        <section
+          aria-label="Исторически тренд"
           style={{
+            flex: '999 1 640px',
+            minWidth: 0,
             display: 'flex',
-            flexWrap: 'wrap',
-            gap: '32px',
-            alignItems: 'stretch',
+            flexDirection: 'column',
+            gap: '14px',
           }}
         >
-          {/* Left Column: Euribor & €STR Chart */}
-          <section
-            aria-label="Исторически тренд"
-            style={{
-              flex: '999 1 640px',
-              minWidth: 0,
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '14px',
-            }}
-          >
             {/* Chart Header Row: H2 + Tenor SegmentedControl + PeriodPills */}
             <div
               style={{
@@ -1026,9 +1025,20 @@ export default function MarketRates({
                 )}
               </EditorialChartBox>
             </div>
-          </section>
 
-          {/* Right Column: Term Structure Today */}
+            {/* Source Caption Row directly below chart (stays before Term Structure on mobile < 640px) */}
+            <div
+              style={{
+                fontSize: '12px',
+                color: 'var(--le-text-muted)',
+              }}
+            >
+              {`Източник: ECB Data Portal / EMMI · към ${formatDateDdMmYyyy(activeDate)}`}
+            </div>
+        </section>
+
+        {/* Right Column: Term Structure Today */}
+        <div className="le-market-term-wrap">
           <TermStructurePanel
             estr={activeEstrVal}
             euribor1m={
@@ -1049,16 +1059,6 @@ export default function MarketRates({
             }
             selectedMaturity={selectedMaturity}
           />
-        </div>
-
-        {/* Source Caption Row */}
-        <div
-          style={{
-            fontSize: '12px',
-            color: 'var(--le-text-muted)',
-          }}
-        >
-          {`Източник: ECB Data Portal / EMMI · към ${formatDateDdMmYyyy(activeDate)}`}
         </div>
       </div>
 
