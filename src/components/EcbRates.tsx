@@ -651,10 +651,10 @@ export default function EcbRates({
     return null;
   }, [chartData, activeDate, xDomain]);
 
-  // Existing AI narrative generator with identical input data as AiAnalysisPanel
+  // Existing AI narrative generator synced to the selected Governing Council decision
   const analysisParagraphs = useMemo(
-    () => generateDynamicAnalysis(displayData, 'ecb'),
-    [displayData]
+    () => generateDynamicAnalysis(displayData, 'ecb', { activeDate }),
+    [displayData, activeDate]
   );
 
   // Latest 9 Governing Council decisions for DFR (Step 4.5)
