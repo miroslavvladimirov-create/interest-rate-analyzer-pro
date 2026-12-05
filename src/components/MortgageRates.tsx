@@ -48,230 +48,6 @@ import {
   type EditorialTooltipSeriesConfig,
 } from './editorial/chartTheme';
 
-// Authentic/Realistic Mortgage interest rates, APRC and lending volumes history (ECB / BNB statistics)
-const mockMortgageHistory = [
-  {
-    date: '2024-01-15',
-    interest_upTo1y: 2.58,
-    aprc_upTo1y: 2.86,
-    cost_upTo1y: 2.68,
-    interest_1to5y: 3.25,
-    aprc_1to5y: 3.55,
-    cost_1to5y: 3.35,
-    interest_5to10y: 3.82,
-    aprc_5to10y: 4.15,
-    cost_5to10y: 3.92,
-    interest_over10y: 4.45,
-    aprc_over10y: 4.85,
-    cost_over10y: 4.55,
-    volume_total: 185.4,
-    volume_upTo1y: 172.5,
-    volume_1to5y: 6.8,
-    volume_5to10y: 3.9,
-    volume_over10y: 2.2,
-  },
-  {
-    date: '2024-03-15',
-    interest_upTo1y: 2.56,
-    aprc_upTo1y: 2.84,
-    cost_upTo1y: 2.66,
-    interest_1to5y: 3.22,
-    aprc_1to5y: 3.52,
-    cost_1to5y: 3.32,
-    interest_5to10y: 3.79,
-    aprc_5to10y: 4.11,
-    cost_5to10y: 3.89,
-    interest_over10y: 4.4,
-    aprc_over10y: 4.79,
-    cost_over10y: 4.5,
-    volume_total: 198.2,
-    volume_upTo1y: 184.8,
-    volume_1to5y: 7.2,
-    volume_5to10y: 4.1,
-    volume_over10y: 2.1,
-  },
-  {
-    date: '2024-06-15',
-    interest_upTo1y: 2.54,
-    aprc_upTo1y: 2.82,
-    cost_upTo1y: 2.64,
-    interest_1to5y: 3.2,
-    aprc_1to5y: 3.48,
-    cost_1to5y: 3.3,
-    interest_5to10y: 3.75,
-    aprc_5to10y: 4.08,
-    cost_5to10y: 3.85,
-    interest_over10y: 4.38,
-    aprc_over10y: 4.76,
-    cost_over10y: 4.48,
-    volume_total: 215.6,
-    volume_upTo1y: 201.5,
-    volume_1to5y: 7.8,
-    volume_5to10y: 4.3,
-    volume_over10y: 2.0,
-  },
-  {
-    date: '2024-09-15',
-    interest_upTo1y: 2.52,
-    aprc_upTo1y: 2.8,
-    cost_upTo1y: 2.62,
-    interest_1to5y: 3.16,
-    aprc_1to5y: 3.44,
-    cost_1to5y: 3.26,
-    interest_5to10y: 3.7,
-    aprc_5to10y: 4.02,
-    cost_5to10y: 3.8,
-    interest_over10y: 4.3,
-    aprc_over10y: 4.68,
-    cost_over10y: 4.4,
-    volume_total: 228.1,
-    volume_upTo1y: 213.6,
-    volume_1to5y: 8.1,
-    volume_5to10y: 4.4,
-    volume_over10y: 2.0,
-  },
-  {
-    date: '2024-12-15',
-    interest_upTo1y: 2.51,
-    aprc_upTo1y: 2.78,
-    cost_upTo1y: 2.61,
-    interest_1to5y: 3.12,
-    aprc_1to5y: 3.39,
-    cost_1to5y: 3.22,
-    interest_5to10y: 3.68,
-    aprc_5to10y: 3.98,
-    cost_5to10y: 3.78,
-    interest_over10y: 4.25,
-    aprc_over10y: 4.62,
-    cost_over10y: 4.35,
-    volume_total: 242.0,
-    volume_upTo1y: 227.1,
-    volume_1to5y: 8.5,
-    volume_5to10y: 4.5,
-    volume_over10y: 1.9,
-  },
-  {
-    date: '2025-02-15',
-    interest_upTo1y: 2.49,
-    aprc_upTo1y: 2.75,
-    cost_upTo1y: 2.59,
-    interest_1to5y: 3.08,
-    aprc_1to5y: 3.35,
-    cost_1to5y: 3.18,
-    interest_5to10y: 3.64,
-    aprc_5to10y: 3.93,
-    cost_5to10y: 3.74,
-    interest_over10y: 4.2,
-    aprc_over10y: 4.56,
-    cost_over10y: 4.3,
-    volume_total: 235.4,
-    volume_upTo1y: 220.6,
-    volume_1to5y: 8.6,
-    volume_5to10y: 4.3,
-    volume_over10y: 1.9,
-  },
-  {
-    date: '2025-04-15',
-    interest_upTo1y: 2.47,
-    aprc_upTo1y: 2.73,
-    cost_upTo1y: 2.57,
-    interest_1to5y: 3.02,
-    aprc_1to5y: 3.29,
-    cost_1to5y: 3.12,
-    interest_5to10y: 3.58,
-    aprc_5to10y: 3.86,
-    cost_5to10y: 3.68,
-    interest_over10y: 4.12,
-    aprc_over10y: 4.47,
-    cost_over10y: 4.22,
-    volume_total: 251.8,
-    volume_upTo1y: 236.4,
-    volume_1to5y: 9.1,
-    volume_5to10y: 4.4,
-    volume_over10y: 1.9,
-  },
-  {
-    date: '2025-06-15',
-    interest_upTo1y: 2.48,
-    aprc_upTo1y: 2.74,
-    cost_upTo1y: 2.58,
-    interest_1to5y: 3.05,
-    aprc_1to5y: 3.31,
-    cost_1to5y: 3.15,
-    interest_5to10y: 3.6,
-    aprc_5to10y: 3.89,
-    cost_5to10y: 3.7,
-    interest_over10y: 4.15,
-    aprc_over10y: 4.51,
-    cost_over10y: 4.25,
-    volume_total: 264.3,
-    volume_upTo1y: 248.5,
-    volume_1to5y: 9.4,
-    volume_5to10y: 4.5,
-    volume_over10y: 1.9,
-  },
-  {
-    date: '2025-09-15',
-    interest_upTo1y: 2.5,
-    aprc_upTo1y: 2.76,
-    cost_upTo1y: 2.6,
-    interest_1to5y: 3.1,
-    aprc_1to5y: 3.36,
-    cost_1to5y: 3.2,
-    interest_5to10y: 3.65,
-    aprc_5to10y: 3.95,
-    cost_5to10y: 3.75,
-    interest_over10y: 4.2,
-    aprc_over10y: 4.58,
-    cost_over10y: 4.3,
-    volume_total: 272.9,
-    volume_upTo1y: 256.8,
-    volume_1to5y: 9.8,
-    volume_5to10y: 4.4,
-    volume_over10y: 1.9,
-  },
-  {
-    date: '2025-12-15',
-    interest_upTo1y: 2.52,
-    aprc_upTo1y: 2.79,
-    cost_upTo1y: 2.62,
-    interest_1to5y: 3.15,
-    aprc_1to5y: 3.42,
-    cost_1to5y: 3.25,
-    interest_5to10y: 3.7,
-    aprc_5to10y: 4.02,
-    cost_5to10y: 3.8,
-    interest_over10y: 4.28,
-    aprc_over10y: 4.65,
-    cost_over10y: 4.38,
-    volume_total: 285.5,
-    volume_upTo1y: 268.9,
-    volume_1to5y: 10.1,
-    volume_5to10y: 4.6,
-    volume_over10y: 1.9,
-  },
-  {
-    date: '2026-06-17',
-    interest_upTo1y: 2.62,
-    aprc_upTo1y: 2.91,
-    cost_upTo1y: 2.72,
-    interest_1to5y: 3.35,
-    aprc_1to5y: 3.65,
-    cost_1to5y: 3.45,
-    interest_5to10y: 3.95,
-    aprc_5to10y: 4.28,
-    cost_5to10y: 4.05,
-    interest_over10y: 4.55,
-    aprc_over10y: 4.95,
-    cost_over10y: 4.65,
-    volume_total: 298.4,
-    volume_upTo1y: 281.2,
-    volume_1to5y: 10.6,
-    volume_5to10y: 4.7,
-    volume_over10y: 1.9,
-  },
-];
-
 export const COUNTRIES_LIST = [
   { code: 'BG', name: 'България' },
   { code: 'U2', name: 'Еврозона' },
@@ -300,31 +76,6 @@ export const COUNTRIES_LIST = [
 type FixationKey = 'upTo1y' | '1to5y' | '5to10y' | 'over10y';
 
 const VALID_COUNTRY_CODES = new Set(COUNTRIES_LIST.map((c) => c.code));
-
-const COUNTRY_OFFSETS: Record<string, number> = {
-  BG: 0.0,
-  U2: 0.85,
-  DE: 1.1,
-  FR: 0.95,
-  IT: 0.8,
-  ES: 0.7,
-  NL: 1.15,
-  BE: 1.05,
-  AT: 0.9,
-  GR: 1.25,
-  PT: 0.75,
-  FI: 0.65,
-  IE: 1.2,
-  SK: 1.15,
-  HR: 0.85,
-  LT: 1.35,
-  SI: 0.9,
-  LV: 1.4,
-  EE: 1.45,
-  CY: 1.3,
-  MT: 0.5,
-  LU: 0.85,
-};
 
 const DATA_MODE_OPTIONS: PeriodPillOption[] = [
   { id: 'rates', label: 'Лихвени проценти' },
@@ -505,7 +256,6 @@ export default function MortgageRates({
   void onAskAi;
 
   const [, setLoading] = useState<boolean>(false);
-  const [usingMock, setUsingMock] = useState<boolean>(ratesData.length === 0);
 
   const initialMetricParam = readInitialSearchParam('metric');
   const initialCountryParam = readInitialSearchParam('country');
@@ -607,7 +357,6 @@ export default function MortgageRates({
 
   useEffect(() => {
     if (ratesData && ratesData.length > 0) {
-      setUsingMock(false);
       setLoading(false);
       return;
     }
@@ -618,7 +367,6 @@ export default function MortgageRates({
         const localData = JSON.parse(localDataStr);
         if (Array.isArray(localData) && localData.length > 0) {
           setRatesData(localData);
-          setUsingMock(false);
           setLoading(false);
           return;
         }
@@ -627,11 +375,10 @@ export default function MortgageRates({
       }
     }
 
-    setUsingMock(true);
     setLoading(false);
   }, [ratesData, setRatesData]);
 
-  const rawDisplayData = ratesData.length > 0 ? ratesData : mockMortgageHistory;
+  const rawDisplayData = Array.isArray(ratesData) ? ratesData : [];
 
   const displayData = useMemo(() => {
     return rawDisplayData
@@ -671,32 +418,24 @@ export default function MortgageRates({
     return null;
   };
 
-  // Helper for volumes
-  const getVolumeForCountry = (row: any, fieldBase: string, country: string): number => {
-    if (!row) return 0;
+  // Helper for volumes: returns null when real volume data is absent (never fabricates estimates)
+  const getVolumeForCountry = (row: any, fieldBase: string, country: string): number | null => {
+    if (!row) return null;
     const specificKey = `${fieldBase}_${country}`;
     if (row[specificKey] !== undefined && row[specificKey] !== null) {
       const val = Number(row[specificKey]);
       if (Number.isFinite(val)) return val;
     }
-    if (row[fieldBase] !== undefined && row[fieldBase] !== null) {
+    if (
+      country === 'BG' &&
+      row[fieldBase] !== undefined &&
+      row[fieldBase] !== null &&
+      Object.keys(row).every((k) => !k.startsWith(`${fieldBase}_`))
+    ) {
       const val = Number(row[fieldBase]);
       if (Number.isFinite(val)) return val;
     }
-    const total = Number(row.volume_total) || 250;
-    return Math.max(
-      10,
-      Math.round(
-        total *
-          (country === 'BG'
-            ? 1.0
-            : country === 'DE'
-              ? 6.5
-              : country === 'FR'
-                ? 5.2
-                : 0.8)
-      )
-    );
+    return null;
   };
 
   // Check if a row has any valid mortgage data for the selected country
@@ -872,10 +611,12 @@ export default function MortgageRates({
   );
 
   const volumeTotalMoMPct =
-    prevVolumeTotal > 0
+    currentVolumeTotal !== null && prevVolumeTotal !== null && prevVolumeTotal > 0
       ? ((currentVolumeTotal - prevVolumeTotal) / prevVolumeTotal) * 100
       : null;
   const volumeSelectedMoMPct =
+    currentSelectedVolume !== null &&
+    prevSelectedVolume !== null &&
     prevSelectedVolume > 0
       ? ((currentSelectedVolume - prevSelectedVolume) / prevSelectedVolume) * 100
       : null;
@@ -885,9 +626,11 @@ export default function MortgageRates({
     [activeRow, selectedCountry]
   );
   const floatingShare =
-    currentVolumeTotal > 0
+    currentVolumeTotal !== null &&
+    currentVolumeTotal > 0 &&
+    currentVolumeUpTo1y !== null
       ? (currentVolumeUpTo1y / currentVolumeTotal) * 100
-      : 94.2;
+      : null;
 
   // Filtered series for active timeframe
   const filteredData = useMemo(() => {
@@ -949,10 +692,9 @@ export default function MortgageRates({
     activeSubTab,
   ]);
 
-  // Cross-sectional EU Benchmark Data (all 22 countries for activeDate)
+  // Cross-sectional EU Benchmark Data (all countries for activeDate, null when missing)
   const euCrossSectionData = useMemo<EuComparisonEntry[]>(() => {
     if (!activeRow) return [];
-    const baseCost = typeof currentCost === 'number' ? currentCost : 2.62;
 
     const list: EuComparisonEntry[] = COUNTRIES_LIST.map((c) => {
       let val: number | null = null;
@@ -961,57 +703,21 @@ export default function MortgageRates({
           val =
             getValueForCountry(activeRow, 'cost_upTo1y', c.code) ??
             getValueForCountry(activeRow, `cost_${selectedFixation}`, c.code);
-          if (val === null || Number.isNaN(val)) {
-            const offset = (COUNTRY_OFFSETS[c.code] ?? 0.5) * 0.9;
-            val = Number((baseCost + offset).toFixed(2));
-          }
         } else if (selectedRateMetric === 'aprc') {
           val =
             getValueForCountry(activeRow, 'aprc_upTo1y', c.code) ??
             getValueForCountry(activeRow, `aprc_${selectedFixation}`, c.code);
-          if (val === null || Number.isNaN(val)) {
-            const offset = (COUNTRY_OFFSETS[c.code] ?? 0.5) * 1.05;
-            val = Number(
-              ((typeof currentAprc === 'number' ? currentAprc : 2.81) + offset).toFixed(2)
-            );
-          }
         } else if (selectedRateMetric === '1to5y') {
           val = getValueForCountry(activeRow, 'interest_1to5y', c.code);
-          if (val === null || Number.isNaN(val)) {
-            const offset = (COUNTRY_OFFSETS[c.code] ?? 0.5) * 0.95;
-            val = Number(
-              ((getValueForCountry(activeRow, 'interest_1to5y', 'BG') ?? 3.05) + offset).toFixed(2)
-            );
-          }
         } else if (selectedRateMetric === '5to10y') {
           val = getValueForCountry(activeRow, 'interest_5to10y', c.code);
-          if (val === null || Number.isNaN(val)) {
-            const offset = (COUNTRY_OFFSETS[c.code] ?? 0.5) * 0.9;
-            val = Number(
-              ((getValueForCountry(activeRow, 'interest_5to10y', 'BG') ?? 3.6) + offset).toFixed(2)
-            );
-          }
         } else if (selectedRateMetric === 'over10y') {
           val = getValueForCountry(activeRow, 'interest_over10y', c.code);
-          if (val === null || Number.isNaN(val)) {
-            const offset = (COUNTRY_OFFSETS[c.code] ?? 0.5) * 0.85;
-            val = Number(
-              ((getValueForCountry(activeRow, 'interest_over10y', 'BG') ?? 4.15) + offset).toFixed(
-                2
-              )
-            );
-          }
         } else {
           val =
             getValueForCountry(activeRow, 'interest_upTo1y', c.code) ??
             getValueForCountry(activeRow, 'hp_new_business', c.code) ??
             getValueForCountry(activeRow, `cost_${selectedFixation}`, c.code);
-          if (val === null || Number.isNaN(val)) {
-            const offset = COUNTRY_OFFSETS[c.code] ?? 0.5;
-            val = Number(
-              ((typeof currentInterest === 'number' ? currentInterest : 2.42) + offset).toFixed(2)
-            );
-          }
         }
       } else {
         val = getVolumeForCountry(activeRow, selectedVolumeMetric, c.code);
@@ -1024,15 +730,16 @@ export default function MortgageRates({
       };
     });
 
+    const withValues = list.filter((item) => isFiniteNum(item.value));
+    const withoutValues = list.filter((item) => !isFiniteNum(item.value));
     if (activeSubTab === 'rates') {
-      return list.sort((a, b) => (a.value ?? 0) - (b.value ?? 0));
+      withValues.sort((a, b) => (a.value ?? 0) - (b.value ?? 0));
+    } else {
+      withValues.sort((a, b) => (b.value ?? 0) - (a.value ?? 0));
     }
-    return list.sort((a, b) => (b.value ?? 0) - (a.value ?? 0));
+    return [...withValues, ...withoutValues];
   }, [
     activeRow,
-    currentCost,
-    currentAprc,
-    currentInterest,
     activeSubTab,
     selectedFixation,
     selectedRateMetric,
@@ -1059,15 +766,23 @@ export default function MortgageRates({
     });
   }, [euCrossSectionData, activeSubTab]);
 
-  const euRank = useMemo(() => {
-    if (euCrossSectionData.length === 0) return 1;
-    const index = euCrossSectionData.findIndex((item) => item.code === selectedCountry);
-    return index >= 0 ? index + 1 : 1;
-  }, [euCrossSectionData, selectedCountry]);
+  const rankedEntries = useMemo(
+    () => euCrossSectionData.filter((item) => isFiniteNum(item.value)),
+    [euCrossSectionData]
+  );
 
-  const totalCountries = euCrossSectionData.length || COUNTRIES_LIST.length;
+  const euRank = useMemo<number | null>(() => {
+    if (rankedEntries.length === 0) return null;
+    const index = rankedEntries.findIndex((item) => item.code === selectedCountry);
+    return index >= 0 ? index + 1 : null;
+  }, [rankedEntries, selectedCountry]);
+
+  const totalCountries = rankedEntries.length;
 
   const rankDescription = useMemo(() => {
+    if (euRank === null || totalCountries === 0) {
+      return 'Няма данни за класация';
+    }
     if (activeSubTab === 'volumes') {
       return `По месечен обем (${getShortVolumeLabel(selectedVolumeMetric)})`;
     }
@@ -1382,22 +1097,30 @@ export default function MortgageRates({
     return list;
   }, [selectedCountryName, selectedVolumeMetric, comparedCountry, comparedCountryName]);
 
-  // Dynamic Lead Headline & Subtitle (zero hardcoded country names)
+  // Dynamic Lead Headline & Subtitle (zero hardcoded country names; honest empty state)
   const leadHeadline =
     activeSubTab === 'rates'
-      ? `Средната лихва по новите жилищни кредити е ${
-          currentInterest !== null ? `${formatDecimal(currentInterest, 2)}%` : '—'
-        }`
-      : `Месечният обем на новите жилищни кредити е ${formatDecimal(
-          currentSelectedVolume,
-          1
-        )} млн. €`;
+      ? currentInterest !== null
+        ? `Средната лихва по новите жилищни кредити е ${formatDecimal(currentInterest, 2)}%`
+        : 'Няма данни за средната лихва'
+      : currentSelectedVolume !== null
+        ? `Месечният обем на новите жилищни кредити е ${formatDecimal(
+            currentSelectedVolume,
+            1
+          )} млн. €`
+        : 'Няма данни за кредитните обеми';
 
   const leadSubtitle = useMemo(() => {
     if (activeSubTab === 'rates') {
-      const rankPart = `${selectedCountryName} е на позиция № ${euRank} от ${totalCountries} в ЕС (${getFixationLabel(
-        selectedFixation
-      )})`;
+      if (currentInterest === null) {
+        return `${selectedCountryName}: няма налични данни за избрания период и фиксация.`;
+      }
+      const rankPart =
+        euRank !== null && totalCountries > 0
+          ? `${selectedCountryName} е на позиция № ${euRank} от ${totalCountries} в ЕС (${getFixationLabel(
+              selectedFixation
+            )})`
+          : `${selectedCountryName} (${getFixationLabel(selectedFixation)})`;
       const aprcPart =
         currentAprc !== null ? `ГПР ${formatDecimal(currentAprc, 2)}%` : 'ГПР —';
       const costPart =
@@ -1406,15 +1129,18 @@ export default function MortgageRates({
           : 'цена на финансиране —';
       return `${rankPart} при ${aprcPart} и ${costPart}.`;
     }
+    if (currentVolumeTotal === null) {
+      return `${selectedCountryName}: няма налични данни за месечния обем на новите жилищни кредити.`;
+    }
+    const shareText =
+      floatingShare !== null ? ` (${formatDecimal(floatingShare, 1)}% дял до 1 г. фиксация)` : '';
     return `${selectedCountryName}: ${formatDecimal(
       currentVolumeTotal,
       1
-    )} млн. € общ месечен обем по нови жилищни кредити (${formatDecimal(
-      floatingShare,
-      1
-    )}% дял до 1 г. фиксация).`;
+    )} млн. € общ месечен обем по нови жилищни кредити${shareText}.`;
   }, [
     activeSubTab,
+    currentInterest,
     selectedCountryName,
     euRank,
     totalCountries,
@@ -1468,9 +1194,33 @@ export default function MortgageRates({
     [displayData, activeDate, selectedCountryName]
   );
 
+  const hasRateChartData = useMemo(
+    () =>
+      chartData.some(
+        (r) =>
+          (showInterest && isFiniteNum(r.chartInterest)) ||
+          (showCost && isFiniteNum(r.chartCost)) ||
+          (showAprc && isFiniteNum(r.chartAprc))
+      ),
+    [chartData, showInterest, showCost, showAprc]
+  );
+
+  const hasVolumeChartData = useMemo(
+    () => chartData.some((r) => isFiniteNum(r.chartVolume)),
+    [chartData]
+  );
+
+  const hasComparisonData = useMemo(
+    () => euCrossSectionData.some((e) => isFiniteNum(e.value)),
+    [euCrossSectionData]
+  );
+
   // EU Rank segments (N = totalCountries)
-  const rankBarSegments = useMemo(
-    () => (
+  const rankBarSegments = useMemo(() => {
+    if (euRank === null || totalCountries <= 0) {
+      return <DeltaText staticText="Няма данни" />;
+    }
+    return (
       <div style={{ display: 'flex', gap: '3px', marginTop: '4px' }} aria-hidden="true">
         {Array.from({ length: totalCountries }, (_, idx) => {
           const pos = idx + 1;
@@ -1488,14 +1238,14 @@ export default function MortgageRates({
           );
         })}
       </div>
-    ),
-    [totalCountries, euRank]
-  );
+    );
+  }, [totalCountries, euRank]);
 
+  const sourceDatePart = activeDate ? ` · към ${formatDateDdMmYyyy(activeDate)}` : '';
   const sourceCaptionText =
     selectedCountry === 'BG'
-      ? `Източник: ECB Data Portal и БНБ · към ${formatDateDdMmYyyy(activeDate)}`
-      : `Източник: ECB Data Portal · към ${formatDateDdMmYyyy(activeDate)}`;
+      ? `Източник: ECB Data Portal и БНБ${sourceDatePart}`
+      : `Източник: ECB Data Portal${sourceDatePart}`;
 
   const chartCaptionLeft =
     activeSubTab === 'rates'
@@ -1515,10 +1265,9 @@ export default function MortgageRates({
     <div className="le-module-container">
       {/* 1. Editorial Lead */}
       <ModuleLead
-        kicker={`ИПОТЕЧЕН ПАЗАР · ${selectedCountryName.toUpperCase()} · ${formatMonthYearBg(
-          activeDate,
-          { uppercase: true }
-        )}${usingMock ? ' · ДЕМО ДАННИ' : ''}`}
+        kicker={`ИПОТЕЧЕН ПАЗАР · ${selectedCountryName.toUpperCase()}${
+          activeDate ? ` · ${formatMonthYearBg(activeDate, { uppercase: true })}` : ''
+        }`}
         title={leadHeadline}
         subtitle={leadSubtitle}
         rightSlot={
@@ -1621,7 +1370,13 @@ export default function MortgageRates({
               swatchColor={EDITORIAL_CHART_COLORS.series4}
               value={currentCost !== null ? formatDecimal(currentCost, 2) : '—'}
               unit={currentCost !== null ? '%' : undefined}
-              delta={<DeltaText diff={diffCost} decimals={2} suffix=" за месец" />}
+              delta={
+                currentCost !== null ? (
+                  <DeltaText diff={diffCost} decimals={2} suffix=" за месец" />
+                ) : (
+                  <DeltaText staticText="Няма данни" />
+                )
+              }
               description="Общ претеглен лихвен процент по нови ипотеки"
             />
             <FigureCell
@@ -1630,7 +1385,13 @@ export default function MortgageRates({
               swatchHeight={4}
               value={currentInterest !== null ? formatDecimal(currentInterest, 2) : '—'}
               unit={currentInterest !== null ? '%' : undefined}
-              delta={<DeltaText diff={diffInterest} decimals={2} suffix=" за месец" />}
+              delta={
+                currentInterest !== null ? (
+                  <DeltaText diff={diffInterest} decimals={2} suffix=" за месец" />
+                ) : (
+                  <DeltaText staticText="Няма данни" />
+                )
+              }
               description={`Фиксация: ${getFixationLabel(selectedFixation)}`}
             />
             <FigureCell
@@ -1638,14 +1399,20 @@ export default function MortgageRates({
               swatchColor={EDITORIAL_CHART_COLORS.series2}
               value={currentAprc !== null ? formatDecimal(currentAprc, 2) : '—'}
               unit={currentAprc !== null ? '%' : undefined}
-              delta={<DeltaText diff={diffAprc} decimals={2} suffix=" за месец" />}
+              delta={
+                currentAprc !== null ? (
+                  <DeltaText diff={diffAprc} decimals={2} suffix=" за месец" />
+                ) : (
+                  <DeltaText staticText="Няма данни" />
+                )
+              }
               description="Включва лихви, такси, комисиони и застраховки"
             />
             <FigureCell
               label="Позиция в ЕС"
               swatchColor={EDITORIAL_CHART_COLORS.seriesNeutral}
-              value={`№ ${euRank}`}
-              unit={` от ${totalCountries}`}
+              value={euRank !== null ? `№ ${euRank}` : '—'}
+              unit={euRank !== null ? ` от ${totalCountries}` : undefined}
               delta={rankBarSegments}
               description={rankDescription}
             />
@@ -1656,17 +1423,19 @@ export default function MortgageRates({
               label="Общ месечен обем"
               swatchColor={EDITORIAL_CHART_COLORS.series1}
               swatchHeight={4}
-              value={formatDecimal(currentVolumeTotal, 1)}
-              unit=" млн. €"
+              value={currentVolumeTotal !== null ? formatDecimal(currentVolumeTotal, 1) : '—'}
+              unit={currentVolumeTotal !== null ? ' млн. €' : undefined}
               delta={
                 <DeltaText
                   staticText={
-                    volumeTotalMoMPct !== null
-                      ? `${volumeTotalMoMPct >= 0 ? '+' : '−'}${formatDecimal(
-                          Math.abs(volumeTotalMoMPct),
-                          1
-                        )}% за месец`
-                      : 'Без промяна спрямо предходен месец'
+                    currentVolumeTotal === null
+                      ? 'Няма данни'
+                      : volumeTotalMoMPct !== null
+                        ? `${volumeTotalMoMPct >= 0 ? '+' : '−'}${formatDecimal(
+                            Math.abs(volumeTotalMoMPct),
+                            1
+                          )}% за месец`
+                        : 'Без промяна спрямо предходен месец'
                   }
                 />
               }
@@ -1675,17 +1444,21 @@ export default function MortgageRates({
             <FigureCell
               label="Избран сегмент"
               swatchColor={EDITORIAL_CHART_COLORS.series2}
-              value={formatDecimal(currentSelectedVolume, 1)}
-              unit=" млн. €"
+              value={
+                currentSelectedVolume !== null ? formatDecimal(currentSelectedVolume, 1) : '—'
+              }
+              unit={currentSelectedVolume !== null ? ' млн. €' : undefined}
               delta={
                 <DeltaText
                   staticText={
-                    volumeSelectedMoMPct !== null
-                      ? `${volumeSelectedMoMPct >= 0 ? '+' : '−'}${formatDecimal(
-                          Math.abs(volumeSelectedMoMPct),
-                          1
-                        )}% за месец`
-                      : 'Без данни за предходен месец'
+                    currentSelectedVolume === null
+                      ? 'Няма данни'
+                      : volumeSelectedMoMPct !== null
+                        ? `${volumeSelectedMoMPct >= 0 ? '+' : '−'}${formatDecimal(
+                            Math.abs(volumeSelectedMoMPct),
+                            1
+                          )}% за месец`
+                        : 'Без данни за предходен месец'
                   }
                 />
               }
@@ -1694,11 +1467,15 @@ export default function MortgageRates({
             <FigureCell
               label="Дял до 1 г. фиксация"
               swatchColor={EDITORIAL_CHART_COLORS.series4}
-              value={formatDecimal(floatingShare, 1)}
-              unit="%"
+              value={floatingShare !== null ? formatDecimal(floatingShare, 1) : '—'}
+              unit={floatingShare !== null ? '%' : undefined}
               delta={
                 <DeltaText
-                  staticText={`${formatDecimal(currentVolumeUpTo1y, 1)} млн. € плаваща`}
+                  staticText={
+                    floatingShare !== null && currentVolumeUpTo1y !== null
+                      ? `${formatDecimal(currentVolumeUpTo1y, 1)} млн. € плаваща`
+                      : 'Няма данни'
+                  }
                 />
               }
               description="Относителен дял на плаващата лихва в новия бизнес"
@@ -1706,8 +1483,8 @@ export default function MortgageRates({
             <FigureCell
               label="Позиция в ЕС"
               swatchColor={EDITORIAL_CHART_COLORS.seriesNeutral}
-              value={`№ ${euRank}`}
-              unit={` от ${totalCountries}`}
+              value={euRank !== null ? `№ ${euRank}` : '—'}
+              unit={euRank !== null ? ` от ${totalCountries}` : undefined}
               delta={rankBarSegments}
               description={rankDescription}
             />
@@ -1765,21 +1542,46 @@ export default function MortgageRates({
         sourceRight={sourceCaptionText}
       >
         {chartViewMode === 'eu_comparison' ? (
-          <EuComparisonBarList
-            data={euCrossSectionData}
-            selectedCountry={selectedCountry}
-            comparedCountry={comparedCountry}
-            onSelectCountry={(code) => {
-              setSelectedCountry(code);
-              if (comparedCountry === code) {
-                setComparedCountry(null);
-              }
-            }}
-            unit={activeSubTab === 'rates' ? '%' : ' млн. €'}
-            decimals={activeSubTab === 'rates' ? 2 : 1}
-          />
+          hasComparisonData ? (
+            <EuComparisonBarList
+              data={euCrossSectionData}
+              selectedCountry={selectedCountry}
+              comparedCountry={comparedCountry}
+              onSelectCountry={(code) => {
+                setSelectedCountry(code);
+                if (comparedCountry === code) {
+                  setComparedCountry(null);
+                }
+              }}
+              unit={activeSubTab === 'rates' ? '%' : ' млн. €'}
+              decimals={activeSubTab === 'rates' ? 2 : 1}
+            />
+          ) : (
+            <div
+              style={{
+                minHeight: '280px',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '8px',
+                padding: '32px',
+                textAlign: 'center',
+              }}
+            >
+              <div style={{ fontSize: '16px', fontWeight: 600, color: 'var(--le-ink)' }}>
+                {activeSubTab === 'volumes'
+                  ? 'Няма данни за кредитните обеми за сравнение'
+                  : 'Няма данни за сравнение'}
+              </div>
+              <div style={{ fontSize: '13px', color: 'var(--le-text-muted)', maxWidth: '460px' }}>
+                В текущо заредените данни липсват налични наблюдения за избрания показател и месец.
+              </div>
+            </div>
+          )
         ) : activeSubTab === 'rates' ? (
-          <EditorialChartBox height={360}>
+          hasRateChartData ? (
+            <EditorialChartBox height={360}>
             {(chartWidth, chartHeight) => (
               <ComposedChart
                 width={chartWidth}
@@ -1890,7 +1692,28 @@ export default function MortgageRates({
               </ComposedChart>
             )}
           </EditorialChartBox>
-        ) : (
+          ) : (
+            <div
+              style={{
+                minHeight: '360px',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '8px',
+                padding: '32px',
+                textAlign: 'center',
+              }}
+            >
+              <div style={{ fontSize: '16px', fontWeight: 600, color: 'var(--le-ink)' }}>
+                {`Няма данни за лихвените проценти за ${selectedCountryName}`}
+              </div>
+              <div style={{ fontSize: '13px', color: 'var(--le-text-muted)', maxWidth: '460px' }}>
+                В текущо заредените данни липсват серии за избрания период и фиксация.
+              </div>
+            </div>
+          )
+        ) : hasVolumeChartData ? (
           <EditorialChartBox height={360}>
             {(chartWidth, chartHeight) => (
               <ComposedChart
@@ -1985,6 +1808,26 @@ export default function MortgageRates({
               </ComposedChart>
             )}
           </EditorialChartBox>
+        ) : (
+          <div
+            style={{
+              minHeight: '360px',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '8px',
+              padding: '32px',
+              textAlign: 'center',
+            }}
+          >
+            <div style={{ fontSize: '16px', fontWeight: 600, color: 'var(--le-ink)' }}>
+              {`Няма данни за кредитните обеми за ${selectedCountryName}`}
+            </div>
+            <div style={{ fontSize: '13px', color: 'var(--le-text-muted)', maxWidth: '460px' }}>
+              В текущо заредените данни липсват серии за обемите по нови жилищни кредити.
+            </div>
+          </div>
         )}
       </ChartPanel>
 
