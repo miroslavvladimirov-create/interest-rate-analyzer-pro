@@ -435,7 +435,7 @@ function App() {
 
   void tickerItems;
 
-  const isLightModule = activeTab === 'ecb' || activeTab === 'market' || activeTab === 'mortgages';
+  const isLightModule = activeTab === 'ecb' || activeTab === 'market' || activeTab === 'mortgages' || activeTab === 'deposits';
 
   const dataFreshnessText = useMemo(() => {
     const getLatestDate = (arr: any[], filterHistory = false) => {
@@ -482,6 +482,13 @@ function App() {
       return [
         { id: 'ecb', label: 'ЕЦБ лихви' },
         { id: 'deposits', label: 'Депозитен пазар' },
+        { id: 'math', label: 'Количествени модели' },
+      ];
+    }
+    if (activeTab === 'deposits') {
+      return [
+        { id: 'ecb', label: 'ЕЦБ лихви' },
+        { id: 'mortgages', label: 'Ипотечен пазар' },
         { id: 'math', label: 'Количествени модели' },
       ];
     }

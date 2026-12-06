@@ -12,7 +12,7 @@ export interface EuComparisonBarListProps {
   selectedCountry: string;
   comparedCountry?: string | null;
   onSelectCountry?: (code: string) => void;
-  unit?: '%' | ' млн. €';
+  unit?: '%' | ' млн. €' | ' млрд. €';
   decimals?: number;
   ariaLabel?: string;
   otherLegendLabel?: string;
@@ -163,7 +163,7 @@ export default function EuComparisonBarList({
               ? '—'
               : unit === '%'
                 ? formatPercent(entry.value, decimals)
-                : `${formatDecimal(entry.value, decimals)} млн. €`;
+                : `${formatDecimal(entry.value, decimals)}${unit}`;
 
             const rankLabel = !isAggregate && hasVal ? `${countryRank}.` : '';
             const displayName = isAggregate ? aggregateLegendLabel : entry.name;
