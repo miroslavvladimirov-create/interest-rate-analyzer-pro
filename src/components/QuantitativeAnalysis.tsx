@@ -114,6 +114,15 @@ export default function QuantitativeAnalysis({
     }
   }, [viewMode]);
 
+  useEffect(() => {
+    const isMortgageView =
+      activeSubTab === 'mortgages' ||
+      (activeSubTab === 'convergence' && convergenceDatasetType === 'mortgages');
+    if (isMortgageView && viewMode !== 'absolute') {
+      setViewMode('absolute');
+    }
+  }, [activeSubTab, convergenceDatasetType, viewMode]);
+
 
   // State for reference date
   const [selectedDate, setSelectedDate] = useState<string>('');
@@ -200,13 +209,16 @@ export default function QuantitativeAnalysis({
                      [];
   const activeDataset = rawDataset && rawDataset.length > 0 ? rawDataset : [];
 
+  const getRateFieldPrefix = (isMortgage: boolean, maturity: string) =>
+    isMortgage ? `interest_${maturity}_` : `${maturity}_`;
+
   // Extract all unique dates in active dataset where the active indicator has valid data, sorted descending
   const sortedDates = useMemo(() => {
     if (!activeDataset || activeDataset.length === 0) return [];
     
     let validRows = activeDataset;
     if (activeSubTab === 'convergence') {
-      const pfx = `${convergenceMaturity}_`;
+      const pfx = getRateFieldPrefix(convergenceDatasetType === 'mortgages', convergenceMaturity);
       validRows = activeDataset.filter(r => {
         const bgVal = r[`${pfx}BG`];
         const ezVal = r[`${pfx}U2`];
@@ -214,7 +226,7 @@ export default function QuantitativeAnalysis({
                (ezVal !== undefined && ezVal !== null && ezVal !== '');
       });
     } else if (activeSubTab === 'deposits' || activeSubTab === 'mortgages') {
-      const pfx = `${selectedMaturity}_`;
+      const pfx = getRateFieldPrefix(activeSubTab === 'mortgages', selectedMaturity);
       validRows = activeDataset.filter(r => {
         const bgVal = r[`${pfx}BG`];
         const ezVal = r[`${pfx}U2`];
@@ -225,7 +237,7 @@ export default function QuantitativeAnalysis({
 
     const dates = validRows.map(r => r.date).filter(Boolean);
     return [...new Set(dates)].sort((a, b) => b.localeCompare(a));
-  }, [activeDataset, activeSubTab, convergenceMaturity, selectedMaturity]);
+  }, [activeDataset, activeSubTab, convergenceDatasetType, convergenceMaturity, selectedMaturity]);
 
   
   // Set default selected date: if selectedDate is not available in the new tab/indicator,
@@ -268,7 +280,7 @@ export default function QuantitativeAnalysis({
     if (!filteredDataset || filteredDataset.length === 0) return null;
 
     // 1. Detect all available countries for the selected maturity
-    const prefix = `${selectedMaturity}_`;
+    const prefix = getRateFieldPrefix(activeSubTab === 'mortgages', selectedMaturity);
     const countriesSet = new Set<string>();
     filteredDataset.forEach(row => {
       Object.keys(row).forEach(k => {
@@ -278,6 +290,8 @@ export default function QuantitativeAnalysis({
               !countryCode.includes('EMPTY') && 
               !countryCode.includes('empty') && 
               !countryCode.startsWith('_') && 
+              !countryCode.includes('volume') &&
+              !countryCode.includes('vol') &&
               countryCode !== 'date' &&
               countryCode.length >= 2) {
             countriesSet.add(countryCode);
@@ -524,7 +538,7 @@ export default function QuantitativeAnalysis({
     ];
 
     return { allCountries, metrics, premiumMetrics, format };
-  }, [filteredDataset, selectedMaturity]);
+  }, [filteredDataset, selectedMaturity, activeSubTab]);
 
   const handleRunAiAnalysis = async () => {
     const keyToUse = geminiApiKey || apiKeyInput;
@@ -865,16 +879,18 @@ export default function QuantitativeAnalysis({
           borderBottom: '1px solid var(--le-rule)',
         }}
       >
-        <SegmentedControl
-          label="ИЗГЛЕД"
-          ariaLabel="Изглед"
-          options={[
-            { id: 'absolute', label: 'Спредове' },
-            { id: 'premiums', label: 'Матуритетни спредове' },
-          ]}
-          selectedId={viewMode}
-          onSelect={(id) => setViewMode(id as ViewMode)}
-        />
+        {activeSubTab === 'deposits' && (
+          <SegmentedControl
+            label="ИЗГЛЕД"
+            ariaLabel="Изглед"
+            options={[
+              { id: 'absolute', label: 'Спредове' },
+              { id: 'premiums', label: 'Матуритетни спредове' },
+            ]}
+            selectedId={viewMode}
+            onSelect={(id) => setViewMode(id as ViewMode)}
+          />
+        )}
 
         {viewMode === 'absolute' && (
           <SegmentedControl
@@ -1410,7 +1426,8 @@ export default function QuantitativeAnalysis({
       ? activeConvDataset
       : activeConvDataset.filter(row => row.date <= selectedDate);
 
-    const prefix = `${convergenceMaturity}_`;
+    const isConvMortgage = convergenceDatasetType === 'mortgages';
+    const prefix = getRateFieldPrefix(isConvMortgage, convergenceMaturity);
     const countries = new Set<string>();
     activeConvDataset.forEach(row => {
       Object.keys(row).forEach(k => {
@@ -1442,8 +1459,8 @@ export default function QuantitativeAnalysis({
       const dateStr = row.date;
       const displayDate = formatTick(dateStr);
       
-      const rawBg = row[`${convergenceMaturity}_${bgCode}`];
-      const rawEz = row[`${convergenceMaturity}_${u2Code}`];
+      const rawBg = row[`${prefix}${bgCode}`];
+      const rawEz = row[`${prefix}${u2Code}`];
       const rateBg = (rawBg !== undefined && rawBg !== null && rawBg !== '' && !isNaN(Number(rawBg))) 
         ? parseFloat(Number(rawBg).toFixed(2)) 
         : null;
@@ -1583,8 +1600,8 @@ export default function QuantitativeAnalysis({
     // Target period row matching selectedDate directly
     const targetPeriodRow = (selectedDate && filteredConvDataset.find(r => r.date === selectedDate)) 
       || filteredConvDataset[filteredConvDataset.length - 1];
-    const rawTargetBg = targetPeriodRow?.[`${convergenceMaturity}_${bgCode}`];
-    const rawTargetEz = targetPeriodRow?.[`${convergenceMaturity}_${u2Code}`];
+    const rawTargetBg = targetPeriodRow?.[`${prefix}${bgCode}`];
+    const rawTargetEz = targetPeriodRow?.[`${prefix}${u2Code}`];
     const targetBgRate = (rawTargetBg !== undefined && rawTargetBg !== null && rawTargetBg !== '' && !isNaN(Number(rawTargetBg))) 
       ? Number(rawTargetBg) 
       : null;
@@ -1656,7 +1673,7 @@ export default function QuantitativeAnalysis({
     const getCountryValue = (row: any, code: string): number | null => {
       if (!row) return null;
       if (viewMode === 'absolute') {
-        const v = row[`${convergenceMaturity}_${code}`];
+        const v = row[`${prefix}${code}`];
         return (v !== undefined && v !== null && v !== '' && !isNaN(Number(v)) && Number(v) > 0) ? Number(v) : null;
       } else {
         let longKey = 'over2y';
@@ -1834,7 +1851,9 @@ export default function QuantitativeAnalysis({
     }
 
     const maxZRow = maxZItem ? activeConvDataset.find((r: any) => r.date === maxZItem.date) : null;
-    const maxZBgVol = maxZRow?.[`${convergenceMaturity}_volume_${bgCode}`] ?? maxZRow?.[`${convergenceMaturity}_vol_${bgCode}`] ?? null;
+    const maxZBgVol = isConvMortgage
+      ? (maxZRow?.[`volume_${convergenceMaturity}_${bgCode}`] ?? null)
+      : (maxZRow?.[`${convergenceMaturity}_volume_${bgCode}`] ?? maxZRow?.[`${convergenceMaturity}_vol_${bgCode}`] ?? null);
 
     // 1. Comparison Panel Countries (all countries EXCEPT the focus country)
     const ezCountryDataList = currentPanelCountries.map(code => {
@@ -2191,22 +2210,29 @@ export default function QuantitativeAnalysis({
             onSelect={(val) => {
               const nextType = val as 'deposits' | 'mortgages';
               setConvergenceDatasetType(nextType);
-              if (nextType === 'mortgages' && (convergenceMaturity === 'composite' || convergenceMaturity === 'growth')) {
+              if (nextType === 'mortgages') {
+                setViewMode('absolute');
+                if (!['upTo1y', '1to5y', '5to10y', 'over10y'].includes(convergenceMaturity)) {
+                  setConvergenceMaturity('upTo1y');
+                }
+              } else if (!['upTo1y', 'over1y', 'over2y', 'composite'].includes(convergenceMaturity)) {
                 setConvergenceMaturity('upTo1y');
               }
             }}
           />
 
-          <SegmentedControl
-            label="ИЗГЛЕД"
-            ariaLabel="Изглед"
-            options={[
-              { id: 'absolute', label: 'Спредове' },
-              { id: 'premiums', label: 'Матуритетни спредове' },
-            ]}
-            selectedId={viewMode}
-            onSelect={(id) => setViewMode(id as ViewMode)}
-          />
+          {convergenceDatasetType === 'deposits' && (
+            <SegmentedControl
+              label="ИЗГЛЕД"
+              ariaLabel="Изглед"
+              options={[
+                { id: 'absolute', label: 'Спредове' },
+                { id: 'premiums', label: 'Матуритетни спредове' },
+              ]}
+              selectedId={viewMode}
+              onSelect={(id) => setViewMode(id as ViewMode)}
+            />
+          )}
 
           {viewMode === 'absolute' && (
             <SegmentedControl
@@ -2222,8 +2248,9 @@ export default function QuantitativeAnalysis({
                     ]
                   : [
                       { id: 'upTo1y', label: 'до 1 г.' },
-                      { id: 'over1y', label: '1–2 г.' },
-                      { id: 'over2y', label: 'над 2 г.' },
+                      { id: '1to5y', label: '1–5 г.' },
+                      { id: '5to10y', label: '5–10 г.' },
+                      { id: 'over10y', label: 'над 10 г.' },
                     ]
               }
               selectedId={convergenceMaturity}
@@ -2231,7 +2258,7 @@ export default function QuantitativeAnalysis({
             />
           )}
 
-          {viewMode === 'premiums' && (
+          {convergenceDatasetType === 'deposits' && viewMode === 'premiums' && (
             <SegmentedControl
               label="МАТУРИТЕТЕН СПРЕД"
               ariaLabel="Матуритетен спред"
@@ -3427,6 +3454,9 @@ export default function QuantitativeAnalysis({
 
   const handleSelectSubTab = (tabId: SubTab) => {
     setActiveSubTab(tabId);
+    if (tabId === 'mortgages' || (tabId === 'convergence' && convergenceDatasetType === 'mortgages')) {
+      setViewMode('absolute');
+    }
     if (tabId === 'deposits' && !['upTo1y', 'over1y', 'over2y'].includes(selectedMaturity)) {
       setSelectedMaturity('upTo1y');
     } else if (
