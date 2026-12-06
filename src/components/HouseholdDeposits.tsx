@@ -1666,15 +1666,20 @@ export default function HouseholdDeposits({
               value={currentVolumeCompact.value}
               unit={currentVolumeCompact.unit}
               delta={
-                <DeltaText
-                  staticText={
-                    euRank !== null
-                      ? `Позиция № ${euRank} от ${totalCountries} в еврозоната`
-                      : selectedCountry === 'U2'
-                        ? 'Агрегат на еврозоната'
-                        : 'Няма данни за позиция'
-                  }
-                />
+                <span
+                  style={{
+                    fontFamily: 'var(--le-font-sans)',
+                    fontSize: '12px',
+                    fontWeight: 500,
+                    color: 'var(--le-delta-flat)',
+                  }}
+                >
+                  {euRank !== null
+                    ? `Позиция № ${euRank} от ${totalCountries} в еврозоната`
+                    : selectedCountry === 'U2'
+                      ? 'Агрегат на еврозоната'
+                      : 'Няма данни за позиция'}
+                </span>
               }
               description={
                 currentVolumeTotal !== null
