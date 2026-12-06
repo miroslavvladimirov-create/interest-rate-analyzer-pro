@@ -560,7 +560,13 @@ export default function HouseholdDeposits({
       const mIdx = parseInt(parts[1], 10) - 1;
       dateFormatted = `${months[mIdx] || ''} ${parts[0]}`;
     }
-    const matLabel = selectedCategory === 'composite' ? 'Композитен разход' : `Срочни ${getMaturityLabel(selectedMaturity)}`;
+    const matLabel = selectedCategory === 'composite'
+      ? 'Срочни депозити — общо'
+      : selectedCategory === 'overnight'
+        ? 'Овърнайт'
+        : selectedCategory === 'savings'
+          ? 'Спестовни'
+          : `Срочни ${getMaturityLabel(selectedMaturity)}`;
     return `${cName} · ${dateFormatted} · ${matLabel}`;
   }, [selectedCountryName, activeDate, selectedCategory, selectedMaturity]);
 
@@ -679,15 +685,15 @@ export default function HouseholdDeposits({
       {activeSubTab === 'rates' ? (
         <div className="kpi-grid">
           <ModernKpiCard
-            label="КОМПОЗИТЕН РАЗХОД (ДЕПОЗИТИ)"
-            value={typeof currentComposite === 'number' ? `${currentComposite.toFixed(2)}%` : '--%'}
+            label="СРОЧНИ ДЕПОЗИТИ — ОБЩО"
+            value={typeof currentComposite === 'number' ? `${currentComposite.toFixed(2)}%` : '—'}
             diff={diffComposite !== null ? `${diffComposite >= 0 ? '+' : ''}${diffComposite.toFixed(2)} п.п.` : undefined}
             diffType={diffComposite !== null ? (diffComposite >= 0 ? 'up' : 'down') : undefined}
             diffLabel="MoM"
-            context="Среднопретеглена цена на привличане"
+            context="Среднопретеглена лихва по нови срочни депозити (всички матуритети)"
             theme="purple"
-            infoTitle="Композитен разход за депозити"
-            infoDefinition="Среднопретеглена цена на привлечения ресурсен ресурс от домакинствата (овърнайт и срочни депозити), съгласно статистиката на ЕЦБ/БНБ."
+            infoTitle="Срочни депозити — общо"
+            infoDefinition="Среднопретеглен лихвен процент по нови срочни депозити на домакинствата (всички договорени матуритети), съгласно статистиката на ЕЦБ/БНБ."
             onAskAi={onAskAi}
           />
           <ModernKpiCard
@@ -753,45 +759,49 @@ export default function HouseholdDeposits({
       ) : (
         <div className="kpi-grid">
           <ModernKpiCard
-            label="ОБЩ ОБЕМ НА ДЕПОЗИТИТЕ"
+            label="ДЕПОЗИТИ КЪМ КРАЯ НА МЕСЕЦА"
             value={currentVolumeTotal !== null ? `${(currentVolumeTotal / 1000).toFixed(1)} млрд. €` : '—'}
-            context={`${selectedCountryName} • Към ${formatDateBg(activeDate)}`}
+            context={`${selectedCountryName} • ${
+              euRank !== null
+                ? `Позиция № ${euRank} от ${rankedEuEntries.length}`
+                : `Към ${formatDateBg(activeDate)}`
+            }`}
             theme="blue"
-            infoTitle="Обща депозитна маса"
-            infoDefinition="Общата сума на привлечените депозити от домакинствата в банковата система към края на отчетния месец."
+            infoTitle="Депозити към края на месеца"
+            infoDefinition="Общата сума на привлечените депозити от домакинствата в банковата система към края на отчетния месец (BSI салда)."
             onAskAi={onAskAi}
           />
           <ModernKpiCard
-            label="МЕСЕЧЕН ПРИТОК (MOM)"
-            value={volumeMoM !== null ? `${volumeMoM >= 0 ? '+' : ''}${volumeMoM.toFixed(1)}%` : '--%'}
+            label="ИЗМЕНЕНИЕ ЗА МЕСЕЦА"
+            value={volumeMoM !== null ? `${volumeMoM >= 0 ? '+' : ''}${volumeMoM.toFixed(1)}%` : '—'}
             diff={volumeMoM !== null ? `${volumeMoM >= 0 ? '+' : ''}${volumeMoM.toFixed(1)}%` : undefined}
             diffType={volumeMoM !== null ? (volumeMoM >= 0 ? 'up' : 'down') : undefined}
             diffLabel="MoM"
             context="Спрямо предходен месец"
             theme="green"
-            infoTitle="Месечно изменение на депозитния обем"
-            infoDefinition="Нетно процентно нарастване на спестяванията на домакинствата спрямо предходния календарен месец."
+            infoTitle="Изменение за месеца"
+            infoDefinition="Процентно изменение на депозитните салда на домакинствата спрямо предходния календарен месец."
             onAskAi={onAskAi}
           />
           <ModernKpiCard
             label="ГОДИШЕН РАСТЕЖ (YOY)"
-            value={volumeYoY !== null ? `${volumeYoY >= 0 ? '+' : ''}${volumeYoY.toFixed(1)}%` : '--%'}
+            value={volumeYoY !== null ? `${volumeYoY >= 0 ? '+' : ''}${volumeYoY.toFixed(1)}%` : '—'}
             diff={volumeYoY !== null ? `${volumeYoY >= 0 ? '+' : ''}${volumeYoY.toFixed(1)}%` : undefined}
             diffType={volumeYoY !== null ? (volumeYoY >= 0 ? 'up' : 'down') : undefined}
             diffLabel="YoY"
             context="Спрямо същия месец преди 1 г."
             theme="purple"
             infoTitle="Годишен темп на нарастване"
-            infoDefinition="Процентно нарастване на депозитните ресурси на годишна база."
+            infoDefinition="Процентно нарастване на депозитните салда на годишна база."
             onAskAi={onAskAi}
           />
           <ModernKpiCard
             label="ДЯЛ НА СРОЧНИТЕ ДЕПОЗИТИ"
             value={termShare !== null ? `${termShare.toFixed(1)}%` : '—'}
-            context="Срочност на ресурсната база"
+            context={euRank !== null ? `Позиция № ${euRank} от ${rankedEuEntries.length} (без U2)` : 'Срочни спрямо общата депозитна маса'}
             theme="gold"
-            infoTitle="Дял на срочните спестявания"
-            infoDefinition="Делът на договорените срочни депозити спрямо овърнайт (безсрочните) сметки в общата депозитна база."
+            infoTitle="Дял на срочните депозити"
+            infoDefinition="Делът на срочните депозити (Dep Term Stock Total) спрямо общата депозитна база (Dep Base Stock)."
             onAskAi={onAskAi}
           />
         </div>
@@ -823,7 +833,7 @@ export default function HouseholdDeposits({
                     />
                     <span className="flex items-center gap-1">
                       <span className="w-1.5 h-1.5 rounded bg-[var(--accent-purple)] inline-block"></span>
-                      Композитен
+                      Срочни — общо
                     </span>
                   </label>
 
@@ -912,7 +922,7 @@ export default function HouseholdDeposits({
                       <Line 
                         type="monotone" 
                         dataKey="chartComposite" 
-                        name="Композитен разход" 
+                        name="Срочни — общо" 
                         stroke="#a78bfa" 
                         strokeWidth={2.5} 
                         dot={false}
@@ -991,7 +1001,7 @@ export default function HouseholdDeposits({
                   <Line 
                     type="monotone" 
                     dataKey="chartVolume" 
-                    name="Общ обем депозити" 
+                    name="Депозити към края на месеца" 
                     stroke="#3b9df5" 
                     strokeWidth={3} 
                     dot={{ r: 3, fill: '#3b9df5' }}
@@ -1020,8 +1030,8 @@ export default function HouseholdDeposits({
               </h3>
               <p className="text-[10px] text-[var(--text-muted)] mt-1 font-medium">
                 {activeSubTab === 'rates'
-                  ? `Среднопретеглени стойности на композитен разход и депозитни лихви по срочност за ${selectedCountryName}`
-                  : `Месечни обеми на депозитната маса по матуритети за ${selectedCountryName}`}
+                  ? `Среднопретеглени стойности на срочните депозити — общо и по срочност за ${selectedCountryName}`
+                  : `Салда към края на месеца по матуритети за ${selectedCountryName}`}
               </p>
             </div>
 
@@ -1043,7 +1053,7 @@ export default function HouseholdDeposits({
                   {activeSubTab === 'rates' ? (
                     <tr>
                       <th className="px-4 py-3 font-semibold">Период</th>
-                      <th className="px-4 py-3 font-semibold text-center">Композитен разход</th>
+                      <th className="px-4 py-3 font-semibold text-center">Срочни — общо</th>
                       <th className="px-4 py-3 font-semibold text-center">до 1 година</th>
                       <th className="px-4 py-3 font-semibold text-center">1 - 2 години</th>
                       <th className="px-4 py-3 font-semibold text-center">над 2 години</th>
@@ -1052,11 +1062,11 @@ export default function HouseholdDeposits({
                   ) : (
                     <tr>
                       <th className="px-4 py-3 font-semibold">Период</th>
-                      <th className="px-4 py-3 font-semibold text-center">Общ обем депозити</th>
+                      <th className="px-4 py-3 font-semibold text-center">Депозити (общо)</th>
                       <th className="px-4 py-3 font-semibold text-center">до 1 година</th>
                       <th className="px-4 py-3 font-semibold text-center">1 - 2 години</th>
                       <th className="px-4 py-3 font-semibold text-center">над 2 години</th>
-                      <th className="px-4 py-3 font-semibold text-center">Месечно изменение</th>
+                      <th className="px-4 py-3 font-semibold text-center">Изменение за месеца</th>
                     </tr>
                   )}
                 </thead>
