@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
-import { Upload, Sparkles, X, Send, Bot, User, Info, Loader2, Tv, Lock, Unlock } from 'lucide-react';
+import { Upload, Sparkles, X, Send, Bot, User, Loader2, Tv, Lock, Unlock } from 'lucide-react';
 import AdminPanel from './components/AdminPanel';
 import Dashboard from './components/Dashboard';
 import EcbRates from './components/EcbRates';
@@ -13,7 +13,6 @@ import OutroCard from './components/OutroCard';
 import EditorialHeader from './components/editorial/EditorialHeader';
 import { formatDateDdMmYyyy } from './utils/formatDisplay';
 import { useTranslation } from 'react-i18next';
-import LanguageSwitcher from './components/common/LanguageSwitcher';
 import { auth } from './firebase';
 import { signOut, onAuthStateChanged, signInWithPopup, GoogleAuthProvider } from 'firebase/auth';
 import { fetchMasterEcbData } from './services/ecbDataService';
@@ -34,6 +33,7 @@ function App() {
   const [isCleanPresentationMode, setIsCleanPresentationMode] = useState(false);
   const [isAiOpen, setIsAiOpen] = useState(false);
   const [showAiWelcome, setShowAiWelcome] = useState(true);
+  void showAiWelcome;
   const [chatInput, setChatInput] = useState('');
   const [isKbLoaded, setIsKbLoaded] = useState(false);
   const [isDataLoading, setIsDataLoading] = useState(() => {
@@ -440,7 +440,8 @@ function App() {
     activeTab === 'market' ||
     activeTab === 'mortgages' ||
     activeTab === 'deposits' ||
-    activeTab === 'volume';
+    activeTab === 'volume' ||
+    activeTab === 'math';
 
   const dataFreshnessText = useMemo(() => {
     const getLatestDate = (arr: any[], filterHistory = false) => {
@@ -467,6 +468,10 @@ function App() {
     if (activeTab === 'volume') {
       const d = getLatestDate(depositRatesData) || getLatestDate(mortgageRatesData);
       return `Данни: Master ECB, към ${d ? formatDateDdMmYyyy(d) : todayStr}`;
+    }
+    if (activeTab === 'math') {
+      const d = getLatestDate(depositRatesData) || getLatestDate(mortgageRatesData);
+      return `Данни: ЕЦБ / БНБ, към ${d ? formatDateDdMmYyyy(d) : todayStr}`;
     }
     const ecbDate = getLatestDate(ecbRatesData) || '2026-06-17';
     return `Данни: ECB Data Portal, към ${formatDateDdMmYyyy(ecbDate)}`;
@@ -608,35 +613,6 @@ function App() {
       }}
     >
       <div className={`${isLightModule ? '' : 'app-content-wrapper'} flex flex-col flex-1 w-full min-w-0`}>
-        {activeTab === 'math' ? (
-        /* Premium Paid Pro Workspace Header - Standard Header Style with Left Exit Button */
-        <header className="app-header flex-shrink-0 relative">
-          {/* Left Corner: Back to free button */}
-          <div className="absolute left-4 md:left-8 top-1/2 -translate-y-1/2 z-50">
-            <button 
-              onClick={() => setActiveTab('volume')}
-              className="px-3 py-1.5 md:px-4 md:py-2 text-[10px] md:text-xs font-bold uppercase tracking-wider rounded-lg border border-[var(--accent-danger)]/30 bg-[var(--accent-danger)]/10 text-[var(--accent-danger)] hover:bg-[var(--accent-danger)] hover:text-white transition-all active:scale-95 cursor-pointer"
-              style={{ transition: 'var(--transition-normal)' }}
-            >
-              Назад към основния панел
-            </button>
-          </div>
-
-          <div className="header-center-area">
-            <h1 className="brand-name">
-              {t('app.title')}
-            </h1>
-            <div className="logo-subtext">
-              Количествени изследвания и моделиране
-            </div>
-          </div>
-
-          {/* Right Corner: Language switcher */}
-          <div className="absolute right-4 md:right-8 top-1/2 -translate-y-1/2 z-50">
-            <LanguageSwitcher />
-          </div>
-        </header>
-      ) : (
         <EditorialHeader
           activeTab={activeTab}
           onSelectTab={setActiveTab}
@@ -648,7 +624,6 @@ function App() {
           }}
           onLogout={handleLogout}
         />
-      )}
 
       {/* Main Content Area */}
       <main
@@ -963,40 +938,6 @@ function App() {
           </div>
         </div>
       </div>
-
-      {/* Floating AI trigger kept only when on 'math' tab (which still renders its standalone header) */}
-      {activeTab === 'math' && showAiWelcome && (
-        <div className="ai-welcome-bubble flex flex-col gap-1.5">
-          <div className="flex items-center justify-between border-b border-white/5 pb-0.5">
-            <span className="font-bold text-[10px] text-[var(--primary)] uppercase tracking-wider flex items-center gap-1">
-              <Sparkles size={10} />
-              AI Асистент
-            </span>
-            <button
-              onClick={() => setShowAiWelcome(false)}
-              className="text-gray-500 hover:text-white"
-            >
-              <X size={10} />
-            </button>
-          </div>
-          <p className="text-[11px] leading-relaxed text-gray-300">
-            Имате въпроси за тези данни? Кликнете върху някоя икона <span className="inline-flex"><Info size={9} /></span> за бързо обяснение и попитайте AI!
-          </p>
-        </div>
-      )}
-
-      {activeTab === 'math' && (
-        <button
-          onClick={() => {
-            setIsAiOpen(!isAiOpen);
-            setShowAiWelcome(false);
-          }}
-          className="floating-ai-btn"
-          title="AI Анализатор"
-        >
-          {isAiOpen ? <X size={24} /> : <Sparkles size={24} />}
-        </button>
-      )}
 
       {/* Editorial Footer (§3.6 — no marquee) */}
       <footer

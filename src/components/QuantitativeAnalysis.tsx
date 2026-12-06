@@ -1,8 +1,7 @@
 import { useState, useMemo, useEffect } from 'react';
 import { ChevronDown, ChevronUp, ArrowUpDown, ArrowUp, ArrowDown, Download, Activity, TrendingUp } from 'lucide-react';
-import MonthTimelineStepper from './ui/MonthTimelineStepper';
-import TwoTierSegmentedControl, { type SegmentOption } from './ui/TwoTierSegmentedControl';
-import FilterRail from './ui/FilterRail';
+import ModuleLead from './editorial/ModuleLead';
+import { formatMonthYearBg as formatEditorialMonthYearBg } from '../utils/formatDisplay';
 import { LineChart, Line, BarChart, Bar, Cell, ReferenceLine, LabelList, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from 'recharts';
 import { 
   change, movingAverage, movingStdDev, zScore, calcSpreadSeries
@@ -100,62 +99,29 @@ export default function QuantitativeAnalysis({
   // State for reference date
   const [selectedDate, setSelectedDate] = useState<string>('');
 
-  const quantTier1Options: SegmentOption[] = useMemo(() => [
-    { id: 'deposits', label: 'Депозити' },
-    { id: 'mortgages', label: 'Ипотеки' },
-    { id: 'convergence', label: 'Конвергенция с ЕЗ' },
-    { id: 'consumer', label: 'Потребителски' },
-    { id: 'econometrics', label: 'Иконометрия' }
-  ], []);
-
-  const quantTier2Options: SegmentOption[] = useMemo(() => {
-    if (activeSubTab === 'deposits') {
-      return [
-        { id: 'upTo1y', label: 'до 1 г.' },
-        { id: 'over1y', label: '1 - 2 г.' },
-        { id: 'over2y', label: 'над 2 г.' }
-      ];
-    }
-    if (activeSubTab === 'mortgages') {
-      return [
-        { id: 'upTo1y', label: 'до 1 г.' },
-        { id: '1to5y', label: '1 - 5 г.' },
-        { id: '5to10y', label: '5 - 10 г.' },
-        { id: 'over10y', label: 'над 10 г.' }
-      ];
-    }
-    if (activeSubTab === 'convergence') {
-      return [
-        { id: 'deposits', label: 'Депозити' },
-        { id: 'mortgages', label: 'Кредити' }
-      ];
-    }
-    return [];
-  }, [activeSubTab]);
-
-  const handleQuantTier1Change = (tabId: string) => {
-    setActiveSubTab(tabId as SubTab);
-  };
-
-  const handleQuantTier2Change = (subId: string) => {
-    if (activeSubTab === 'convergence') {
-      setConvergenceDatasetType(subId as 'deposits' | 'mortgages');
-    } else {
-      setSelectedMaturity(subId);
+  const getMaturityLabelUpper = (maturity: string, mode: ViewMode) => {
+    if (mode === 'premiums') return 'МАТУРИТЕТНИ СПРЕДОВЕ';
+    switch (maturity) {
+      case 'upTo1y':
+        return 'ДО 1 Г.';
+      case 'over1y':
+        return '1–2 Г.';
+      case 'over2y':
+        return 'НАД 2 Г.';
+      case '1to5y':
+        return '1–5 Г.';
+      case '5to10y':
+        return '5–10 Г.';
+      case 'over10y':
+        return 'НАД 10 Г.';
+      case 'composite':
+        return 'КОМПОЗИТЕН ИНДЕКС';
+      case 'growth':
+        return 'ГОДИШЕН РЪСТ';
+      default:
+        return maturity.toUpperCase();
     }
   };
-
-  const quantBreadcrumbText = useMemo(() => {
-    const parts = (selectedDate || '').split('-');
-    let dateFormatted = selectedDate;
-    if (parts.length >= 2) {
-      const months = ['Яну', 'Фев', 'Мар', 'Апр', 'Май', 'Юни', 'Юли', 'Авг', 'Сеп', 'Окт', 'Ное', 'Дек'];
-      const mIdx = parseInt(parts[1], 10) - 1;
-      dateFormatted = `${months[mIdx] || ''} ${parts[0]}`;
-    }
-    const tabLabel = quantTier1Options.find(o => o.id === activeSubTab)?.label || 'Количествен анализ';
-    return `Количествен модул · ${dateFormatted || 'Текущ'} · ${tabLabel}`;
-  }, [selectedDate, activeSubTab, quantTier1Options]);
 
   const handleResetQuant = () => {
     setActiveSubTab('deposits');
@@ -173,54 +139,41 @@ export default function QuantitativeAnalysis({
     url.searchParams.set('date', selectedDate);
     navigator.clipboard.writeText(url.toString());
   };
+  void handleResetQuant;
+  void handleCopyLinkQuant;
 
-  const renderTopControls = () => (
-    <div className="space-y-4 mb-2 w-full">
-      {/* 1. Modern Section Title Header */}
-      <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 mb-1">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <div className="w-1.5 h-6 bg-[var(--accent-green)] rounded-full shadow-[0_0_10px_rgba(34,197,94,0.4)]"></div>
-            <h1 className="text-xl sm:text-2xl font-extrabold text-white tracking-wide uppercase">
-              КОЛИЧЕСТВЕНИ МОДЕЛИ И СТАТИСТИЧЕСКИ АНАЛИЗИ
-            </h1>
-          </div>
-          <p className="text-xs text-[var(--text-muted)] font-medium mt-1 pl-4">
-            Математически модели за матуритетна премия, сигма конвергенция и статистически Z-score разпределения
-          </p>
-        </div>
-      </div>
-
-      {/* 2. Unified Filter Rail Container */}
-      <FilterRail
-        breadcrumbText={quantBreadcrumbText}
-        sourceText="ЕЦБ / БНБ (Количествен иконометричен модул)"
-        onReset={handleResetQuant}
-        onCopyLink={handleCopyLinkQuant}
-      >
-        {/* Month Stepper & Interactive Timeline */}
-        {sortedDates.length > 0 && (
-          <MonthTimelineStepper
-            availableDates={sortedDates.slice().reverse()}
-            selectedDate={selectedDate || sortedDates[0]}
-            onSelectDate={setSelectedDate}
-            label="ОТЧЕТЕН МЕСЕЦ"
-          />
-        )}
-
-        {/* Two-Tier Segmented Indicator Filter */}
-        <TwoTierSegmentedControl
-          label="МОДУЛ / МАТУРИТЕТ"
-          tier1Options={quantTier1Options}
-          tier1Selected={activeSubTab}
-          onTier1Change={handleQuantTier1Change}
-          tier2Options={quantTier2Options.length > 0 ? quantTier2Options : undefined}
-          tier2Selected={activeSubTab === 'convergence' ? convergenceDatasetType : selectedMaturity}
-          onTier2Change={handleQuantTier2Change}
+  const renderTopControls = () => {
+    const monthUpper = formatEditorialMonthYearBg(selectedDate, { uppercase: true });
+    if (activeSubTab === 'deposits' || activeSubTab === 'mortgages') {
+      const subLabel = activeSubTab === 'deposits' ? 'ДЕПОЗИТИ' : 'ИПОТЕКИ';
+      const titleWord = activeSubTab === 'deposits' ? 'депозити' : 'ипотеки';
+      return (
+        <ModuleLead
+          kicker={`КОЛИЧЕСТВЕНИ МОДЕЛИ · ${subLabel} · ${getMaturityLabelUpper(selectedMaturity, viewMode)} · ${monthUpper}`}
+          title={`Спредове по ${titleWord} в еврозоната`}
+          subtitle="Нива, изменения, волатилност, Z-score и спредове спрямо еврозоната за всяка държава — за избрания вид продукт и срок."
         />
-      </FilterRail>
-    </div>
-  );  // Extract relevant dataset based on tab, with fallback to mock data if empty
+      );
+    }
+
+    if (activeSubTab === 'consumer' || activeSubTab === 'econometrics') {
+      return (
+        <ModuleLead
+          kicker={`КОЛИЧЕСТВЕНИ МОДЕЛИ · ${activeSubTab === 'consumer' ? 'ПОТРЕБИТЕЛСКИ' : 'ИКОНОМЕТРИЯ'}`}
+          title={activeSubTab === 'consumer' ? 'Потребителски кредити' : 'Иконометрични модели'}
+          subtitle="Нива, изменения, волатилност, Z-score и спредове спрямо еврозоната за всяка държава — за избрания вид продукт и срок."
+        />
+      );
+    }
+
+    return (
+      <ModuleLead
+        kicker={`КОЛИЧЕСТВЕНИ МОДЕЛИ · КОНВЕРГЕНЦИЯ · ${convergenceDatasetType === 'deposits' ? 'ДЕПОЗИТИ' : 'КРЕДИТИ'} · ${monthUpper}`}
+        title={`Конвергенция на ${getCountryNameBg(convergenceCountry || 'BG')} с еврозоната`}
+        subtitle="Проследяване на лихвената конвергенция и динамиката на лихвените криви спрямо Еврозоната"
+      />
+    );
+  };  // Extract relevant dataset based on tab, with fallback to mock data if empty
   const rawDataset = activeSubTab === 'deposits' ? depositRatesData : 
                      activeSubTab === 'mortgages' ? mortgageRatesData : 
                      activeSubTab === 'convergence' ? (convergenceDatasetType === 'deposits' ? depositRatesData : mortgageRatesData) :
@@ -3436,10 +3389,10 @@ export default function QuantitativeAnalysis({
   };
 
   return (
-    <div className="space-y-6 animate-fade-in pb-10 min-h-[600px] flex flex-col w-full min-w-0 max-w-full">
+    <div className="le-module-container">
       {renderTopControls()}
-      
-      <div className="flex-1 flex flex-col w-full">
+
+      <div className="flex flex-col w-full gap-8">
         {activeDataset.length === 0 ? (
            <div className="glass-panel min-h-[400px] flex items-center justify-center flex-col gap-4 text-center">
              <div className="p-4 bg-white/5 rounded-full mb-2">
