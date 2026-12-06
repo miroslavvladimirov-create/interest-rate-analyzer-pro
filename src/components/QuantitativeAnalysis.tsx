@@ -1,5 +1,4 @@
 import { Fragment, useState, useMemo, useEffect } from 'react';
-import { ChevronDown, ChevronUp, ArrowUpDown, ArrowUp, ArrowDown, Download } from 'lucide-react';
 import ModuleLead, { EditorialDateStepper } from './editorial/ModuleLead';
 import SegmentedControl from './editorial/SegmentedControl';
 import RankList from './editorial/RankList';
@@ -103,8 +102,6 @@ export default function QuantitativeAnalysis({
   const [convergenceChartType, setConvergenceChartType] = useState<'rates' | 'sigma' | 'zscores'>('rates');
   const [dotPlotMode, setDotPlotMode] = useState<'current' | '12m' | 'both'>('current');
   const [matrixSortBy, setMatrixSortBy] = useState<'level' | 'proximity'>('level');
-  const [hoveredCountryCode, setHoveredCountryCode] = useState<string | null>(null);
-  const [isTableExpanded, setIsTableExpanded] = useState<boolean>(false);
   const [tableSortKey, setTableSortKey] = useState<string>('proximityRank');
   const [tableSortOrder, setTableSortOrder] = useState<'asc' | 'desc'>('asc');
   const [selectedGridMetric, setSelectedGridMetric] = useState<string>('current');
@@ -2096,8 +2093,8 @@ export default function QuantitativeAnalysis({
       const headers = [
         'Държава',
         'Код',
-        viewMode === 'absolute' ? 'Лихва (%)' : 'Матуритетен спред (пр.п.)',
-        'Спред спрямо средното (пр.п.)',
+        viewMode === 'absolute' ? 'Лихва (%)' : 'Матуритетен спред (п.п.)',
+        'Спред спрямо средното (п.п.)',
         'Z-score',
         '|Z|',
         'Принос към дисперсията (%)',
@@ -3058,262 +3055,355 @@ export default function QuantitativeAnalysis({
             );
           })()}
 
-          {/* Collapsible Numerical Table Section with CSV Export */}
-          <div className="w-full flex flex-col gap-3 pt-2">
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-              <button
-                onClick={() => setIsTableExpanded(!isTableExpanded)}
-                className="flex items-center justify-between sm:justify-start gap-2.5 px-4 py-2.5 bg-[#0d131f] hover:bg-[#13b15b]/10 border border-[#13b15b]/30 hover:border-[#13b15b] rounded-xl text-white text-xs font-bold transition-all cursor-pointer shadow-md select-none"
+          {/* Variance & Z-score Distribution Table */}
+          {(() => {
+            const maxTableWeight = Math.max(...sortedTableData.map((d) => d.weight || 0), 10);
+            const sortArrow = (key: string) =>
+              tableSortKey === key ? (tableSortOrder === 'asc' ? ' ↑' : ' ↓') : '';
+            const thStyle = (align: 'left' | 'right'): React.CSSProperties => ({
+              textAlign: align,
+              padding: '12px 10px',
+              fontSize: '11px',
+              fontWeight: 600,
+              letterSpacing: '0.06em',
+              textTransform: 'uppercase',
+              color: 'var(--le-text-muted)',
+              borderBottom: '1px solid var(--le-rule)',
+              whiteSpace: 'nowrap',
+              cursor: 'pointer',
+              userSelect: 'none',
+            });
+
+            return (
+              <section
+                aria-label="Разпределение по Z-score и принос към дисперсията"
+                style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}
               >
-                <span>Подробна таблица ({totalPanelCountriesCount} държави)</span>
-                {isTableExpanded ? <ChevronUp size={16} className="text-[var(--primary)]" /> : <ChevronDown size={16} className="text-[var(--primary)]" />}
-              </button>
-              
-              {isTableExpanded && (
-                <button
-                  onClick={handleExportCsv}
-                  className="flex items-center justify-center gap-2 px-4 py-2 bg-white/5 hover:bg-white/10 border border-white/10 hover:border-white/20 rounded-xl text-xs text-gray-200 font-semibold transition-all cursor-pointer shadow-sm"
-                  title="Изтегляне на данните в CSV формат за Excel"
+                <div
+                  style={{
+                    display: 'flex',
+                    flexWrap: 'wrap',
+                    alignItems: 'baseline',
+                    justifyContent: 'space-between',
+                    gap: '10px 16px',
+                  }}
                 >
-                  <Download size={14} className="text-[var(--primary)]" />
-                  <span>Експорт CSV</span>
-                </button>
-              )}
-            </div>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: '8px 16px' }}>
+                    <h2 className="le-h2">Разпределение по Z-score и принос към дисперсията</h2>
+                    <span style={{ fontSize: '13px', color: 'var(--le-text-muted)' }}>
+                      {totalPanelCountriesCount} държави · кликнете заглавие за сортиране
+                    </span>
+                  </div>
 
-            {isTableExpanded && (
-              <div className="overflow-x-auto custom-scrollbar w-full min-w-0 max-w-full border border-white/5 rounded-xl shadow-lg animate-fade-in">
-                <table className="w-full text-left text-xs bg-[#0d131f]/60 min-w-[850px]">
-                  <thead className="bg-[#081d3f] text-white">
-                    <tr>
-                      <th
-                        onClick={() => handleTableSort('name')}
-                        className="p-3 font-bold border-b border-white/10 cursor-pointer select-none hover:bg-white/5 transition-colors"
-                      >
-                        <div className="flex items-center gap-1.5">
-                          <span>Държава</span>
-                          {tableSortKey === 'name' ? (
-                            tableSortOrder === 'asc' ? <ArrowUp size={13} className="text-[var(--primary)]" /> : <ArrowDown size={13} className="text-[var(--primary)]" />
-                          ) : (
-                            <ArrowUpDown size={12} className="text-gray-500 opacity-60" />
-                          )}
-                        </div>
-                      </th>
-                      <th
-                        onClick={() => handleTableSort('rate')}
-                        className="p-3 font-bold border-b border-white/10 text-center cursor-pointer select-none hover:bg-white/5 transition-colors"
-                      >
-                        <div className="flex items-center justify-center gap-1.5">
-                          <span>{viewMode === 'absolute' ? 'Лихва' : 'Матуритетен спред (пр.п.)'}</span>
-                          {tableSortKey === 'rate' ? (
-                            tableSortOrder === 'asc' ? <ArrowUp size={13} className="text-[var(--primary)]" /> : <ArrowDown size={13} className="text-[var(--primary)]" />
-                          ) : (
-                            <ArrowUpDown size={12} className="text-gray-500 opacity-60" />
-                          )}
-                        </div>
-                      </th>
-                      <th
-                        onClick={() => handleTableSort('spread')}
-                        className="p-3 font-bold border-b border-white/10 text-center cursor-pointer select-none hover:bg-white/5 transition-colors"
-                      >
-                        <div className="flex items-center justify-center gap-1.5">
-                          <span>Спред спрямо средното</span>
-                          {tableSortKey === 'spread' ? (
-                            tableSortOrder === 'asc' ? <ArrowUp size={13} className="text-[var(--primary)]" /> : <ArrowDown size={13} className="text-[var(--primary)]" />
-                          ) : (
-                            <ArrowUpDown size={12} className="text-gray-500 opacity-60" />
-                          )}
-                        </div>
-                      </th>
-                      <th
-                        onClick={() => handleTableSort('zScore')}
-                        className="p-3 font-bold border-b border-white/10 text-center cursor-pointer select-none hover:bg-white/5 transition-colors"
-                      >
-                        <div className="flex items-center justify-center gap-1.5">
-                          <span>Z</span>
-                          {tableSortKey === 'zScore' ? (
-                            tableSortOrder === 'asc' ? <ArrowUp size={13} className="text-[var(--primary)]" /> : <ArrowDown size={13} className="text-[var(--primary)]" />
-                          ) : (
-                            <ArrowUpDown size={12} className="text-gray-500 opacity-60" />
-                          )}
-                        </div>
-                      </th>
-                      <th
-                        onClick={() => handleTableSort('absZ')}
-                        className="p-3 font-bold border-b border-white/10 text-center cursor-pointer select-none hover:bg-white/5 transition-colors"
-                      >
-                        <div className="flex items-center justify-center gap-1.5">
-                          <span>|Z|</span>
-                          {tableSortKey === 'absZ' ? (
-                            tableSortOrder === 'asc' ? <ArrowUp size={13} className="text-[var(--primary)]" /> : <ArrowDown size={13} className="text-[var(--primary)]" />
-                          ) : (
-                            <ArrowUpDown size={12} className="text-gray-500 opacity-60" />
-                          )}
-                        </div>
-                      </th>
-                      <th
-                        onClick={() => handleTableSort('weight')}
-                        className="p-3 font-bold border-b border-white/10 text-center cursor-pointer select-none hover:bg-white/5 transition-colors"
-                      >
-                        <div className="flex items-center justify-center gap-1.5">
-                          <span>Принос</span>
-                          {tableSortKey === 'weight' ? (
-                            tableSortOrder === 'asc' ? <ArrowUp size={13} className="text-[var(--primary)]" /> : <ArrowDown size={13} className="text-[var(--primary)]" />
-                          ) : (
-                            <ArrowUpDown size={12} className="text-gray-500 opacity-60" />
-                          )}
-                        </div>
-                      </th>
-                      <th
-                        onClick={() => handleTableSort('rateRank')}
-                        className="p-3 font-bold border-b border-white/10 text-center cursor-pointer select-none hover:bg-white/5 transition-colors"
-                      >
-                        <div className="flex items-center justify-center gap-1.5">
-                          <span>{viewMode === 'absolute' ? 'Ранг (лихва)' : 'Ранг (спред)'}</span>
-                          {tableSortKey === 'rateRank' ? (
-                            tableSortOrder === 'asc' ? <ArrowUp size={13} className="text-[var(--primary)]" /> : <ArrowDown size={13} className="text-[var(--primary)]" />
-                          ) : (
-                            <ArrowUpDown size={12} className="text-gray-500 opacity-60" />
-                          )}
-                        </div>
-                      </th>
-                      <th
-                        onClick={() => handleTableSort('proximityRank')}
-                        className="p-3 font-bold border-b border-white/10 text-center cursor-pointer select-none hover:bg-white/5 transition-colors"
-                      >
-                        <div className="flex items-center justify-center gap-1.5">
-                          <span>Ранг (|Z|)</span>
-                          {tableSortKey === 'proximityRank' ? (
-                            tableSortOrder === 'asc' ? <ArrowUp size={13} className="text-[var(--primary)]" /> : <ArrowDown size={13} className="text-[var(--primary)]" />
-                          ) : (
-                            <ArrowUpDown size={12} className="text-gray-500 opacity-60" />
-                          )}
-                        </div>
-                      </th>
-                      <th
-                        onClick={() => handleTableSort('z12Ago')}
-                        className="p-3 font-bold border-b border-white/10 text-center cursor-pointer select-none hover:bg-white/5 transition-colors"
-                      >
-                        <div className="flex items-center justify-center gap-1.5">
-                          <span>Z преди 12 м.</span>
-                          {tableSortKey === 'z12Ago' ? (
-                            tableSortOrder === 'asc' ? <ArrowUp size={13} className="text-[var(--primary)]" /> : <ArrowDown size={13} className="text-[var(--primary)]" />
-                          ) : (
-                            <ArrowUpDown size={12} className="text-gray-500 opacity-60" />
-                          )}
-                        </div>
-                      </th>
-                      <th
-                        onClick={() => handleTableSort('deltaAbsZ')}
-                        className="p-3 font-bold border-b border-white/10 text-center cursor-pointer select-none hover:bg-white/5 transition-colors"
-                      >
-                        <div className="flex items-center justify-center gap-1.5">
-                          <span>Δ|Z|</span>
-                          {tableSortKey === 'deltaAbsZ' ? (
-                            tableSortOrder === 'asc' ? <ArrowUp size={13} className="text-[var(--primary)]" /> : <ArrowDown size={13} className="text-[var(--primary)]" />
-                          ) : (
-                            <ArrowUpDown size={12} className="text-gray-500 opacity-60" />
-                          )}
-                        </div>
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {sortedTableData.map((item, idx) => {
-                      const isBg = item.isComparison;
-                      const isHovered = hoveredCountryCode === item.code;
-                      const isEven = idx % 2 === 0;
-                      
-                      const rowBg = isBg
-                        ? 'bg-[#8b5cf6]/10 hover:bg-[#8b5cf6]/20 border-b border-[#8b5cf6]/30'
-                        : isHovered
-                          ? 'bg-white/10 border-b border-white/10'
-                          : isEven
-                            ? 'bg-[#0d131f]/20 hover:bg-white/5 border-b border-white/5'
-                            : 'bg-transparent hover:bg-white/5 border-b border-white/5';
-                      
-                      const colorClass = isBg ? 'text-[#c084fc]' :
-                                         item.classification === 'green' ? 'text-emerald-400' :
-                                         item.classification === 'yellow' ? 'text-amber-400' : 'text-rose-400';
+                  <button
+                    type="button"
+                    onClick={handleExportCsv}
+                    style={{
+                      minHeight: '36px',
+                      padding: '0 4px',
+                      border: 0,
+                      background: 'transparent',
+                      color: 'var(--le-accent)',
+                      fontSize: '13px',
+                      fontWeight: 500,
+                      cursor: 'pointer',
+                      textDecoration: 'underline',
+                      textUnderlineOffset: '3px',
+                    }}
+                  >
+                    Изтегли CSV
+                  </button>
+                </div>
 
-                      return (
-                        <tr
-                          key={item.code}
-                          className={`${rowBg} transition-colors cursor-pointer`}
-                          onMouseEnter={() => setHoveredCountryCode(item.code)}
-                          onMouseLeave={() => setHoveredCountryCode(null)}
+                <div
+                  style={{
+                    overflowX: 'auto',
+                    borderTop: '2px solid var(--le-rule-strong)',
+                    width: '100%',
+                  }}
+                >
+                  <table
+                    aria-label="Разпределение по Z-score и принос към дисперсията"
+                    style={{
+                      width: '100%',
+                      minWidth: '920px',
+                      borderCollapse: 'collapse',
+                      fontSize: '13px',
+                    }}
+                  >
+                    <thead>
+                      <tr>
+                        <th
+                          scope="col"
+                          onClick={() => handleTableSort('name')}
+                          style={{ ...thStyle('left'), paddingLeft: 0 }}
                         >
-                          <td className="p-3 font-semibold text-white flex items-center gap-2">
-                            <span className={`w-2.5 h-2.5 rounded-full ${
-                              isBg ? 'bg-[#a855f7] shadow-[0_0_6px_rgba(168,85,247,0.7)]' :
-                              item.classification === 'green' ? 'bg-emerald-500' :
-                              item.classification === 'yellow' ? 'bg-amber-500' : 'bg-rose-500'
-                            }`}></span>
-                            <span className={isBg ? 'font-black text-[#c084fc]' : ''}>
-                              {item.name} ({item.code})
-                            </span>
-                            {isBg && (
-                              <span className="text-[10px] text-[#c084fc] bg-[#8b5cf6]/20 px-1.5 py-0.5 rounded font-bold uppercase ml-1">
-                                Фокус
-                              </span>
-                            )}
-                          </td>
-                          <td className="p-3 text-center text-white font-medium">
-                            {viewMode === 'absolute' ? `${item.rate.toFixed(2)}%` : `${item.rate > 0 ? '+' : ''}${item.rate.toFixed(2)}`}
-                          </td>
-                          <td className={`p-3 text-center font-bold ${colorClass}`}>
-                            {item.spread > 0 ? `+${item.spread.toFixed(2)}` : item.spread.toFixed(2)}
-                          </td>
-                          <td className={`p-3 text-center font-semibold ${colorClass}`}>
-                            {item.zScore > 0 ? `+${item.zScore.toFixed(2)}` : item.zScore.toFixed(2)}
-                          </td>
-                          <td className={`p-3 text-center font-semibold ${colorClass}`}>{item.absZ.toFixed(2)}</td>
-                          <td className="p-3 text-center font-medium">
-                            {isBg ? (
-                              <span className="text-gray-400 italic">извън панела (фокус)</span>
-                            ) : (
-                              <span className={`font-bold ${colorClass}`}>{item.weight.toFixed(1)}%</span>
-                            )}
-                          </td>
-                          <td className="p-3 text-center text-gray-300 font-medium">
-                            {item.rateRank} <span className="text-gray-400 text-[11px]">от {totalPanelCountriesCount}</span>
-                          </td>
-                          <td className="p-3 text-center text-gray-300 font-medium">
-                            {item.proximityRank} <span className="text-gray-400 text-[11px]">от {totalPanelCountriesCount}</span>
-                          </td>
-                          <td className="p-3 text-center text-gray-300">
-                            {item.z12Ago !== null ? (item.z12Ago > 0 ? `+${item.z12Ago.toFixed(2)}` : item.z12Ago.toFixed(2)) : '—'}
-                          </td>
-                          <td className="p-3 text-center font-medium">
-                            {item.deltaAbsZ !== null ? (
-                              <span className={
-                                item.deltaAbsZ < -0.01 ? 'text-emerald-400 font-bold' :
-                                item.deltaAbsZ > 0.01 ? 'text-rose-400 font-bold' :
-                                'text-gray-400'
-                              }>
-                                {item.deltaAbsZ > 0 ? `+${item.deltaAbsZ.toFixed(2)}` : item.deltaAbsZ.toFixed(2)}
-                              </span>
-                            ) : (
-                              <span className="text-gray-400">—</span>
-                            )}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
+                          Държава{sortArrow('name')}
+                        </th>
+                        <th scope="col" onClick={() => handleTableSort('rate')} style={thStyle('right')}>
+                          {viewMode === 'absolute' ? 'Лихва (%)' : 'Спред (п.п.)'}
+                          {sortArrow('rate')}
+                        </th>
+                        <th scope="col" onClick={() => handleTableSort('spread')} style={thStyle('right')}>
+                          Спред vs μ{sortArrow('spread')}
+                        </th>
+                        <th scope="col" onClick={() => handleTableSort('zScore')} style={thStyle('right')}>
+                          Z{sortArrow('zScore')}
+                        </th>
+                        <th scope="col" onClick={() => handleTableSort('absZ')} style={thStyle('right')}>
+                          |Z|{sortArrow('absZ')}
+                        </th>
+                        <th scope="col" onClick={() => handleTableSort('weight')} style={thStyle('right')}>
+                          Принос към σ²{sortArrow('weight')}
+                        </th>
+                        <th scope="col" onClick={() => handleTableSort('rateRank')} style={thStyle('right')}>
+                          {viewMode === 'absolute' ? 'Ранг (лихва)' : 'Ранг (спред)'}
+                          {sortArrow('rateRank')}
+                        </th>
+                        <th scope="col" onClick={() => handleTableSort('proximityRank')} style={thStyle('right')}>
+                          Ранг (|Z|){sortArrow('proximityRank')}
+                        </th>
+                        <th scope="col" onClick={() => handleTableSort('z12Ago')} style={thStyle('right')}>
+                          Z преди 12 м.{sortArrow('z12Ago')}
+                        </th>
+                        <th
+                          scope="col"
+                          onClick={() => handleTableSort('deltaAbsZ')}
+                          style={{ ...thStyle('right'), paddingRight: 0 }}
+                        >
+                          Δ|Z|{sortArrow('deltaAbsZ')}
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {sortedTableData.map((item) => {
+                        const isFocus = item.isComparison;
+                        const rowBg = isFocus ? 'var(--le-bg-selected)' : 'transparent';
+                        const spreadColor =
+                          item.spread > 0.005
+                            ? 'var(--le-delta-up)'
+                            : item.spread < -0.005
+                              ? 'var(--le-delta-down)'
+                              : 'var(--le-text-muted)';
+                        const deltaColor =
+                          item.deltaAbsZ !== null
+                            ? item.deltaAbsZ > 0.005
+                              ? 'var(--le-delta-up)'
+                              : item.deltaAbsZ < -0.005
+                                ? 'var(--le-delta-down)'
+                                : 'var(--le-text-muted)'
+                            : 'var(--le-text-muted)';
+                        const weightPctWidth =
+                          !isFocus && item.weight !== null && maxTableWeight > 0
+                            ? Math.min(100, Math.max(0, (item.weight / maxTableWeight) * 100))
+                            : 0;
 
-          <div className="p-4 bg-white/5 rounded-xl border border-white/5">
-            <p className="text-[10px] text-gray-400 leading-relaxed m-0">
-              ℹ️ <strong>Методология:</strong> {viewMode === 'absolute' 
-                ? 'Междудържавното стандартно отклонение измерва общото разсейване на националните лихви около средното за анализираните държави. Намаляването му показва сближаване на лихвените условия, а увеличаването — нарастваща хетерогенност. Ранжирането на държавите по стандартизирано отклонение е авторско аналитично разширение.'
-                : 'Междудържавното стандартно отклонение измерва общото разсейване на националните матуритетни спредове около средната за анализираните държави. Намаляването му показва сближаване на формата на лихвените криви (конвергенция на срочната структура), а увеличаването — нарастваща хетерогенност. Ранжирането на държавите по стандартизирано отклонение е авторско аналитично разширение.'
-              }
-            </p>
-          </div>
+                        return (
+                          <tr
+                            key={item.code}
+                            onClick={() => setConvergenceCountry(item.code)}
+                            style={{
+                              background: rowBg,
+                              cursor: 'pointer',
+                              borderBottom: '1px solid var(--le-rule-soft)',
+                            }}
+                          >
+                            <td
+                              style={{
+                                padding: '10px 10px 10px 0',
+                                fontWeight: isFocus ? 700 : 500,
+                                color: isFocus ? 'var(--le-accent)' : 'var(--le-ink)',
+                                whiteSpace: 'nowrap',
+                              }}
+                            >
+                              {item.name}{' '}
+                              <span style={{ fontSize: '12px', color: 'var(--le-text-muted)', fontWeight: 400 }}>
+                                ({item.code})
+                              </span>
+                            </td>
+
+                            <td
+                              className="le-mono"
+                              style={{
+                                fontFamily: 'var(--le-font-mono)',
+                                textAlign: 'right',
+                                padding: '10px',
+                                fontWeight: isFocus ? 600 : 400,
+                                color: 'var(--le-ink)',
+                                whiteSpace: 'nowrap',
+                              }}
+                            >
+                              {viewMode === 'absolute'
+                                ? formatDecimal(item.rate, 2)
+                                : formatSignedDecimal(item.rate, 2)}
+                            </td>
+
+                            <td
+                              className="le-mono"
+                              style={{
+                                fontFamily: 'var(--le-font-mono)',
+                                textAlign: 'right',
+                                padding: '10px',
+                                fontWeight: isFocus ? 600 : 400,
+                                color: spreadColor,
+                                whiteSpace: 'nowrap',
+                              }}
+                            >
+                              {Math.abs(item.spread) < 0.005 ? '0,00' : formatSignedDecimal(item.spread, 2)}
+                            </td>
+
+                            <td
+                              className="le-mono"
+                              style={{
+                                fontFamily: 'var(--le-font-mono)',
+                                textAlign: 'right',
+                                padding: '10px',
+                                fontWeight: isFocus ? 600 : 400,
+                                color: 'var(--le-ink-body)',
+                                whiteSpace: 'nowrap',
+                              }}
+                            >
+                              {Math.abs(item.zScore) < 0.005 ? '0,00' : formatSignedDecimal(item.zScore, 2)}
+                            </td>
+
+                            <td
+                              className="le-mono"
+                              style={{
+                                fontFamily: 'var(--le-font-mono)',
+                                textAlign: 'right',
+                                padding: '10px',
+                                color: 'var(--le-ink-body)',
+                                whiteSpace: 'nowrap',
+                              }}
+                            >
+                              {formatDecimal(item.absZ, 2)}
+                            </td>
+
+                            <td style={{ padding: '10px', textAlign: 'right', whiteSpace: 'nowrap' }}>
+                              {isFocus ? (
+                                <span style={{ fontSize: '12px', color: 'var(--le-text-muted)', fontStyle: 'italic' }}>
+                                  извън панела
+                                </span>
+                              ) : (
+                                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+                                  <span
+                                    aria-hidden="true"
+                                    style={{
+                                      width: '58px',
+                                      height: '6px',
+                                      borderRadius: '1px',
+                                      background: 'var(--le-bg-sunken)',
+                                      position: 'relative',
+                                      display: 'inline-block',
+                                      overflow: 'hidden',
+                                    }}
+                                  >
+                                    <span
+                                      style={{
+                                        position: 'absolute',
+                                        left: 0,
+                                        top: 0,
+                                        bottom: 0,
+                                        width: `${weightPctWidth.toFixed(1)}%`,
+                                        background: 'var(--le-series-2)',
+                                      }}
+                                    />
+                                  </span>
+                                  <span
+                                    className="le-mono"
+                                    style={{
+                                      fontFamily: 'var(--le-font-mono)',
+                                      fontSize: '13px',
+                                      minWidth: '44px',
+                                      textAlign: 'right',
+                                      color: 'var(--le-ink-body)',
+                                    }}
+                                  >
+                                    {formatPercent(item.weight, 1)}
+                                  </span>
+                                </span>
+                              )}
+                            </td>
+
+                            <td
+                              style={{
+                                fontFamily: 'var(--le-font-sans)',
+                                textAlign: 'right',
+                                padding: '10px',
+                                color: 'var(--le-ink-body)',
+                                whiteSpace: 'nowrap',
+                              }}
+                            >
+                              № {item.rateRank}{' '}
+                              <span style={{ fontSize: '11px', color: 'var(--le-text-muted)' }}>
+                                от {totalPanelCountriesCount}
+                              </span>
+                            </td>
+
+                            <td
+                              style={{
+                                fontFamily: 'var(--le-font-sans)',
+                                textAlign: 'right',
+                                padding: '10px',
+                                color: 'var(--le-ink-body)',
+                                whiteSpace: 'nowrap',
+                              }}
+                            >
+                              № {item.proximityRank}{' '}
+                              <span style={{ fontSize: '11px', color: 'var(--le-text-muted)' }}>
+                                от {totalPanelCountriesCount}
+                              </span>
+                            </td>
+
+                            <td
+                              className="le-mono"
+                              style={{
+                                fontFamily: 'var(--le-font-mono)',
+                                textAlign: 'right',
+                                padding: '10px',
+                                color: 'var(--le-text-secondary)',
+                                whiteSpace: 'nowrap',
+                              }}
+                            >
+                              {item.z12Ago !== null
+                                ? Math.abs(item.z12Ago) < 0.005
+                                  ? '0,00'
+                                  : formatSignedDecimal(item.z12Ago, 2)
+                                : '—'}
+                            </td>
+
+                            <td
+                              className="le-mono"
+                              style={{
+                                fontFamily: 'var(--le-font-mono)',
+                                textAlign: 'right',
+                                padding: '10px 0 10px 10px',
+                                color: deltaColor,
+                                whiteSpace: 'nowrap',
+                              }}
+                            >
+                              {item.deltaAbsZ !== null
+                                ? Math.abs(item.deltaAbsZ) < 0.005
+                                  ? '0,00'
+                                  : formatSignedDecimal(item.deltaAbsZ, 2)
+                                : '—'}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+
+                <p style={{ margin: 0, fontSize: '12px', color: 'var(--le-text-muted)', lineHeight: 1.55 }}>
+                  <strong style={{ color: 'var(--le-text-secondary)', fontWeight: 600 }}>Методология:</strong>{' '}
+                  {viewMode === 'absolute'
+                    ? 'Междудържавното стандартно отклонение измерва общото разсейване на националните лихви около средното за анализираните държави. Намаляването му показва сближаване на лихвените условия, а увеличаването — нарастваща хетерогенност. Ранжирането на държавите по стандартизирано отклонение е авторско аналитично разширение.'
+                    : 'Междудържавното стандартно отклонение измерва общото разсейване на националните матуритетни спредове около средната за анализираните държави. Намаляването му показва сближаване на формата на лихвените криви (конвергенция на срочната структура), а увеличаването — нарастваща хетерогенност. Ранжирането на държавите по стандартизирано отклонение е авторско аналитично разширение.'}
+                </p>
+              </section>
+            );
+          })()}
         </div>
       </div>
     );
