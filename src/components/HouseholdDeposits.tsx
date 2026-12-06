@@ -224,6 +224,25 @@ function formatCompactStockParts(valueMln: number | null | undefined): {
   };
 }
 
+function formatSignedStockAbs(diffMln: number | null): {
+  text: string;
+  direction: 'up' | 'down' | 'flat';
+} | null {
+  if (diffMln === null || !Number.isFinite(diffMln)) return null;
+  const useBillions = Math.abs(diffMln) >= 100;
+  const scaled = useBillions ? diffMln / 1000 : diffMln;
+  const unit = useBillions ? ' млрд. €' : ' млн. €';
+  const rounded = Math.round(scaled * 10) / 10;
+  if (rounded === 0) {
+    return { text: `0,0${unit}`, direction: 'flat' };
+  }
+  const absFormatted = formatGroupedDecimal(Math.abs(rounded), 1);
+  if (rounded > 0) {
+    return { text: `+${absFormatted}${unit}`, direction: 'up' };
+  }
+  return { text: `${MINUS_SIGN}${absFormatted}${unit}`, direction: 'down' };
+}
+
 function getShortMaturityLabel(mat: DepositMaturityKey): string {
   switch (mat) {
     case 'upTo1y':
@@ -598,6 +617,16 @@ export default function HouseholdDeposits({
     currentVolumeTotal !== null && prevYearVolumeTotal !== null && prevYearVolumeTotal > 0
       ? ((currentVolumeTotal - prevYearVolumeTotal) / prevYearVolumeTotal) * 100
       : null;
+  const volumeMoMAbsFmt = formatSignedStockAbs(
+    currentVolumeTotal !== null && prevVolumeTotal !== null
+      ? currentVolumeTotal - prevVolumeTotal
+      : null
+  );
+  const volumeYoYAbsFmt = formatSignedStockAbs(
+    currentVolumeTotal !== null && prevYearVolumeTotal !== null
+      ? currentVolumeTotal - prevYearVolumeTotal
+      : null
+  );
 
   const currentBaseStock = useMemo(
     () => getVolumeForCountry(activeRow, 'volume_total', selectedCountry),
@@ -1659,16 +1688,23 @@ export default function HouseholdDeposits({
               value={volumeMoM !== null ? formatSignedDecimal(volumeMoM, 1) : '—'}
               unit={volumeMoM !== null ? '%' : undefined}
               delta={
-                volumeMoM !== null ? (
-                  <DeltaText
-                    diff={volumeMoM}
-                    decimals={1}
-                    includeUnit={false}
-                    suffix="% за месец"
-                  />
-                ) : (
-                  <DeltaText staticText="Няма данни" />
-                )
+                volumeMoMAbsFmt ? (
+                  <span
+                    className="le-mono"
+                    style={{
+                      fontFamily: 'var(--le-font-mono)',
+                      fontSize: '12px',
+                      color:
+                        volumeMoMAbsFmt.direction === 'up'
+                          ? 'var(--le-delta-up)'
+                          : volumeMoMAbsFmt.direction === 'down'
+                            ? 'var(--le-delta-down)'
+                            : 'var(--le-delta-flat)',
+                    }}
+                  >
+                    {volumeMoMAbsFmt.text}
+                  </span>
+                ) : undefined
               }
               description="Спрямо предходния месец"
             />
@@ -1678,16 +1714,23 @@ export default function HouseholdDeposits({
               value={volumeYoY !== null ? formatSignedDecimal(volumeYoY, 1) : '—'}
               unit={volumeYoY !== null ? '%' : undefined}
               delta={
-                volumeYoY !== null ? (
-                  <DeltaText
-                    diff={volumeYoY}
-                    decimals={1}
-                    includeUnit={false}
-                    suffix="% г/г"
-                  />
-                ) : (
-                  <DeltaText staticText="Няма данни" />
-                )
+                volumeYoYAbsFmt ? (
+                  <span
+                    className="le-mono"
+                    style={{
+                      fontFamily: 'var(--le-font-mono)',
+                      fontSize: '12px',
+                      color:
+                        volumeYoYAbsFmt.direction === 'up'
+                          ? 'var(--le-delta-up)'
+                          : volumeYoYAbsFmt.direction === 'down'
+                            ? 'var(--le-delta-down)'
+                            : 'var(--le-delta-flat)',
+                    }}
+                  >
+                    {volumeYoYAbsFmt.text}
+                  </span>
+                ) : undefined
               }
               description="Спрямо същия месец преди 1 г."
             />
