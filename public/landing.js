@@ -305,28 +305,62 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // -------------------------------------------------------------
-    // 5. DYNAMIC FIRESTORE MARKET RATES TICKER
+    // 5. LIVE FIRESTORE DATA FOR TICKER & "MY ANALYZER" CARD
     // -------------------------------------------------------------
-    if (typeof db !== 'undefined') {
-        db.collection('marketRates').orderBy('sortOrder').get()
-            .then(querySnapshot => {
-                const rates = [];
-                querySnapshot.forEach(doc => {
-                    rates.push({ id: doc.id, ...doc.data() });
-                });
-                if (rates.length > 0) {
-                    updateLandingRatesTicker(rates);
-                }
-            })
-            .catch(error => {
-                console.error("Error loading rates from Firestore on landing page:", error);
-            });
+    function formatBgDecimal(val) {
+        const num = Number(val);
+        if (!Number.isFinite(num)) return '—';
+        return num.toFixed(2).replace('.', ',');
     }
 
     function formatBgRate(val) {
         const num = Number(val);
         if (!Number.isFinite(num)) return '—';
         return `${num.toFixed(2).replace('.', ',')}%`;
+    }
+
+    function formatDateDdMmYyyy(isoStr) {
+        if (!isoStr || typeof isoStr !== 'string') return '';
+        const parts = isoStr.slice(0, 10).split('-');
+        if (parts.length !== 3) return isoStr;
+        return `${parts[2]}.${parts[1]}.${parts[0]}`;
+    }
+
+    function getDocRows(docSnap) {
+        if (!docSnap || !docSnap.exists) return [];
+        const data = docSnap.data();
+        if (!data) return [];
+        return Array.isArray(data.rows) ? data.rows : (Array.isArray(data.data) ? data.data : []);
+    }
+
+    function extractLatestU2(docSnap) {
+        const rows = getDocRows(docSnap);
+        for (let i = rows.length - 1; i >= 0; i--) {
+            const r = rows[i];
+            if (r && r.U2 !== null && r.U2 !== undefined && Number.isFinite(Number(r.U2))) {
+                return { date: r.date || null, value: Number(r.U2) };
+            }
+        }
+        return null;
+    }
+
+    function extractLatestMortgageSnapshot(docSnap) {
+        const rows = getDocRows(docSnap);
+        const codes = ['BG', 'U2', 'DE', 'FR', 'IT'];
+        for (let i = rows.length - 1; i >= 0; i--) {
+            const r = rows[i];
+            if (!r || !r.date) continue;
+            const hasAny = codes.some(c => r[c] !== null && r[c] !== undefined && Number.isFinite(Number(r[c])));
+            if (hasAny) {
+                const values = {};
+                codes.forEach(c => {
+                    const v = r[c];
+                    values[c] = (v !== null && v !== undefined && Number.isFinite(Number(v))) ? Number(v) : null;
+                });
+                return { date: r.date, values };
+            }
+        }
+        return null;
     }
 
     function parseTickerMeta(item) {
@@ -391,6 +425,139 @@ document.addEventListener('DOMContentLoaded', () => {
         appendItems();
     }
 
+    function updateMockupCardData(kpis, mortgageSnap, latestIsoDate) {
+        const euriborEl = document.getElementById('mockup-euribor6m');
+        const mroEl = document.getElementById('mockup-mro');
+        const dfrEl = document.getElementById('mockup-dfr');
+        const dateEl = document.getElementById('mockup-date-label');
+
+        if (euriborEl) euriborEl.textContent = kpis.euribor6m !== null ? formatBgDecimal(kpis.euribor6m) : '—';
+        if (mroEl) mroEl.textContent = kpis.mro !== null ? formatBgDecimal(kpis.mro) : '—';
+        if (dfrEl) dfrEl.textContent = kpis.dfr !== null ? formatBgDecimal(kpis.dfr) : '—';
+        if (dateEl) {
+            const formattedDate = formatDateDdMmYyyy(latestIsoDate);
+            dateEl.textContent = formattedDate ? `Данни към ${formattedDate}` : 'Актуални данни';
+        }
+
+        const mapping = [
+            { code: 'BG', valId: 'val-bg', barId: 'bar-bg' },
+            { code: 'U2', valId: 'val-ez', barId: 'bar-ez' },
+            { code: 'DE', valId: 'val-de', barId: 'bar-de' },
+            { code: 'FR', valId: 'val-fr', barId: 'bar-fr' },
+            { code: 'IT', valId: 'val-it', barId: 'bar-it' }
+        ];
+
+        const vals = mortgageSnap ? mortgageSnap.values : {};
+        const numericVals = mapping
+            .map(m => vals[m.code])
+            .filter(v => typeof v === 'number' && Number.isFinite(v) && v > 0);
+        const maxScale = numericVals.length > 0 ? Math.max(5, Math.ceil(Math.max(...numericVals) * 1.12)) : 5;
+
+        mapping.forEach(m => {
+            const valEl = document.getElementById(m.valId);
+            const barEl = document.getElementById(m.barId);
+            const v = vals[m.code];
+            if (typeof v === 'number' && Number.isFinite(v)) {
+                if (valEl) valEl.textContent = formatBgRate(v);
+                if (barEl) {
+                    const pct = Math.min(100, Math.max(6, (v / maxScale) * 100));
+                    barEl.style.height = `${pct.toFixed(1)}%`;
+                }
+            } else {
+                if (valEl) valEl.textContent = '—';
+                if (barEl) barEl.style.height = '0%';
+            }
+        });
+    }
+
+    async function loadLandingLiveData() {
+        let tickerPopulated = false;
+
+        if (typeof ecbDb !== 'undefined') {
+            try {
+                const [
+                    dfrSnap,
+                    mroSnap,
+                    mlfSnap,
+                    estrSnap,
+                    e1mSnap,
+                    e3mSnap,
+                    e6mSnap,
+                    e1ySnap,
+                    hpNewBusSnap
+                ] = await Promise.all([
+                    ecbDb.collection('ecb_indicators').doc('ECB Policy DFR').get(),
+                    ecbDb.collection('ecb_indicators').doc('ECB Policy MRO').get(),
+                    ecbDb.collection('ecb_indicators').doc('ECB Policy MLF').get(),
+                    ecbDb.collection('ecb_indicators').doc('ESTR Daily').get(),
+                    ecbDb.collection('ecb_indicators').doc('EURIBOR 1M').get(),
+                    ecbDb.collection('ecb_indicators').doc('EURIBOR 3M').get(),
+                    ecbDb.collection('ecb_indicators').doc('EURIBOR 6M').get(),
+                    ecbDb.collection('ecb_indicators').doc('EURIBOR 1Y').get(),
+                    ecbDb.collection('ecb_indicators').doc('HP New Business').get()
+                ]);
+
+                const dfr = extractLatestU2(dfrSnap);
+                const mro = extractLatestU2(mroSnap);
+                const mlf = extractLatestU2(mlfSnap);
+                const estr = extractLatestU2(estrSnap);
+                const e1m = extractLatestU2(e1mSnap);
+                const e3m = extractLatestU2(e3mSnap);
+                const e6m = extractLatestU2(e6mSnap);
+                const e1y = extractLatestU2(e1ySnap);
+                const hpSnap = extractLatestMortgageSnapshot(hpNewBusSnap);
+
+                const tickerItems = [
+                    { tag: 'ЕЦБ', tagClass: 'ticker-tag--ecb', shortLabel: 'Депозитно улеснение (DFR)', rate: dfr?.value ?? null },
+                    { tag: 'ЕЦБ', tagClass: 'ticker-tag--ecb', shortLabel: 'Основни операции (MRO)', rate: mro?.value ?? null },
+                    { tag: 'ЕЦБ', tagClass: 'ticker-tag--ecb', shortLabel: 'Пределно улеснение (MLF)', rate: mlf?.value ?? null },
+                    { tag: 'ПАЗАР', tagClass: 'ticker-tag--market', shortLabel: '€STR', rate: estr?.value ?? null },
+                    { tag: 'EURIBOR', tagClass: 'ticker-tag--euribor', shortLabel: '1M', rate: e1m?.value ?? null },
+                    { tag: 'EURIBOR', tagClass: 'ticker-tag--euribor', shortLabel: '3M', rate: e3m?.value ?? null },
+                    { tag: 'EURIBOR', tagClass: 'ticker-tag--euribor', shortLabel: '6M', rate: e6m?.value ?? null },
+                    { tag: 'EURIBOR', tagClass: 'ticker-tag--euribor', shortLabel: '12M', rate: e1y?.value ?? null }
+                ].filter(item => item.rate !== null);
+
+                if (tickerItems.length > 0) {
+                    updateLandingRatesTicker(tickerItems);
+                    tickerPopulated = true;
+                }
+
+                const candidateDates = [dfr?.date, mro?.date, e6m?.date, hpSnap?.date].filter(Boolean).sort();
+                const latestDate = candidateDates.length > 0 ? candidateDates[candidateDates.length - 1] : '';
+
+                updateMockupCardData(
+                    {
+                        euribor6m: e6m?.value ?? null,
+                        mro: mro?.value ?? null,
+                        dfr: dfr?.value ?? null
+                    },
+                    hpSnap,
+                    latestDate
+                );
+            } catch (err) {
+                console.error('Error loading ECB indicators on landing page:', err);
+            }
+        }
+
+        if (!tickerPopulated && typeof db !== 'undefined') {
+            try {
+                const querySnapshot = await db.collection('marketRates').orderBy('sortOrder').get();
+                const rates = [];
+                querySnapshot.forEach(doc => {
+                    rates.push({ id: doc.id, ...doc.data() });
+                });
+                if (rates.length > 0) {
+                    updateLandingRatesTicker(rates);
+                }
+            } catch (error) {
+                console.error("Error loading rates from Firestore on landing page:", error);
+            }
+        }
+    }
+
+    loadLandingLiveData();
+
     // -------------------------------------------------------------
     // 6. MAGNETIC CTA BUTTON EFFECT
     // -------------------------------------------------------------
@@ -421,118 +588,7 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    // -------------------------------------------------------------
-    // 7. 3D PARALLAX EFFECT FOR MOCKUP CARD
-    // -------------------------------------------------------------
-    const mockupCard = document.getElementById('mockup-card');
-    if (mockupCard) {
-        document.addEventListener('mousemove', (e) => {
-            // Only perform calculation if width is larger than mobile (600px)
-            if (window.innerWidth > 600) {
-                const rect = mockupCard.getBoundingClientRect();
-                const cardX = rect.left + rect.width / 2;
-                const cardY = rect.top + rect.height / 2;
-                const distX = e.clientX - cardX;
-                const distY = e.clientY - cardY;
-
-                // Max angle rotation limits (approx +/- 15 degrees)
-                const maxRotationX = 14;
-                const maxRotationY = 14;
-
-                // Calculate tilt based on mouse position relative to card center
-                const tiltX = (distY / (window.innerHeight / 2)) * -maxRotationX;
-                const tiltY = (distX / (window.innerWidth / 2)) * maxRotationY;
-
-                // Combine with a base static angle for premium default display
-                const finalTiltX = tiltX + 10; // offset X angle
-                const finalTiltY = tiltY - 8;  // offset Y angle
-
-                mockupCard.style.transform = `rotateX(${finalTiltX}deg) rotateY(${finalTiltY}deg) rotateZ(3deg)`;
-            }
-        });
-
-        // Reset to default on mouseleave of the container
-        const container = document.querySelector('.hero-mockup-container');
-        if (container) {
-            container.addEventListener('mouseleave', () => {
-                mockupCard.style.transform = 'rotateX(12deg) rotateY(-10deg) rotateZ(3deg)';
-                mockupCard.style.transition = 'transform 0.5s ease-out';
-            });
-            container.addEventListener('mouseenter', () => {
-                mockupCard.style.transition = 'none'; // snappy response on enter
-            });
-        }
-    }
-
-    // -------------------------------------------------------------
-    // 8. DYNAMIC MOCKUP CHART & METRICS ANIMATION
-    // -------------------------------------------------------------
-    const mockupBarsGroup = document.getElementById('mockup-bars-group');
-    
-    if (mockupBarsGroup) {
-        // Base values and IDs for the bar chart
-        const bars = [
-            { id: 'bg', baseVal: 2.40 },
-            { id: 'ez', baseVal: 3.40 },
-            { id: 'de', baseVal: 3.60 },
-            { id: 'fr', baseVal: 3.50 },
-            { id: 'it', baseVal: 3.50 }
-        ];
-
-        // Retrieve DOM elements
-        bars.forEach(bar => {
-            bar.rectEl = document.getElementById(`bar-${bar.id}`);
-            bar.textEl = document.getElementById(`val-${bar.id}`);
-            // Random parameters for "racing" erratic movement
-            bar.noisePhase1 = Math.random() * Math.PI * 2;
-            bar.noisePhase2 = Math.random() * Math.PI * 2;
-            bar.noiseSpeed1 = 0.5 + Math.random() * 1.5;
-            bar.noiseSpeed2 = 1.5 + Math.random() * 2.0;
-        });
-        
-        let animTime = 0;
-        
-        function animateMockupChart() {
-            animTime += 0.016; // Time increment for ~60fps
-            
-            // Global trend swings slowly from 0.0 to 1.6 (so Eurozone hits ~5.0%)
-            const globalTrend = 0.8 + Math.sin(animTime * 0.3) * 0.8;
-            
-            bars.forEach(bar => {
-                if (!bar.rectEl || !bar.textEl) return;
-                
-                // Calculate proportional increase based on Eurozone (base 3.40)
-                const proportionalTrend = globalTrend * (bar.baseVal / 3.40);
-                
-                // Random walk / racing noise to make them fight each other
-                const noise = Math.sin(animTime * bar.noiseSpeed1 + bar.noisePhase1) * 0.25 +
-                              Math.sin(animTime * bar.noiseSpeed2 + bar.noisePhase2) * 0.15;
-                
-                // Prevent negative drops below base minus some buffer
-                let currentVal = bar.baseVal + proportionalTrend + noise;
-                if (currentVal < bar.baseVal - 0.5) currentVal = bar.baseVal - 0.5;
-                
-                // Scale value to pixel height (approx 15px per 1.0%)
-                const currentHeight = currentVal * 15;
-                const currentY = 110 - currentHeight; // Bottom is at y=110
-                
-                // Update rect
-                bar.rectEl.setAttribute('height', currentHeight.toFixed(1));
-                bar.rectEl.setAttribute('y', currentY.toFixed(1));
-                
-                // Update text position and value (6px above bar)
-                bar.textEl.setAttribute('y', (currentY - 6).toFixed(1));
-                bar.textEl.textContent = currentVal.toFixed(2) + '%';
-            });
-            
-            requestAnimationFrame(animateMockupChart);
-        }
-        
-        // Start animation
-        if (bars[0].rectEl) {
-            animateMockupChart();
-        }
-    }
+    // Old 3D parallax and synthetic racing chart removed; real Firestore values load in section 5.
     
     // --- MICRO-ANIMATIONS (FADE-IN ON SCROLL) ---
     const faders = document.querySelectorAll('.story-section, .faq-item, .hero-content, .hero-mockup');

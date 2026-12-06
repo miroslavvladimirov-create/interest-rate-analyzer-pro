@@ -34,6 +34,18 @@
       };
       firebase.initializeApp(firebaseConfig);
       const db = firebase.firestore();
+
+      const ecbDataConfig = {
+        apiKey: "AIzaSyAdV89U-NcnB6Gj4Up90YfiwgXhcrULiEY",
+        authDomain: "master-data-ecb.firebaseapp.com",
+        projectId: "master-data-ecb",
+        storageBucket: "master-data-ecb.firebasestorage.app",
+        messagingSenderId: "254468218540",
+        appId: "1:254468218540:web:6e2f416257932275e10909",
+        measurementId: "G-0YK01MHCK0"
+      };
+      const ecbApp = firebase.apps.find(a => a.name === 'ecbData') || firebase.initializeApp(ecbDataConfig, 'ecbData');
+      const ecbDb = firebase.firestore(ecbApp);
     </script>
 </head>
 
@@ -94,106 +106,74 @@
                     </p>
                 </div>
                 
-                <!-- 3D Interactive Tracker UI Mockup -->
+                <!-- Light Editorial Product Card (live data from Firestore) -->
                 <div class="hero-mockup-container">
-                    <div class="hero-mockup-card" id="mockup-card">
+                    <figure class="hero-mockup-card" id="mockup-card" aria-label="Моят анализатор">
                         <div class="mockup-header">
-                            <div class="mockup-dots">
-                                <span class="dot red"></span>
-                                <span class="dot yellow"></span>
-                                <span class="dot green"></span>
+                            <div class="mockup-dots" aria-hidden="true">
+                                <span class="dot"></span>
+                                <span class="dot"></span>
+                                <span class="dot"></span>
                             </div>
                             <div class="mockup-title">МОЯТ АНАЛИЗАТОР</div>
-                            <div class="mockup-status"><span class="pulse-dot"></span> НА ЖИВО</div>
+                            <div class="mockup-status" id="mockup-status">
+                                <span class="pulse-dot" aria-hidden="true"></span>
+                                <span id="mockup-date-label">Зареждане…</span>
+                            </div>
                         </div>
-                        
+
                         <div class="mockup-body">
-                            <!-- Left Panel: Metrics (Dynamic) -->
+                            <!-- Left Panel: Metrics (Dynamic from ecb_indicators) -->
                             <div class="mockup-stats">
                                 <div class="stat-box">
-                                    <span class="stat-label">EURIBOR 6M</span>
-                                    <span class="stat-value text-green" id="mockup-rate">3.25%</span>
+                                    <span class="stat-label"><span class="stat-swatch stat-swatch--blue" aria-hidden="true"></span>Euribor 6M</span>
+                                    <span class="stat-value"><span id="mockup-euribor6m">—</span><span class="stat-unit">%</span></span>
                                 </div>
                                 <div class="stat-box">
-                                    <span class="stat-label">MRO</span>
-                                    <span class="stat-value text-green" id="mockup-payment">2.40%</span>
+                                    <span class="stat-label"><span class="stat-swatch stat-swatch--green" aria-hidden="true"></span>MRO</span>
+                                    <span class="stat-value"><span id="mockup-mro">—</span><span class="stat-unit">%</span></span>
                                 </div>
                                 <div class="stat-box">
-                                    <span class="stat-label">DFR</span>
-                                    <span class="stat-value" id="mockup-due">2.25%</span>
+                                    <span class="stat-label"><span class="stat-swatch stat-swatch--blue" aria-hidden="true"></span>DFR</span>
+                                    <span class="stat-value"><span id="mockup-dfr">—</span><span class="stat-unit">%</span></span>
                                 </div>
                             </div>
-                            
-                            <!-- Right Panel: Visual Neon Chart -->
+
+                            <!-- Right Panel: Mortgage New Business Rates (BG + EZ comparators) -->
                             <div class="mockup-chart-wrapper">
-                                <svg class="mockup-svg-chart" viewBox="0 0 240 145">
-                                    <defs>
-                                        <linearGradient id="neon-glow" x1="0%" y1="0%" x2="0%" y2="100%">
-                                            <stop offset="0%" stop-color="rgba(0, 255, 102, 0.25)"/>
-                                            <stop offset="100%" stop-color="rgba(0, 255, 102, 0)"/>
-                                        </linearGradient>
-                                        <filter id="neon-shadow" x="-10%" y="-10%" width="120%" height="120%">
-                                            <feDropShadow dx="0" dy="4" stdDeviation="5" flood-color="#00ff66" flood-opacity="0.35"/>
-                                        </filter>
-                                    </defs>
-                                    <!-- Grid lines (denser coordinate grid) -->
-                                    <!-- Horizontal lines -->
-                                    <line x1="10" y1="20" x2="230" y2="20" stroke="rgba(255,255,255,0.06)" stroke-width="0.75" />
-                                    <line x1="10" y1="35" x2="230" y2="35" stroke="rgba(255,255,255,0.03)" stroke-width="0.75" />
-                                    <line x1="10" y1="50" x2="230" y2="50" stroke="rgba(255,255,255,0.06)" stroke-width="0.75" />
-                                    <line x1="10" y1="65" x2="230" y2="65" stroke="rgba(255,255,255,0.03)" stroke-width="0.75" />
-                                    <line x1="10" y1="80" x2="230" y2="80" stroke="rgba(255,255,255,0.06)" stroke-width="0.75" />
-                                    <line x1="10" y1="95" x2="230" y2="95" stroke="rgba(255,255,255,0.03)" stroke-width="0.75" />
-                                    <line x1="10" y1="110" x2="230" y2="110" stroke="rgba(255,255,255,0.06)" stroke-width="0.75" />
-                                    
-                                    <!-- Vertical lines -->
-                                    <line x1="10" y1="20" x2="10" y2="110" stroke="rgba(255,255,255,0.06)" stroke-width="0.75" />
-                                    <line x1="30" y1="20" x2="30" y2="110" stroke="rgba(255,255,255,0.03)" stroke-width="0.75" />
-                                    <line x1="50" y1="20" x2="50" y2="110" stroke="rgba(255,255,255,0.03)" stroke-width="0.75" />
-                                    <line x1="70" y1="20" x2="70" y2="110" stroke="rgba(255,255,255,0.03)" stroke-width="0.75" />
-                                    <line x1="90" y1="20" x2="90" y2="110" stroke="rgba(255,255,255,0.03)" stroke-width="0.75" />
-                                    <line x1="110" y1="20" x2="110" y2="110" stroke="rgba(255,255,255,0.03)" stroke-width="0.75" />
-                                    <line x1="130" y1="20" x2="130" y2="110" stroke="rgba(255,255,255,0.03)" stroke-width="0.75" />
-                                    <line x1="150" y1="20" x2="150" y2="110" stroke="rgba(255,255,255,0.03)" stroke-width="0.75" />
-                                    <line x1="170" y1="20" x2="170" y2="110" stroke="rgba(255,255,255,0.03)" stroke-width="0.75" />
-                                    <line x1="190" y1="20" x2="190" y2="110" stroke="rgba(255,255,255,0.03)" stroke-width="0.75" />
-                                    <line x1="210" y1="20" x2="210" y2="110" stroke="rgba(255,255,255,0.03)" stroke-width="0.75" />
-                                    <line x1="230" y1="20" x2="230" y2="110" stroke="rgba(255,255,255,0.06)" stroke-width="0.75" />
-                                    
-                                    <!-- Title -->
-                                    <text x="120" y="12" fill="rgba(255,255,255,0.7)" font-size="7" font-weight="600" text-anchor="middle" style="font-family: 'Inter', sans-serif; letter-spacing: 0.5px;">ЛИХВЕНИ ПРОЦЕНТИ</text>
-                                    
-                                    <!-- Bar Chart Elements -->
-                                    <g id="mockup-bars-group">
-                                        <!-- Bar 1: България -->
-                                        <rect id="bar-bg" x="20" y="62" width="24" height="48" fill="url(#neon-glow)" stroke="#00ff66" stroke-width="1.5" filter="url(#neon-shadow)" rx="2" />
-                                        <text id="val-bg" x="32" y="56" fill="#00ff66" font-size="6" font-weight="700" text-anchor="middle" style="font-family: 'Inter', sans-serif;">2.40%</text>
-                                        <text x="35" y="115" fill="rgba(255,255,255,0.7)" font-size="6" font-weight="700" text-anchor="end" transform="rotate(-45, 35, 115)" style="font-family: 'Inter', sans-serif; letter-spacing: 0.3px;">БЪЛГАРИЯ</text>
-                                        
-                                        <!-- Bar 2: Еврозона -->
-                                        <rect id="bar-ez" x="64" y="42" width="24" height="68" fill="url(#neon-glow)" stroke="#00ff66" stroke-width="1.5" filter="url(#neon-shadow)" rx="2" />
-                                        <text id="val-ez" x="76" y="36" fill="#00ff66" font-size="6" font-weight="700" text-anchor="middle" style="font-family: 'Inter', sans-serif;">3.40%</text>
-                                        <text x="79" y="115" fill="rgba(255,255,255,0.7)" font-size="6" font-weight="700" text-anchor="end" transform="rotate(-45, 79, 115)" style="font-family: 'Inter', sans-serif; letter-spacing: 0.3px;">ЕВРОЗОНА</text>
-                                        
-                                        <!-- Bar 3: Германия -->
-                                        <rect id="bar-de" x="108" y="38" width="24" height="72" fill="url(#neon-glow)" stroke="#00ff66" stroke-width="1.5" filter="url(#neon-shadow)" rx="2" />
-                                        <text id="val-de" x="120" y="32" fill="#00ff66" font-size="6" font-weight="700" text-anchor="middle" style="font-family: 'Inter', sans-serif;">3.60%</text>
-                                        <text x="123" y="115" fill="rgba(255,255,255,0.7)" font-size="6" font-weight="700" text-anchor="end" transform="rotate(-45, 123, 115)" style="font-family: 'Inter', sans-serif; letter-spacing: 0.3px;">ГЕРМАНИЯ</text>
-                                        
-                                        <!-- Bar 4: Франция -->
-                                        <rect id="bar-fr" x="152" y="40" width="24" height="70" fill="url(#neon-glow)" stroke="#00ff66" stroke-width="1.5" filter="url(#neon-shadow)" rx="2" />
-                                        <text id="val-fr" x="164" y="34" fill="#00ff66" font-size="6" font-weight="700" text-anchor="middle" style="font-family: 'Inter', sans-serif;">3.50%</text>
-                                        <text x="167" y="115" fill="rgba(255,255,255,0.7)" font-size="6" font-weight="700" text-anchor="end" transform="rotate(-45, 167, 115)" style="font-family: 'Inter', sans-serif; letter-spacing: 0.3px;">ФРАНЦИЯ</text>
-                                        
-                                        <!-- Bar 5: Италия -->
-                                        <rect id="bar-it" x="196" y="40" width="24" height="70" fill="url(#neon-glow)" stroke="#00ff66" stroke-width="1.5" filter="url(#neon-shadow)" rx="2" />
-                                        <text id="val-it" x="208" y="34" fill="#00ff66" font-size="6" font-weight="700" text-anchor="middle" style="font-family: 'Inter', sans-serif;">3.50%</text>
-                                        <text x="211" y="115" fill="rgba(255,255,255,0.7)" font-size="6" font-weight="700" text-anchor="end" transform="rotate(-45, 211, 115)" style="font-family: 'Inter', sans-serif; letter-spacing: 0.3px;">ИТАЛИЯ</text>
-                                    </g>
-                                </svg>
+                                <div class="mockup-chart-kicker">ЛИХВА ПО НОВИ ЖИЛИЩНИ КРЕДИТИ</div>
+                                <div class="mockup-bars-area" id="mockup-bars">
+                                    <div class="mockup-bar-col">
+                                        <span class="mockup-bar-val" id="val-bg">—</span>
+                                        <span class="mockup-bar-fill mockup-bar-fill--focus" id="bar-bg" style="height: 0%"></span>
+                                    </div>
+                                    <div class="mockup-bar-col">
+                                        <span class="mockup-bar-val" id="val-ez">—</span>
+                                        <span class="mockup-bar-fill mockup-bar-fill--other" id="bar-ez" style="height: 0%"></span>
+                                    </div>
+                                    <div class="mockup-bar-col">
+                                        <span class="mockup-bar-val" id="val-de">—</span>
+                                        <span class="mockup-bar-fill mockup-bar-fill--other" id="bar-de" style="height: 0%"></span>
+                                    </div>
+                                    <div class="mockup-bar-col">
+                                        <span class="mockup-bar-val" id="val-fr">—</span>
+                                        <span class="mockup-bar-fill mockup-bar-fill--other" id="bar-fr" style="height: 0%"></span>
+                                    </div>
+                                    <div class="mockup-bar-col">
+                                        <span class="mockup-bar-val" id="val-it">—</span>
+                                        <span class="mockup-bar-fill mockup-bar-fill--other" id="bar-it" style="height: 0%"></span>
+                                    </div>
+                                </div>
+                                <div class="mockup-bar-labels">
+                                    <span>България</span>
+                                    <span>Еврозона</span>
+                                    <span>Германия</span>
+                                    <span>Франция</span>
+                                    <span>Италия</span>
+                                </div>
                             </div>
                         </div>
-                    </div>
+                    </figure>
                 </div>
                 
                 <!-- Centered Bottom Actions -->
@@ -382,7 +362,7 @@
         lucide.createIcons();
     </script>
     <!-- Custom Landing Page Logic (loads after DOM) -->
-    <script src="landing.js?v=14"></script>
+    <script src="landing.js?v=15"></script>
 </body>
 
 </html>

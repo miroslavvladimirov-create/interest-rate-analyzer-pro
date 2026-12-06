@@ -836,12 +836,12 @@ body {
 
 /* Glow orbs removed in Light Editorial theme */
 
-/* --- 3D Interactive Tracker UI Mockup --- */
+/* --- Light Editorial Product Card ("Моят анализатор") --- */
 .hero-mockup-container {
-    perspective: 1200px;
-    margin-top: 0;
+    margin: 0;
     width: 100%;
-    max-width: 100%;
+    max-width: 540px;
+    justify-self: center;
     display: flex;
     justify-content: center;
     z-index: 5;
@@ -850,35 +850,22 @@ body {
 
 .hero-mockup-card {
     width: 100%;
-    background: rgba(14, 16, 22, 0.45);
-    backdrop-filter: blur(30px);
-    -webkit-backdrop-filter: blur(30px);
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    border-radius: 24px;
-    box-shadow: 0 40px 100px rgba(0, 0, 0, 0.7), 
-                0 0 40px rgba(0, 177, 64, 0.05);
-    padding: 24px;
+    margin: 0;
+    background: var(--le-bg-raised);
+    border: 1px solid var(--le-rule-soft);
+    border-radius: 10px;
+    box-shadow: 0 1px 2px rgba(22, 24, 29, 0.06), 0 12px 32px rgba(22, 24, 29, 0.06);
+    padding: 22px 24px 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
     overflow: hidden;
-    transform-style: preserve-3d;
-    transform: rotateX(12deg) rotateY(-10deg) rotateZ(3deg);
-    transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1), 
-                border-color 0.3s, 
-                box-shadow 0.3s;
-}
-
-.hero-mockup-card:hover {
-    border-color: rgba(0, 177, 64, 0.35);
-    box-shadow: 0 50px 120px rgba(0, 0, 0, 0.85), 
-                0 0 60px rgba(0, 255, 102, 0.18);
 }
 
 .mockup-header {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-    padding-bottom: 10px;
-    margin-bottom: 14px;
+    gap: 8px;
 }
 
 .mockup-dots {
@@ -890,115 +877,167 @@ body {
     width: 10px;
     height: 10px;
     border-radius: 50%;
+    background-color: var(--le-rule-soft);
 }
 
-.mockup-dots .dot.red { background-color: #ff5f56; }
-.mockup-dots .dot.yellow { background-color: #ffbd2e; }
-.mockup-dots .dot.green { background-color: #27c93f; }
-
 .mockup-title {
-    font-size: 0.65rem;
-    font-weight: 800;
-    color: rgba(255, 255, 255, 0.4);
-    letter-spacing: 2px;
+    flex: 1;
+    text-align: center;
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--le-text-secondary);
+    letter-spacing: 0.14em;
 }
 
 .mockup-status {
-    font-size: 0.65rem;
-    font-weight: 700;
-    color: var(--accent-color);
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--le-accent);
     display: flex;
     align-items: center;
     gap: 6px;
-    letter-spacing: 0.5px;
+    white-space: nowrap;
 }
 
 .pulse-dot {
-    width: 6px;
-    height: 6px;
-    background-color: var(--accent-color);
+    width: 7px;
+    height: 7px;
+    background-color: var(--le-accent);
     border-radius: 50%;
-    box-shadow: 0 0 8px var(--accent-color);
-    animation: simple-pulse 2s infinite;
-}
-
-@keyframes simple-pulse {
-    0% { transform: scale(0.9); opacity: 0.6; }
-    50% { transform: scale(1.3); opacity: 1; box-shadow: 0 0 12px var(--accent-color); }
-    100% { transform: scale(0.9); opacity: 0.6; }
+    flex-shrink: 0;
 }
 
 .mockup-body {
     display: grid;
-    grid-template-columns: 1.1fr 1.9fr;
-    gap: 24px;
-    align-items: center;
+    grid-template-columns: 150px minmax(0, 1fr);
+    gap: 20px;
+    align-items: stretch;
 }
 
 .mockup-stats {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    border-top: 2px solid var(--le-rule-strong);
 }
 
 .stat-box {
-    background: rgba(255, 255, 255, 0.02);
-    border: 1px solid rgba(255, 255, 255, 0.03);
-    border-radius: 12px;
-    padding: 8px 12px;
     display: flex;
     flex-direction: column;
-    gap: 2px;
-    transform: translateZ(20px);
+    gap: 4px;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--le-rule-soft);
 }
 
 .stat-label {
-    font-size: 0.7rem;
-    color: var(--text-secondary);
-    font-weight: 500;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--le-text-secondary);
+}
+
+.stat-swatch {
+    width: 12px;
+    height: 3px;
+    border-radius: 1px;
+    flex-shrink: 0;
+}
+
+.stat-swatch--blue {
+    background: var(--le-series-2);
+}
+
+.stat-swatch--green {
+    background: var(--le-series-1);
 }
 
 .stat-value {
-    font-size: 1.15rem;
-    font-weight: 800;
-    color: #ffffff;
+    font-family: var(--le-font-serif);
+    font-size: 28px;
+    font-weight: 600;
+    line-height: 1;
+    color: var(--le-ink);
+    font-variant-numeric: tabular-nums;
 }
 
-.stat-value.text-green {
-    color: #00ff66;
-    text-shadow: 0 0 15px rgba(0, 255, 102, 0.3);
+.stat-unit {
+    font-size: 14px;
+    color: var(--le-text-muted);
+    margin-left: 1px;
 }
 
 .mockup-chart-wrapper {
-    background: rgba(255, 255, 255, 0.01);
-    border: 1px solid rgba(255, 255, 255, 0.02);
-    border-radius: 16px;
-    padding: 2px;
     display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+}
+
+.mockup-chart-kicker {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    color: var(--le-text-secondary);
+}
+
+.mockup-bars-area {
+    flex: 1;
+    display: flex;
+    align-items: flex-end;
+    gap: 10px;
+    border-bottom: 1px solid var(--le-zero-line);
+    height: 156px;
+    padding-top: 20px;
+}
+
+.mockup-bar-col {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
     align-items: center;
-    justify-content: center;
-    transform: translateZ(30px);
-    position: relative;
-    overflow: hidden;
+    justify-content: flex-end;
+    gap: 4px;
+    height: 100%;
 }
 
-.mockup-svg-chart {
+.mockup-bar-val {
+    font-family: var(--le-font-mono);
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--le-ink);
+    white-space: nowrap;
+}
+
+.mockup-bar-fill {
     width: 100%;
-    height: auto;
-    display: block;
-    overflow: visible;
+    border-radius: 2px 2px 0 0;
+    transition: height 0.45s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-.pulse-chart-line {
-    stroke-dasharray: 400;
-    stroke-dashoffset: 400;
-    animation: draw-chart-line 3.5s forwards ease-in-out infinite alternate;
+.mockup-bar-fill--focus {
+    background: var(--le-accent);
 }
 
-@keyframes draw-chart-line {
-    0% { stroke-dashoffset: 400; }
-    40% { stroke-dashoffset: 0; }
-    100% { stroke-dashoffset: 0; }
+.mockup-bar-fill--other {
+    background: #B9B8AE;
+}
+
+.mockup-bar-labels {
+    display: flex;
+    gap: 10px;
+}
+
+.mockup-bar-labels span {
+    flex: 1;
+    min-width: 0;
+    text-align: center;
+    font-size: 11px;
+    color: var(--le-text-secondary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 /* Responsive mockup adjustments */
@@ -1009,7 +1048,6 @@ body {
     }
     .hero-mockup-card {
         padding: 16px;
-        transform: none !important;
     }
 }
 
