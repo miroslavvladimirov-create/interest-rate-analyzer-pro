@@ -576,8 +576,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 // Gentle magnetic pull (scale up slightly, translate towards cursor)
                 const pullX = distX * 0.22;
                 const pullY = distY * 0.22;
-                btnHero.style.transform = `translate(${pullX}px, ${pullY}px) scale(1.04)`;
-                btnHero.style.boxShadow = '0 0 20px rgba(0, 177, 64, 0.4)';
+                btnHero.style.transform = `translate(${pullX}px, ${pullY}px) scale(1.03)`;
+                btnHero.style.boxShadow = '0 8px 24px rgba(11, 110, 79, 0.32)';
                 btnHero.style.transition = 'transform 0.08s ease-out, box-shadow 0.2s';
             } else {
                 // Reset to default state

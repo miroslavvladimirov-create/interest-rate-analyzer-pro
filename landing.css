@@ -263,38 +263,64 @@ body {
 }
 
 .btn-primary {
-    background-color: var(--text-primary);
-    color: var(--bg-color);
+    background-color: var(--le-ink);
+    color: var(--le-bg-raised);
 }
 
 .btn-primary:hover {
-    background-color: var(--accent-color);
-    box-shadow: 0 0 20px var(--accent-glow);
-    transform: translateY(-2px);
+    background-color: var(--le-accent);
+    box-shadow: 0 4px 14px rgba(11, 110, 79, 0.2);
+    transform: translateY(-1px);
 }
 
 .btn-secondary {
-    background-color: rgba(255, 255, 255, 0.05);
-    color: var(--text-primary);
-    border: 1px solid rgba(255, 255, 255, 0.1);
+    background-color: var(--le-bg-panel);
+    color: var(--le-ink);
+    border: 1px solid var(--le-control-border);
 }
 
 .btn-secondary:hover {
-    background-color: rgba(255, 255, 255, 0.1);
-    border-color: rgba(255, 255, 255, 0.2);
-    transform: translateY(-2px);
+    background-color: var(--le-bg-sunken);
+    border-color: var(--le-zero-line);
+    transform: translateY(-1px);
 }
 
 .btn-accent {
-    background-color: var(--accent-color);
+    background-color: var(--le-accent);
     color: #ffffff;
-    box-shadow: 0 4px 15px rgba(0, 177, 64, 0.2);
+    border: 1px solid var(--le-accent);
+    border-radius: 999px;
+    box-shadow: 0 6px 18px rgba(11, 110, 79, 0.25);
 }
 
 .btn-accent:hover {
-    background-color: var(--accent-hover);
-    box-shadow: 0 6px 25px rgba(0, 177, 64, 0.45);
-    transform: translateY(-2px);
+    background-color: var(--le-accent-hover);
+    border-color: var(--le-accent-hover);
+    box-shadow: 0 8px 22px rgba(11, 110, 79, 0.32);
+    transform: translateY(-1px);
+}
+
+.btn-login {
+    height: 42px;
+    padding: 0 18px;
+    font-size: 14px;
+    box-shadow: 0 2px 10px rgba(11, 110, 79, 0.18);
+}
+
+.btn-hero {
+    height: 52px;
+    padding: 0 28px;
+    font-size: 16px;
+}
+
+.btn-google {
+    width: 100%;
+    border-radius: 10px;
+    padding: 0.85rem 1rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.75rem;
 }
 
 /* Sections Layout */
@@ -639,23 +665,24 @@ body {
     max-height: 500px;
 }
 
-/* Auth Modal Styles */
+/* Auth Modal Styles (Light Editorial) */
 .modal-overlay {
     position: fixed;
     top: 0;
     left: 0;
     width: 100vw;
     height: 100vh;
-    background: rgba(7, 8, 10, 0.85);
-    backdrop-filter: blur(20px);
-    -webkit-backdrop-filter: blur(20px);
+    background: rgba(22, 24, 29, 0.45);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
     z-index: 10000;
     display: flex;
     align-items: center;
     justify-content: center;
+    padding: 16px;
     opacity: 0;
     pointer-events: none;
-    transition: opacity 0.3s ease;
+    transition: opacity 0.25s ease;
 }
 
 .modal-overlay.active {
@@ -664,15 +691,16 @@ body {
 }
 
 .modal-card {
-    background: var(--card-bg);
-    border: 1px solid var(--card-border);
+    background: var(--le-bg-raised);
+    border: 1px solid var(--le-rule);
+    color: var(--le-ink);
     width: 100%;
     max-width: 420px;
-    border-radius: 24px;
-    padding: 2.5rem;
-    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
-    transform: scale(0.95);
-    transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+    border-radius: 12px;
+    padding: 2rem;
+    box-shadow: 0 18px 48px rgba(22, 24, 29, 0.16);
+    transform: scale(0.97);
+    transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .modal-overlay.active .modal-card {
@@ -683,60 +711,82 @@ body {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    margin-bottom: 2rem;
+    margin-bottom: 1.5rem;
 }
 
 .modal-title {
-    font-size: 1.75rem;
-    font-weight: 800;
-    letter-spacing: -0.5px;
-    text-transform: uppercase;
+    font-family: var(--le-font-serif);
+    font-size: 1.65rem;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    color: var(--le-ink);
 }
 
 .modal-close {
     background: none;
     border: none;
-    color: var(--text-secondary);
+    color: var(--le-text-muted);
     cursor: pointer;
     font-size: 1.5rem;
+    line-height: 1;
     transition: var(--transition);
 }
 
 .modal-close:hover {
-    color: var(--text-primary);
+    color: var(--le-ink);
 }
 
 .form-group {
-    margin-bottom: 1.25rem;
+    margin-bottom: 1.1rem;
 }
 
 .form-label {
     display: block;
-    font-size: 0.8rem;
+    font-size: 11px;
     font-weight: 700;
     text-transform: uppercase;
-    color: var(--text-secondary);
-    margin-bottom: 0.5rem;
-    letter-spacing: 0.5px;
+    color: var(--le-text-secondary);
+    margin-bottom: 0.45rem;
+    letter-spacing: 0.08em;
 }
 
 .form-input {
     width: 100%;
-    background: rgba(255, 255, 255, 0.03);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    color: var(--text-primary);
-    padding: 0.9rem 1.2rem;
-    border-radius: 12px;
-    font-family: var(--font-sans);
+    background: var(--le-bg-panel);
+    border: 1px solid var(--le-control-border);
+    color: var(--le-ink);
+    padding: 0.8rem 1rem;
+    border-radius: 8px;
+    font-family: var(--le-font-sans);
     font-size: 1rem;
     transition: var(--transition);
 }
 
 .form-input:focus {
     outline: none;
-    border-color: var(--accent-color);
-    background: rgba(255, 255, 255, 0.05);
-    box-shadow: 0 0 15px rgba(0, 177, 64, 0.1);
+    border-color: var(--le-accent);
+    background: var(--le-bg-raised);
+    box-shadow: 0 0 0 3px rgba(11, 110, 79, 0.12);
+}
+
+.modal-divider {
+    display: flex;
+    align-items: center;
+    margin: 1.35rem 0;
+    color: var(--le-text-muted);
+    font-size: 0.75rem;
+}
+
+.modal-divider-line {
+    flex: 1;
+    height: 1px;
+    background: var(--le-rule);
+}
+
+.modal-divider-text {
+    padding: 0 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
 }
 
 .auth-error-msg {
@@ -750,15 +800,15 @@ body {
 .auth-toggle-link {
     display: block;
     text-align: center;
-    color: var(--text-secondary);
-    font-size: 0.9rem;
-    margin-top: 1.5rem;
+    color: var(--le-text-secondary);
+    font-size: 0.875rem;
+    margin-top: 1.25rem;
     cursor: pointer;
     text-decoration: underline;
 }
 
 .auth-toggle-link:hover {
-    color: var(--text-primary);
+    color: var(--le-accent);
 }
 
 /* Header padding tuning for standard viewports */
