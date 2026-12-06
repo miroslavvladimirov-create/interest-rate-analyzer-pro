@@ -1,6 +1,6 @@
 document.addEventListener('DOMContentLoaded', () => {
     // -------------------------------------------------------------
-    // 1. DYNAMIC CANVAS BACKGROUND (Highly Readable Clean Rates Dark Cosmos)
+    // 1. SUBTLE LIGHT BACKGROUND LABELS (No numbers, no particles)
     // -------------------------------------------------------------
     const canvas = document.getElementById('bg-canvas');
     if (canvas) {
@@ -13,175 +13,58 @@ document.addEventListener('DOMContentLoaded', () => {
             height = canvas.height = window.innerHeight;
         });
 
-        // Floating Rates/Percentages (Clean indices only - no bank names or names)
         const itemsList = [
-            '%', '€', '30г', '25г', '15г', 
-            'EURIBOR 1M', 'EURIBOR 3M', 'EURIBOR 6M', 'EURIBOR 9M', 'EURIBOR 12M',
-            'DFR: 3.25%', 'MLF: 3.75%', 'ЛИХВА', 'АНАЛИЗ', 'ПОРТФЕЙЛ'
+            'EURIBOR 6M', 'DFR', 'MRO', 'MLF', '€STR',
+            'ГПР', '25 г.', '30 г.', '15 г.', 'ЛИХВА',
+            'EURIBOR 1M', 'EURIBOR 3M', 'EURIBOR 12M', 'ЕЦБ', 'БНБ'
         ];
 
-        const particles = [];
-        const particleCount = Math.min(100, Math.floor((width * height) / 12000));
+        const labels = [];
+        const labelCount = Math.min(18, Math.max(10, Math.floor((width * height) / 85000)));
 
-        class Particle {
-            constructor(isDot = false) {
+        class FloatingLabel {
+            constructor(index) {
                 this.x = Math.random() * width;
-                this.y = Math.random() * height;
-                
-                // Depth (Z-axis simulation)
-                this.z = Math.random() * 0.8 + 0.2; // 0.2 (background) to 1.0 (foreground)
-                
-                this.vx = (Math.random() - 0.5) * 0.4 * this.z;
-                this.vy = (Math.random() - 0.5) * 0.4 * this.z;
-                
-                this.isDot = isDot;
-                if (this.isDot) {
-                    this.size = Math.random() * 2.5 + 0.5; // Small dots
-                    this.text = '';
-                    this.opacity = Math.random() * 0.4 + 0.1;
-                } else {
-                    this.size = (Math.random() * 10 + 14) * this.z; // Text particles
-                    this.text = itemsList[Math.floor(Math.random() * itemsList.length)];
-                    this.opacity = (Math.random() * 0.25 + 0.22) * this.z;
-                }
-                
-                // Colors: Dots are mostly green, text is mixed
-                if (this.isDot) {
-                    this.color = Math.random() > 0.3 ? '#13b15b' : '#ffffff';
-                } else {
-                    this.color = Math.random() > 0.6 ? '#13b15b' : '#ffffff';
-                }
+                this.y = 64 + Math.random() * Math.max(200, height - 80);
+                this.vx = (Math.random() - 0.5) * 0.16;
+                this.vy = (Math.random() - 0.5) * 0.12;
+                this.size = 12 + Math.random() * 8;
+                this.text = itemsList[index % itemsList.length];
+                this.opacity = 0.45 + Math.random() * 0.35;
             }
 
-            update(mouseX, mouseY) {
+            update() {
                 this.x += this.vx;
                 this.y += this.vy;
 
-                // Screen wrap instead of hard bounce for smoother constellation flow
-                if (this.x < -50) this.x = width + 50;
-                if (this.x > width + 50) this.x = -50;
-                if (this.y < -50) this.y = height + 50;
-                if (this.y > height + 50) this.y = -50;
-
-                // Mouse interaction with easing (organic repulsion)
-                const dx = mouseX - this.x;
-                const dy = mouseY - this.y;
-                const dist = Math.sqrt(dx * dx + dy * dy);
-                if (dist > 0.001 && dist < 150) {
-                    const force = (150 - dist) / 150;
-                    this.vx -= (dx / dist) * force * 0.02;
-                    this.vy -= (dy / dist) * force * 0.02;
-                }
-                
-                // Friction / Return to base speed
-                const baseSpeed = 0.4 * this.z;
-                const currentSpeed = Math.sqrt(this.vx * this.vx + this.vy * this.vy);
-                if (currentSpeed > baseSpeed) {
-                    this.vx *= 0.98;
-                    this.vy *= 0.98;
-                }
+                if (this.x < -80) this.x = width + 80;
+                if (this.x > width + 80) this.x = -80;
+                if (this.y < 56) this.y = height + 40;
+                if (this.y > height + 40) this.y = 56;
             }
 
             draw() {
                 ctx.save();
                 ctx.globalAlpha = this.opacity;
-                ctx.fillStyle = this.color;
-                ctx.shadowColor = this.color === '#13b15b' ? 'rgba(19, 177, 91, 0.5)' : 'rgba(255, 255, 255, 0.3)';
-                ctx.shadowBlur = this.isDot ? 4 : 8;
-                
-                if (this.isDot) {
-                    ctx.beginPath();
-                    ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
-                    ctx.fill();
-                } else {
-                    ctx.font = `800 ${this.size}px 'Inter', sans-serif`;
-                    // Adjust drawing anchor to center for better lines
-                    ctx.textAlign = "center";
-                    ctx.textBaseline = "middle";
-                    ctx.fillText(this.text, this.x, this.y);
-                }
+                ctx.fillStyle = '#DCDAD1';
+                ctx.font = `500 ${this.size.toFixed(0)}px 'IBM Plex Mono', monospace`;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(this.text, this.x, this.y);
                 ctx.restore();
             }
         }
 
-        // Initialize particles (70% dots, 30% text)
-        for (let i = 0; i < particleCount; i++) {
-            particles.push(new Particle(Math.random() < 0.7));
+        for (let i = 0; i < labelCount; i++) {
+            labels.push(new FloatingLabel(i));
         }
 
-        let mouseX = -1000;
-        let mouseY = -1000;
-        window.addEventListener('mousemove', (e) => {
-            mouseX = e.clientX;
-            mouseY = e.clientY;
-        });
-        
-        // Scatter effect on click
-        window.addEventListener('click', (e) => {
-            particles.forEach(p => {
-                const dx = p.x - e.clientX;
-                const dy = p.y - e.clientY;
-                const dist = Math.sqrt(dx * dx + dy * dy);
-                if (dist > 0.001 && dist < 300) {
-                    const force = (300 - dist) / 300;
-                    p.vx += (dx / dist) * force * 4;
-                    p.vy += (dy / dist) * force * 4;
-                }
-            });
-        });
-
-        // Animation Loop
         function animate() {
-            ctx.fillStyle = '#07080a';
-            ctx.fillRect(0, 0, width, height);
-
-            // Subtle dark green grid
-            ctx.strokeStyle = 'rgba(19, 177, 91, 0.012)';
-            ctx.lineWidth = 1;
-            const gridSize = 100;
-            for (let x = 0; x < width; x += gridSize) {
-                ctx.beginPath();
-                ctx.moveTo(x, 0);
-                ctx.lineTo(x, height);
-                ctx.stroke();
-            }
-            for (let y = 0; y < height; y += gridSize) {
-                ctx.beginPath();
-                ctx.moveTo(0, y);
-                ctx.lineTo(width, y);
-                ctx.stroke();
-            }
-
-            // Draw connections
-            ctx.lineWidth = 0.5;
-            for (let i = 0; i < particles.length; i++) {
-                for (let j = i + 1; j < particles.length; j++) {
-                    const p1 = particles[i];
-                    const p2 = particles[j];
-                    const dx = p1.x - p2.x;
-                    const dy = p1.y - p2.y;
-                    const dist = Math.sqrt(dx * dx + dy * dy);
-
-                    if (dist < 180) {
-                        // Softer premium lines
-                        const alpha = Math.pow(Math.max(0, (180 - dist) / 180), 1.5) * 0.15;
-                        // Determine line color based on depth
-                        const avgZ = (p1.z + p2.z) / 2;
-                        ctx.strokeStyle = `rgba(19, 177, 91, ${alpha * avgZ})`;
-                        ctx.beginPath();
-                        ctx.moveTo(p1.x, p1.y);
-                        ctx.lineTo(p2.x, p2.y);
-                        ctx.stroke();
-                    }
-                }
-            }
-
-            // Update & draw particles
-            particles.forEach(p => {
-                p.update(mouseX, mouseY);
-                p.draw();
+            ctx.clearRect(0, 0, width, height);
+            labels.forEach(item => {
+                item.update();
+                item.draw();
             });
-
             requestAnimationFrame(animate);
         }
         animate();
