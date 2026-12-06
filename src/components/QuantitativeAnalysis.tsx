@@ -1,5 +1,5 @@
 import { Fragment, useState, useMemo, useEffect } from 'react';
-import { ChevronDown, ChevronUp, ArrowUpDown, ArrowUp, ArrowDown, Download, Activity } from 'lucide-react';
+import { ChevronDown, ChevronUp, ArrowUpDown, ArrowUp, ArrowDown, Download } from 'lucide-react';
 import ModuleLead, { EditorialDateStepper } from './editorial/ModuleLead';
 import SegmentedControl from './editorial/SegmentedControl';
 import RankList from './editorial/RankList';
@@ -7,13 +7,23 @@ import EditorialCountrySelect, { type EditorialCountryItem } from './editorial/E
 import PeriodPills from './editorial/PeriodPills';
 import { FigureRow, FigureCell } from './editorial/FigureRow';
 import DeltaText from './editorial/DeltaText';
+import ChartPanel from './editorial/ChartPanel';
+import {
+  EditorialChartBox,
+  EditorialChartTooltip,
+  EDITORIAL_CHART_COLORS,
+  EDITORIAL_GRID_PROPS,
+  EDITORIAL_AXIS_TICK_STYLE,
+  computeEvenYAxis,
+  formatAxisPercent,
+} from './editorial/chartTheme';
 import {
   formatDecimal,
   formatSignedDecimal,
   formatPercent,
   formatMonthYearBg as formatEditorialMonthYearBg,
 } from '../utils/formatDisplay';
-import { LineChart, Line, BarChart, Bar, Cell, ReferenceLine, LabelList, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from 'recharts';
+import { ComposedChart, Area, LineChart, Line, ReferenceLine, XAxis, YAxis, CartesianGrid, Tooltip } from 'recharts';
 import { 
   change, movingAverage, movingStdDev, zScore, calcSpreadSeries
 } from '../utils/mathModels';
@@ -1553,34 +1563,17 @@ export default function QuantitativeAnalysis({
     };
 
     const chart1Ticks = getCalendarTicks(finalChartData, convergenceTimeRange);
+    const rateTsTicks = chart1Ticks.map((d) => new Date(d).getTime()).filter((t) => Number.isFinite(t));
 
-    const xAxisDateFormatter = (d: any) => {
-      const parts = String(d).split('-');
-      return parts.length >= 2 ? `${parts[1]}.${parts[0]}` : d;
-    };
-
-    const tooltipLabelFormatter = (label: any) => {
-      const parts = String(label).split('-');
-      if (parts.length >= 2) {
-        const y = parts[0];
-        const m = parseInt(parts[1], 10);
-        const monthsBg = [
-          'Януари', 'Февруари', 'Март', 'Април', 'Май', 'Юни',
-          'Юли', 'Август', 'Септември', 'Октомври', 'Ноември', 'Декември'
-        ];
-        if (m >= 1 && m <= 12) return `${monthsBg[m - 1]} ${y} г.`;
+    const formatConvTsTick = (ts: number, range: '1y' | '3y' | '5y' | 'max') => {
+      if (!Number.isFinite(ts)) return '';
+      const d = new Date(ts);
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      if (range === '1y' || range === '3y') {
+        return `${m}.${y}`;
       }
-      const dotParts = String(label).split('.');
-      if (dotParts.length === 2) {
-        const m = parseInt(dotParts[0], 10);
-        const y = dotParts[1];
-        const monthsBg = [
-          'Януари', 'Февруари', 'Март', 'Април', 'Май', 'Юни',
-          'Юли', 'Август', 'Септември', 'Октомври', 'Ноември', 'Декември'
-        ];
-        if (m >= 1 && m <= 12) return `${monthsBg[m - 1]} ${y} г.`;
-      }
-      return label;
+      return String(y);
     };
 
     // Target period row matching selectedDate directly
@@ -1761,6 +1754,7 @@ export default function QuantitativeAnalysis({
                                validSigmaHistory;
 
     const sigmaTicks = getCalendarTicks(finalSigmaHistory, convergenceTimeRange);
+    const sigmaTsTicks = sigmaTicks.map((d) => new Date(d).getTime()).filter((t) => Number.isFinite(t));
 
     // Historical dispersion metrics for the Sigma KPI card
     const cardSigma12Ago = validSigmaHistory.length >= 13 ? (validSigmaHistory[validSigmaHistory.length - 13].sigma as number) : null;
@@ -2443,403 +2437,460 @@ export default function QuantitativeAnalysis({
 
 
 
-        {/* Charts Grid */}
+        {/* Charts */}
         {finalChartData.length === 0 ? (
-          <div className="glass-panel p-10 flex flex-col items-center justify-center text-center w-full min-h-[300px]">
-            <Activity size={48} className="text-gray-500 mb-4 opacity-50 animate-pulse" />
-            <h3 className="text-lg font-bold text-white mb-2">Няма налични данни за избраните параметри</h3>
-            <p className="text-xs text-gray-400 max-w-md">
-              Моля проверете дали има заредени данни за избрания матуритет/спред за държавата {bgCode === 'BG' ? 'България (BG)' : bgCode}.
+          <section
+            aria-label="Липсващи данни за графиката"
+            style={{
+              background: 'var(--le-bg-panel)',
+              border: '1px solid var(--le-rule-soft)',
+              borderRadius: '4px',
+              padding: '44px 32px',
+              maxWidth: '680px',
+            }}
+          >
+            <h2 className="le-h2">Няма налични данни за избраните параметри</h2>
+            <p
+              style={{
+                margin: '10px 0 0',
+                fontSize: '15px',
+                lineHeight: 1.6,
+                color: 'var(--le-text-secondary)',
+              }}
+            >
+              Няма заредени серии за избрания матуритет/спред за {getCountryNameBg(bgCode)}.
             </p>
-          </div>
+          </section>
         ) : (
-          <div className="w-full min-w-0 flex flex-col gap-6">
-            {/* Chart Type Selector Tabs */}
-            <div className="flex flex-wrap bg-[#0d131f]/60 rounded-xl p-1.5 border border-white/5 shadow-md gap-1.5 w-full min-w-0">
-              <button 
-                onClick={() => setConvergenceChartType('rates')}
-                className={`px-4 py-2 text-xs font-bold uppercase tracking-wider rounded-lg transition-all cursor-pointer ${
-                  convergenceChartType === 'rates' 
-                    ? 'bg-[var(--primary)] text-[#0a0e17] font-extrabold shadow-[0_0_10px_rgba(19,177,91,0.3)]' 
-                    : 'text-gray-400 hover:text-white'
-                }`}
-              >
-                Лихви и Спредове
-              </button>
-              <button 
-                onClick={() => setConvergenceChartType('sigma')}
-                className={`px-4 py-2 text-xs font-bold uppercase tracking-wider rounded-lg transition-all cursor-pointer ${
-                  convergenceChartType === 'sigma' 
-                    ? 'bg-[var(--primary)] text-[#0a0e17] font-extrabold shadow-[0_0_10px_rgba(19,177,91,0.3)]' 
-                    : 'text-gray-400 hover:text-white'
-                }`}
-              >
-                Динамика на дисперсията (σ_t)
-              </button>
-              <button 
-                onClick={() => setConvergenceChartType('zscores')}
-                className={`px-4 py-2 text-xs font-bold uppercase tracking-wider rounded-lg transition-all cursor-pointer ${
-                  convergenceChartType === 'zscores' 
-                    ? 'bg-[var(--primary)] text-[#0a0e17] font-extrabold shadow-[0_0_10px_rgba(19,177,91,0.3)]' 
-                    : 'text-gray-400 hover:text-white'
-                }`}
-              >
-                Стандартизирани отклонения (Z-scores)
-              </button>
-            </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '18px', width: '100%' }}>
+            <SegmentedControl
+              ariaLabel="Тип графика"
+              options={[
+                { id: 'rates', label: 'Лихви и спредове' },
+                { id: 'sigma', label: 'Дисперсия (σ_t)' },
+                { id: 'zscores', label: 'Z-scores' },
+              ]}
+              selectedId={convergenceChartType}
+              onSelect={(id) => setConvergenceChartType(id as 'rates' | 'sigma' | 'zscores')}
+            />
 
-            {convergenceChartType === 'rates' && (
-              viewMode === 'absolute' ? (
-                /* Chart 1: Interest Rate Convergence */
-                <div className="glass-panel p-4 md:p-6 flex flex-col min-h-[380px] w-full">
-                  <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-4">
-                    <h3 className="text-sm font-bold uppercase tracking-wider flex items-center gap-2 m-0 !text-white" style={{ color: '#ffffff' }}>
-                      <span className="w-1.5 h-3 bg-[var(--primary)] rounded-full"></span>
-                      Конвергенция на лихвените нива {convergenceDatasetType === 'deposits' ? 'по депозити' : 'по кредити'}: {getCountryNameBg(bgCode)} ({bgCode}) vs Еврозона
-                    </h3>
-                    {/* Timeframe Selector inside Chart 1 */}
-                    <div className="flex bg-[#0d131f]/60 rounded-xl p-1 border border-[#13b15b]/20 shadow-md gap-1 flex-shrink-0">
-                      <button 
-                        onClick={() => setConvergenceTimeRange('1y')}
-                        className={`px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider rounded-lg transition-all ${
-                          convergenceTimeRange === '1y' 
-                            ? 'bg-[var(--primary)] text-[#0a0e17] font-extrabold shadow-[0_0_8px_rgba(19,177,91,0.2)]' 
-                            : 'text-gray-400 hover:text-white'
-                        }`}
-                      >
-                        1 година
-                      </button>
-                      <button 
-                        onClick={() => setConvergenceTimeRange('3y')}
-                        className={`px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider rounded-lg transition-all ${
-                          convergenceTimeRange === '3y' 
-                            ? 'bg-[var(--primary)] text-[#0a0e17] font-extrabold shadow-[0_0_8px_rgba(19,177,91,0.2)]' 
-                            : 'text-gray-400 hover:text-white'
-                        }`}
-                      >
-                        3 години
-                      </button>
-                      <button 
-                        onClick={() => setConvergenceTimeRange('5y')}
-                        className={`px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider rounded-lg transition-all ${
-                          convergenceTimeRange === '5y' 
-                            ? 'bg-[var(--primary)] text-[#0a0e17] font-extrabold shadow-[0_0_8px_rgba(19,177,91,0.2)]' 
-                            : 'text-gray-400 hover:text-white'
-                        }`}
-                      >
-                        5 години
-                      </button>
-                      <button 
-                        onClick={() => setConvergenceTimeRange('max')}
-                        className={`px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider rounded-lg transition-all ${
-                          convergenceTimeRange === 'max' 
-                            ? 'bg-[var(--primary)] text-[#0a0e17] font-extrabold shadow-[0_0_8px_rgba(19,177,91,0.2)]' 
-                            : 'text-gray-400 hover:text-white'
-                        }`}
-                      >
-                        Всички
-                      </button>
-                    </div>
-                  </div>
-                  <div className="h-[300px] w-full">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <LineChart data={finalChartData} margin={{ top: 10, right: 10, left: 10, bottom: 0 }}>
-                        <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" />
-                        <XAxis dataKey="date" stroke="#ffffff" tick={{ fill: '#ffffff', fontSize: 10, fontWeight: 'bold' }} ticks={chart1Ticks} tickFormatter={xAxisDateFormatter} />
-                        <YAxis stroke="#ffffff" tick={{ fill: '#ffffff', fontSize: 10, fontWeight: 'bold' }} unit="%" />
-                        <Tooltip 
-                          contentStyle={{ backgroundColor: '#0d131f', borderColor: 'rgba(255,255,255,0.1)', color: '#fff' }}
-                          labelStyle={{ fontWeight: 'bold', color: 'var(--primary)' }}
-                          labelFormatter={tooltipLabelFormatter}
-                        />
-                        <Legend wrapperStyle={{ fontSize: '10px', marginTop: '10px' }} />
-                        <Line type="monotone" name={`${getCountryNameBg(bgCode)} (${bgCode}) лихва (%)`} dataKey="rateBg" stroke="#13b15b" strokeWidth={2.5} dot={false} activeDot={{ r: 6 }} connectNulls={false} />
-                        <Line type="monotone" name="Еврозона (%)" dataKey="rateEz" stroke="#0859c6" strokeWidth={2} dot={false} connectNulls={false} />
-                        <Line type="monotone" name="Лихвен спред (пр.п.)" dataKey="spread" stroke="#f43f5e" strokeWidth={1.5} strokeDasharray="4 4" dot={false} connectNulls={false} />
-                      </LineChart>
-                    </ResponsiveContainer>
-                  </div>
-                  {finalChartData.length > 0 && (
-                    <p className="text-[11px] text-gray-400 mt-2 text-right">
-                      Данни от {formatMonthYearBg(finalChartData[0]?.date)}
-                    </p>
-                  )}
-                </div>
-              ) : (
-                /* Chart 2: Maturity Spread Gap */
-                <div className="glass-panel p-4 md:p-6 flex flex-col min-h-[380px] w-full">
-                  <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-4">
-                    <h3 className="text-sm font-bold uppercase tracking-wider flex items-center gap-2 m-0 !text-white" style={{ color: '#ffffff' }}>
-                      <span className="w-1.5 h-3 bg-[var(--primary)] rounded-full"></span>
-                      Динамика на матуритетните спредове {convergenceDatasetType === 'deposits' ? 'по депозити' : 'по кредити'} ({selectedMaturitySpread === '2y_vs_upTo1y' ? 'Над 2г. спрямо До 1г.' : selectedMaturitySpread === '1y_vs_upTo1y' ? 'Над 1г. спрямо До 1г.' : 'Над 2г. спрямо Над 1г.'})
-                    </h3>
-                    {/* Timeframe Selector inside Chart 2 */}
-                    <div className="flex bg-[#0d131f]/60 rounded-xl p-1 border border-[#13b15b]/20 shadow-md gap-1 flex-shrink-0">
-                      <button 
-                        onClick={() => setConvergenceTimeRange('1y')}
-                        className={`px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider rounded-lg transition-all ${
-                          convergenceTimeRange === '1y' 
-                            ? 'bg-[var(--primary)] text-[#0a0e17] font-extrabold shadow-[0_0_8px_rgba(19,177,91,0.2)]' 
-                            : 'text-gray-400 hover:text-white'
-                        }`}
-                      >
-                        1 година
-                      </button>
-                      <button 
-                        onClick={() => setConvergenceTimeRange('3y')}
-                        className={`px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider rounded-lg transition-all ${
-                          convergenceTimeRange === '3y' 
-                            ? 'bg-[var(--primary)] text-[#0a0e17] font-extrabold shadow-[0_0_8px_rgba(19,177,91,0.2)]' 
-                            : 'text-gray-400 hover:text-white'
-                        }`}
-                      >
-                        3 години
-                      </button>
-                      <button 
-                        onClick={() => setConvergenceTimeRange('5y')}
-                        className={`px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider rounded-lg transition-all ${
-                          convergenceTimeRange === '5y' 
-                            ? 'bg-[var(--primary)] text-[#0a0e17] font-extrabold shadow-[0_0_8px_rgba(19,177,91,0.2)]' 
-                            : 'text-gray-400 hover:text-white'
-                        }`}
-                      >
-                        5 години
-                      </button>
-                      <button 
-                        onClick={() => setConvergenceTimeRange('max')}
-                        className={`px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider rounded-lg transition-all ${
-                          convergenceTimeRange === 'max' 
-                            ? 'bg-[var(--primary)] text-[#0a0e17] font-extrabold shadow-[0_0_8px_rgba(19,177,91,0.2)]' 
-                            : 'text-gray-400 hover:text-white'
-                        }`}
-                      >
-                        Всички
-                      </button>
-                    </div>
-                  </div>
-                  <div className="h-[300px] w-full">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <LineChart data={finalChartData} margin={{ top: 10, right: 10, left: 10, bottom: 0 }}>
-                        <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" />
-                        <XAxis dataKey="date" stroke="#ffffff" tick={{ fill: '#ffffff', fontSize: 10, fontWeight: 'bold' }} ticks={chart1Ticks} tickFormatter={xAxisDateFormatter} />
-                        <YAxis stroke="#ffffff" tick={{ fill: '#ffffff', fontSize: 10, fontWeight: 'bold' }} unit="%" />
-                        <Tooltip 
-                          contentStyle={{ backgroundColor: '#0d131f', borderColor: 'rgba(255,255,255,0.1)', color: '#fff' }}
-                          labelStyle={{ fontWeight: 'bold', color: 'var(--primary)' }}
-                          labelFormatter={tooltipLabelFormatter}
-                        />
-                        <Legend wrapperStyle={{ fontSize: '10px', marginTop: '10px' }} />
-                        <Line type="monotone" name={`${getCountryNameBg(bgCode)} (${bgCode}) спред (%)`} dataKey="tpBg" stroke="#00d8d6" strokeWidth={2.5} dot={false} connectNulls={false} />
-                        <Line type="monotone" name="Еврозона спред (%)" dataKey="tpEz" stroke="#8c7ae6" strokeWidth={2} dot={false} connectNulls={false} />
-                        <Line type="monotone" name="Разлика в спреда (пр.п.)" dataKey="tpSpread" stroke="#f5cd79" strokeWidth={1.5} strokeDasharray="4 4" dot={false} connectNulls={false} />
-                      </LineChart>
-                    </ResponsiveContainer>
-                  </div>
-                  {finalChartData.length > 0 && (
-                    <p className="text-[11px] text-gray-400 mt-2 text-right">
-                      Данни от {formatMonthYearBg(finalChartData[0]?.date)}
-                    </p>
-                  )}
-                </div>
-              )
-            )}
+            {convergenceChartType === 'rates' && (() => {
+              const ratesSeries = finalChartData
+                .map((item) => {
+                  const ts = new Date(item.date).getTime();
+                  const vBg = viewMode === 'absolute' ? item.rateBg : item.tpBg;
+                  const vEz = viewMode === 'absolute' ? item.rateEz : item.tpEz;
+                  const vSpread = viewMode === 'absolute' ? item.spread : item.tpSpread;
+                  const spreadBand =
+                    vBg !== null && vEz !== null ? [Math.min(vBg, vEz), Math.max(vBg, vEz)] : null;
+                  return { ...item, ts, vBg, vEz, vSpread, spreadBand };
+                })
+                .filter((r) => Number.isFinite(r.ts));
 
-            {convergenceChartType === 'sigma' && (
-              /* Sigma (Standard Deviation) line chart */
-              <div className="glass-panel p-4 md:p-6 flex flex-col min-h-[380px] w-full">
-                <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-4">
-                  <div>
-                    <h3 className="text-sm font-bold uppercase tracking-wider flex items-center gap-2 m-0 !text-white" style={{ color: '#ffffff' }}>
-                      <span className="w-1.5 h-3 bg-[var(--primary)] rounded-full"></span>
-                      Динамика на междудържавното стандартно отклонение (σ_t)
-                    </h3>
-                    <div className="flex flex-wrap gap-2 mt-2">
-                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded ${deltaSigma <= 0 ? 'bg-emerald-950/40 text-emerald-400 border border-emerald-800/30' : 'bg-rose-950/40 text-rose-400 border border-rose-800/30'}`}>
-                        Месечна промяна (Δσ_t): {deltaSigma > 0 ? `+${deltaSigma.toFixed(3)}` : deltaSigma.toFixed(3)} пр.п.
+              const vals = ratesSeries.flatMap((r) => [r.vBg, r.vEz]).filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
+              const rateAxis = computeEvenYAxis(
+                vals.length > 0 ? Math.min(...vals) : 0,
+                vals.length > 0 ? Math.max(...vals) : 4,
+                { includeZero: true, allowHalfStep: true }
+              );
+              const unitSuffix = viewMode === 'absolute' ? '%' : ' п.п.';
+              const spreadTitleSuffix =
+                selectedMaturitySpread === '2y_vs_upTo1y'
+                  ? 'Над 2 г. − до 1 г.'
+                  : selectedMaturitySpread === '1y_vs_upTo1y'
+                    ? 'Над 1 г. − до 1 г.'
+                    : 'Над 2 г. − над 1 г.';
+              const chartTitle =
+                viewMode === 'absolute'
+                  ? `${getCountryNameBg(bgCode)} срещу Еврозоната (${convergenceDatasetType === 'deposits' ? 'депозити' : 'кредити'})`
+                  : `Матуритетни спредове (${spreadTitleSuffix})`;
+
+              return (
+                <ChartPanel
+                  ariaLabel={chartTitle}
+                  title={chartTitle}
+                  legendSlot={
+                    <div
+                      style={{
+                        display: 'inline-flex',
+                        flexWrap: 'wrap',
+                        alignItems: 'center',
+                        gap: '8px 16px',
+                        fontSize: '12px',
+                        color: 'var(--le-text-secondary)',
+                      }}
+                    >
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                        <span
+                          aria-hidden="true"
+                          style={{ width: '16px', height: '3px', background: EDITORIAL_CHART_COLORS.series1 }}
+                        />
+                        <span>{getCountryNameBg(bgCode)}</span>
                       </span>
-                      {sigmaHistory.length >= 13 && (
-                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded ${pctDeltaSigma <= 0 ? 'bg-emerald-950/40 text-emerald-400 border border-emerald-800/30' : 'bg-rose-950/40 text-rose-400 border border-rose-800/30'}`}>
-                          Годишна промяна (%Δσ_t): {pctDeltaSigma > 0 ? `+${pctDeltaSigma.toFixed(1)}%` : `${pctDeltaSigma.toFixed(1)}%`}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                  {/* Timeframe Selector inside Sigma Chart */}
-                  <div className="flex bg-[#0d131f]/60 rounded-xl p-1 border border-[#13b15b]/20 shadow-md gap-1 flex-shrink-0">
-                    <button 
-                      onClick={() => setConvergenceTimeRange('1y')}
-                      className={`px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider rounded-lg transition-all ${
-                        convergenceTimeRange === '1y' 
-                          ? 'bg-[var(--primary)] text-[#0a0e17] font-extrabold shadow-[0_0_8px_rgba(19,177,91,0.2)]' 
-                          : 'text-gray-400 hover:text-white'
-                      }`}
-                    >
-                      1 година
-                    </button>
-                    <button 
-                      onClick={() => setConvergenceTimeRange('3y')}
-                      className={`px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider rounded-lg transition-all ${
-                        convergenceTimeRange === '3y' 
-                          ? 'bg-[var(--primary)] text-[#0a0e17] font-extrabold shadow-[0_0_8px_rgba(19,177,91,0.2)]' 
-                          : 'text-gray-400 hover:text-white'
-                      }`}
-                    >
-                      3 години
-                    </button>
-                    <button 
-                      onClick={() => setConvergenceTimeRange('5y')}
-                      className={`px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider rounded-lg transition-all ${
-                        convergenceTimeRange === '5y' 
-                          ? 'bg-[var(--primary)] text-[#0a0e17] font-extrabold shadow-[0_0_8px_rgba(19,177,91,0.2)]' 
-                          : 'text-gray-400 hover:text-white'
-                      }`}
-                    >
-                      5 години
-                    </button>
-                    <button 
-                      onClick={() => setConvergenceTimeRange('max')}
-                      className={`px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider rounded-lg transition-all ${
-                        convergenceTimeRange === 'max' 
-                          ? 'bg-[var(--primary)] text-[#0a0e17] font-extrabold shadow-[0_0_8px_rgba(19,177,91,0.2)]' 
-                          : 'text-gray-400 hover:text-white'
-                      }`}
-                    >
-                      Всички
-                    </button>
-                  </div>
-                </div>
-                <div className="h-[300px] w-full">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <LineChart data={finalSigmaHistory} margin={{ top: 10, right: 10, left: 10, bottom: 0 }}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" />
-                      <XAxis dataKey="date" stroke="#ffffff" tick={{ fill: '#ffffff', fontSize: 10, fontWeight: 'bold' }} ticks={sigmaTicks} tickFormatter={xAxisDateFormatter} />
-                      <YAxis stroke="#ffffff" tick={{ fill: '#ffffff', fontSize: 10, fontWeight: 'bold' }} unit=" пр.п." />
-                      <Tooltip 
-                        contentStyle={{ backgroundColor: '#0d131f', borderColor: 'rgba(255,255,255,0.1)', color: '#fff' }}
-                        labelStyle={{ fontWeight: 'bold', color: 'var(--primary)' }}
-                        labelFormatter={tooltipLabelFormatter}
-                      />
-                      <Legend wrapperStyle={{ fontSize: '10px', marginTop: '10px' }} />
-                      <Line type="monotone" name="Стандартно отклонение (σ_t, пр.п.)" dataKey="sigma" stroke="#13b15b" strokeWidth={3} dot={false} activeDot={{ r: 6 }} />
-                      <Line type="monotone" name="Коефициент на вариация (CV %)" dataKey="cv" stroke="#f5cd79" strokeWidth={1.5} strokeDasharray="3 3" dot={false} />
-                    </LineChart>
-                  </ResponsiveContainer>
-                </div>
-                {finalSigmaHistory.length > 0 && (
-                  <p className="text-[11px] text-gray-400 mt-2 text-right">
-                    Данни от {formatMonthYearBg(finalSigmaHistory[0]?.date)}
-                  </p>
-                )}
-              </div>
-            )}
-
-            {convergenceChartType === 'zscores' && (
-              /* Z-scores Horizontal BarChart */
-              <div className="glass-panel p-4 md:p-6 flex flex-col min-h-[380px] w-full">
-                <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-4">
-                  <div>
-                    <h3 className="text-sm font-bold uppercase tracking-wider flex items-center gap-2 m-0 !text-white" style={{ color: '#ffffff' }}>
-                      <span className="w-1.5 h-3 bg-[var(--primary)] rounded-full"></span>
-                      Стандартизирани отклонения по държави (Z-scores) към {formatMonthYearBg(selectedDate)}
-                    </h3>
-                    <p className="text-[11px] text-gray-400 italic mt-1 mb-0">
-                      Z спрямо разпределението на останалите държави от ЕЗ ({getCountryNameBg(bgCode)} не участва в μ и σ)
-                    </p>
-                  </div>
-                </div>
-                <div className="h-[300px] w-full">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <BarChart 
-                      layout="vertical" 
-                      data={(bgAnalysisItem ? [...ezCountryAnalysisList, bgAnalysisItem] : [...ezCountryAnalysisList]).sort((a, b) => b.zScore - a.zScore)} 
-                      margin={{ top: 10, right: 30, left: 10, bottom: 5 }}
-                    >
-                      <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" horizontal={false} />
-                      <XAxis type="number" stroke="#ffffff" tick={{ fill: '#ffffff', fontSize: 10, fontWeight: 'bold' }} domain={['dataMin - 0.5', 'dataMax + 0.5']} />
-                      <YAxis width={110} dataKey="code" type="category" stroke="#ffffff" tickFormatter={(tick) => getCountryNameBg(tick)} tick={{ fill: '#ffffff', fontSize: 10, fontWeight: 'bold' }} />
-                      <Tooltip 
-                        cursor={false}
-                        contentStyle={{ backgroundColor: '#0d131f', borderColor: 'rgba(255,255,255,0.1)', color: '#fff' }}
-                        labelStyle={{ fontWeight: 'bold', color: 'var(--primary)' }}
-                        labelFormatter={(label) => getCountryNameBg(label)}
-                        formatter={(val: any, _name: any, item: any) => {
-                          const isComp = item?.payload?.isComparison;
-                          return [`${val !== null && !isNaN(val) ? (val > 0 ? `+${Number(val).toFixed(2)}` : Number(val).toFixed(2)) : ''}${isComp ? ' (Фокус / извън панела)' : ''}`, 'Z-score'];
-                        }}
-                      />
-                      <ReferenceLine x={0} stroke="rgba(255,255,255,0.2)" strokeDasharray="3 3" />
-                      <Bar dataKey="zScore" fill="#13b15b" radius={[0, 4, 4, 0]}>
-                        {(bgAnalysisItem ? [...ezCountryAnalysisList, bgAnalysisItem] : [...ezCountryAnalysisList]).sort((a, b) => b.zScore - a.zScore).map((entry, index) => {
-                          const fill = entry.isComparison ? '#00d8d6' :
-                                       entry.classification === 'green' ? '#10b981' :
-                                       entry.classification === 'yellow' ? '#f59e0b' : '#f43f5e';
-                          return <Cell key={`cell-${index}`} fill={fill} />;
-                        })}
-                        <LabelList 
-                          dataKey="zScore" 
-                          position="right" 
-                          fill="#ffffff" 
-                          style={{ fontSize: '9px', fontWeight: 'bold' }} 
-                          formatter={(val: any) => val !== null && !isNaN(val) ? val.toFixed(2) : ''}
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                        <span
+                          aria-hidden="true"
+                          style={{ width: '16px', height: 0, borderTop: '2px dashed var(--le-series-neutral)' }}
                         />
-                      </Bar>
-                    </BarChart>
-                  </ResponsiveContainer>
-                </div>
-              </div>
-            )}
+                        <span>Еврозона (U2)</span>
+                      </span>
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                        <span
+                          aria-hidden="true"
+                          style={{ width: '14px', height: '8px', background: EDITORIAL_CHART_COLORS.bandSpread }}
+                        />
+                        <span>Спред (п.п.)</span>
+                      </span>
+                    </div>
+                  }
+                  captionLeft={
+                    ratesSeries.length > 0
+                      ? `Данни от ${formatEditorialMonthYearBg(ratesSeries[0].date).toLowerCase()} г. · Засенчена площ: спред спрямо U2`
+                      : ''
+                  }
+                  sourceRight="Източник: ECB Data Portal и БНБ"
+                >
+                  <EditorialChartBox height={340}>
+                    {(chartWidth, chartHeight) => (
+                      <ComposedChart
+                        width={chartWidth}
+                        height={chartHeight}
+                        data={ratesSeries}
+                        margin={{ top: 10, right: 14, left: 4, bottom: 6 }}
+                      >
+                        <CartesianGrid {...EDITORIAL_GRID_PROPS} />
+                        <XAxis
+                          dataKey="ts"
+                          type="number"
+                          scale="time"
+                          domain={['dataMin', 'dataMax']}
+                          ticks={rateTsTicks}
+                          tick={EDITORIAL_AXIS_TICK_STYLE}
+                          tickFormatter={(val) => formatConvTsTick(Number(val), convergenceTimeRange)}
+                          tickLine={false}
+                          axisLine={false}
+                          dy={8}
+                          minTickGap={36}
+                        />
+                        <YAxis
+                          domain={rateAxis.yDomain}
+                          ticks={rateAxis.yTicks}
+                          tick={EDITORIAL_AXIS_TICK_STYLE}
+                          tickFormatter={(val) =>
+                            viewMode === 'absolute'
+                              ? formatAxisPercent(Number(val), 2)
+                              : `${formatDecimal(Number(val), 2)} п.п.`
+                          }
+                          tickLine={false}
+                          axisLine={false}
+                          width={viewMode === 'absolute' ? 56 : 68}
+                        />
+                        <ReferenceLine y={0} stroke={EDITORIAL_CHART_COLORS.zeroLine} strokeWidth={1} />
+                        <Area
+                          type="monotone"
+                          dataKey="spreadBand"
+                          fill={EDITORIAL_CHART_COLORS.bandSpread}
+                          fillOpacity={1}
+                          stroke="none"
+                          activeDot={false}
+                          isAnimationActive={false}
+                          tooltipType="none"
+                        />
+                        <Line
+                          type="monotone"
+                          dataKey="vBg"
+                          stroke={EDITORIAL_CHART_COLORS.series1}
+                          strokeWidth={2.8}
+                          dot={false}
+                          activeDot={{ r: 4 }}
+                          connectNulls={false}
+                          isAnimationActive={false}
+                        />
+                        <Line
+                          type="monotone"
+                          dataKey="vEz"
+                          stroke={EDITORIAL_CHART_COLORS.seriesNeutral}
+                          strokeWidth={2}
+                          strokeDasharray="4 4"
+                          dot={false}
+                          activeDot={{ r: 4 }}
+                          connectNulls={false}
+                          isAnimationActive={false}
+                        />
+                        <Tooltip
+                          content={
+                            <EditorialChartTooltip
+                              dateFormatter={(d) => `${formatEditorialMonthYearBg(d)} г.`}
+                              seriesConfig={[
+                                {
+                                  dataKey: 'vBg',
+                                  label: getCountryNameBg(bgCode),
+                                  color: EDITORIAL_CHART_COLORS.series1,
+                                  decimals: 2,
+                                  unit: unitSuffix,
+                                },
+                                {
+                                  dataKey: 'vEz',
+                                  label: 'Еврозона (U2)',
+                                  color: EDITORIAL_CHART_COLORS.seriesNeutral,
+                                  decimals: 2,
+                                  unit: unitSuffix,
+                                },
+                                {
+                                  dataKey: 'vSpread',
+                                  label: 'Спред',
+                                  color: EDITORIAL_CHART_COLORS.series1,
+                                  decimals: 2,
+                                  unit: ' п.п.',
+                                },
+                              ]}
+                            />
+                          }
+                        />
+                      </ComposedChart>
+                    )}
+                  </EditorialChartBox>
+                </ChartPanel>
+              );
+            })()}
 
-            {/* Historical Z-score Position of Selected Country (e.g. BG) */}
-            <div className="bg-[#0d131f]/60 border border-white/5 rounded-xl p-4 md:p-6 flex flex-col gap-4 w-full min-w-0">
-              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 pb-3 border-b border-white/10">
-                <div className="flex items-center gap-2">
-                  <span className="w-2 h-4 bg-[var(--primary)] rounded-full"></span>
-                  <h4 className="text-xs font-bold uppercase tracking-wider !text-white m-0" style={{ color: '#ffffff' }}>
-                    Историческа Z-позиция на {getCountryNameBg(bgCode)} ({bgCode}) спрямо разпределението
-                  </h4>
-                </div>
-                <p className="text-[11px] text-gray-400 italic m-0">
-                  Z спрямо разпределението на останалите държави от ЕЗ ({bgCode} не участва в μ и σ)
-                </p>
-              </div>
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-4 w-full">
-                <div className="bg-[#0d131f] border border-[#13b15b]/20 hover:border-[#13b15b]/45 rounded-xl p-4 shadow-[0_4px_15px_-2px_rgba(19,177,91,0.03)] transition-all duration-300 flex flex-col items-center justify-center text-center">
-                  <span className="text-xs text-gray-300 font-bold uppercase tracking-wider block mb-2 w-full text-center">Текущ Z-score</span>
-                  <span className={`text-xl font-extrabold text-center block w-full ${currentZ >= 2 || currentZ <= -2 ? 'text-rose-400' : Math.abs(currentZ) < 1 ? 'text-emerald-400' : 'text-amber-400'}`}>
-                    {currentZ > 0 ? `+${currentZ.toFixed(2)}` : currentZ.toFixed(2)}
-                  </span>
-                </div>
-                <div className="bg-[#0d131f] border border-[#13b15b]/20 hover:border-[#13b15b]/45 rounded-xl p-4 shadow-[0_4px_15px_-2px_rgba(19,177,91,0.03)] transition-all duration-300 flex flex-col items-center justify-center text-center">
-                  <span className="text-xs text-gray-300 font-bold uppercase tracking-wider block mb-2 text-center w-full">Z-score преди 12М</span>
-                  <span className="text-xl font-extrabold text-white text-center block w-full">
-                    {z12Ago > 0 ? `+${z12Ago.toFixed(2)}` : z12Ago.toFixed(2)}
-                  </span>
-                </div>
-                <div className="bg-[#0d131f] border border-[#13b15b]/20 hover:border-[#13b15b]/45 rounded-xl p-4 shadow-[0_4px_15px_-2px_rgba(19,177,91,0.03)] transition-all duration-300 flex flex-col items-center justify-center text-center">
-                  <span className="text-xs text-gray-300 font-bold uppercase tracking-wider block mb-2 text-center w-full">Годишна промяна (ΔZ)</span>
-                  <span className={`text-xl font-extrabold text-center block w-full ${
-                    Math.abs(currentZ) < Math.abs(z12Ago) - 0.005 ? 'text-emerald-400' :
-                    Math.abs(currentZ) > Math.abs(z12Ago) + 0.005 ? 'text-rose-400' :
-                    'text-gray-400'
-                  }`}>
-                    {zChange > 0 ? `+${zChange.toFixed(2)}` : zChange.toFixed(2)}
-                  </span>
-                </div>
-                <div className="bg-[#0d131f] border border-[#13b15b]/20 hover:border-[#13b15b]/45 rounded-xl p-4 shadow-[0_4px_15px_-2px_rgba(19,177,91,0.03)] transition-all duration-300 flex flex-col items-center justify-center text-center">
-                  <span className="text-xs text-gray-300 font-bold uppercase tracking-wider block mb-2 text-center w-full">Исторически диапазон (Min/Max Z)</span>
-                  <span className="text-sm font-extrabold text-gray-200 mt-1 text-center block w-full">
-                    от {minZ.toFixed(2)} до +{maxZ.toFixed(2)}
-                  </span>
-                </div>
-              </div>
-              <p className="text-[10px] text-gray-400 italic m-0 pt-2 break-words">
-                {maxZBgVol !== null && maxZBgVol !== undefined && !isNaN(Number(maxZBgVol)) ? (
-                  `* Забележка: Историческият максимум от +${maxZ.toFixed(2)} (${formatMonthYearBg(maxZItem?.date)}) е реализиран при обем на нов бизнес за ${getCountryNameBg(bgCode)} от ${Number(maxZBgVol).toFixed(2)} млн. €.`
-                ) : (
-                  `* Забележка: Историческият максимум на Z-score за ${getCountryNameBg(bgCode)} е +${maxZ.toFixed(2)}, регистриран през ${formatMonthYearBg(maxZItem?.date)}.`
-                )}
-              </p>
-            </div>
+            {convergenceChartType === 'sigma' && (() => {
+              const sigmaSeries = finalSigmaHistory
+                .map((item) => ({ ...item, ts: new Date(item.date).getTime() }))
+                .filter((r) => Number.isFinite(r.ts) && r.sigma !== null);
+              const sigmaVals = sigmaSeries.map((r) => r.sigma as number);
+              const sigmaAxis = computeEvenYAxis(
+                sigmaVals.length > 0 ? Math.min(...sigmaVals) : 0,
+                sigmaVals.length > 0 ? Math.max(...sigmaVals) : 1,
+                { includeZero: true, candidateSteps: [0.1, 0.2, 0.25, 0.5, 1, 2] }
+              );
+
+              return (
+                <ChartPanel
+                  ariaLabel="Динамика на дисперсията"
+                  title="Динамика на междудържавното стандартно отклонение (σ_t)"
+                  legendSlot={
+                    <div
+                      style={{
+                        display: 'inline-flex',
+                        flexWrap: 'wrap',
+                        alignItems: 'center',
+                        gap: '8px 16px',
+                        fontSize: '12px',
+                        color: 'var(--le-text-secondary)',
+                      }}
+                    >
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                        <span
+                          aria-hidden="true"
+                          style={{ width: '16px', height: '3px', background: EDITORIAL_CHART_COLORS.series2 }}
+                        />
+                        <span>σ_t (п.п.)</span>
+                      </span>
+                      <span className="le-mono" style={{ fontFamily: 'var(--le-font-mono)' }}>
+                        Δσ_t (1 м.): {formatSignedDecimal(deltaSigma, 3)} п.п.
+                        {sigmaHistory.length >= 13 ? ` · за 12 м.: ${formatSignedDecimal(pctDeltaSigma, 1)}%` : ''}
+                      </span>
+                    </div>
+                  }
+                  captionLeft={
+                    sigmaSeries.length > 0
+                      ? `Данни от ${formatEditorialMonthYearBg(sigmaSeries[0].date).toLowerCase()} г. · Панел ЕЗ без ${bgCode}`
+                      : ''
+                  }
+                  sourceRight="Източник: ECB Data Portal и БНБ"
+                >
+                  <EditorialChartBox height={340}>
+                    {(chartWidth, chartHeight) => (
+                      <LineChart
+                        width={chartWidth}
+                        height={chartHeight}
+                        data={sigmaSeries}
+                        margin={{ top: 10, right: 14, left: 4, bottom: 6 }}
+                      >
+                        <CartesianGrid {...EDITORIAL_GRID_PROPS} />
+                        <XAxis
+                          dataKey="ts"
+                          type="number"
+                          scale="time"
+                          domain={['dataMin', 'dataMax']}
+                          ticks={sigmaTsTicks}
+                          tick={EDITORIAL_AXIS_TICK_STYLE}
+                          tickFormatter={(val) => formatConvTsTick(Number(val), convergenceTimeRange)}
+                          tickLine={false}
+                          axisLine={false}
+                          dy={8}
+                          minTickGap={36}
+                        />
+                        <YAxis
+                          domain={sigmaAxis.yDomain}
+                          ticks={sigmaAxis.yTicks}
+                          tick={EDITORIAL_AXIS_TICK_STYLE}
+                          tickFormatter={(val) => `${formatDecimal(Number(val), 2)} п.п.`}
+                          tickLine={false}
+                          axisLine={false}
+                          width={64}
+                        />
+                        <ReferenceLine y={0} stroke={EDITORIAL_CHART_COLORS.zeroLine} strokeWidth={1} />
+                        <Line
+                          type="monotone"
+                          dataKey="sigma"
+                          stroke={EDITORIAL_CHART_COLORS.series2}
+                          strokeWidth={2.5}
+                          dot={false}
+                          activeDot={{ r: 4 }}
+                          connectNulls={false}
+                          isAnimationActive={false}
+                        />
+                        <Tooltip
+                          content={
+                            <EditorialChartTooltip
+                              dateFormatter={(d) => `${formatEditorialMonthYearBg(d)} г.`}
+                              seriesConfig={[
+                                {
+                                  dataKey: 'sigma',
+                                  label: 'Стандартно отклонение (σ_t)',
+                                  color: EDITORIAL_CHART_COLORS.series2,
+                                  decimals: 3,
+                                  unit: ' п.п.',
+                                },
+                              ]}
+                              extraFooter={(row) =>
+                                viewMode === 'absolute' && typeof row.cv === 'number'
+                                  ? `Коефициент на вариация (CV): ${formatDecimal(row.cv, 1)}%`
+                                  : null
+                              }
+                            />
+                          }
+                        />
+                      </LineChart>
+                    )}
+                  </EditorialChartBox>
+                </ChartPanel>
+              );
+            })()}
+
+            {convergenceChartType === 'zscores' && (() => {
+              const zSeries = finalSigmaHistory
+                .filter((h) => h.bgZ !== null)
+                .map((item) => ({ ...item, ts: new Date(item.date).getTime() }))
+                .filter((r) => Number.isFinite(r.ts));
+              const zVals = zSeries.map((r) => r.bgZ as number);
+              const zAxis = computeEvenYAxis(
+                Math.min(-2, ...(zVals.length > 0 ? zVals : [0])),
+                Math.max(2, ...(zVals.length > 0 ? zVals : [0])),
+                { includeZero: true, candidateSteps: [1, 2] }
+              );
+              const zTsTicks = getCalendarTicks(zSeries, convergenceTimeRange)
+                .map((d) => new Date(d).getTime())
+                .filter((t) => Number.isFinite(t));
+
+              return (
+                <ChartPanel
+                  ariaLabel="Исторически Z-score"
+                  title={`Исторически Z-score на ${getCountryNameBg(bgCode)}`}
+                  legendSlot={
+                    <div
+                      style={{
+                        display: 'inline-flex',
+                        flexWrap: 'wrap',
+                        alignItems: 'center',
+                        gap: '8px 16px',
+                        fontSize: '12px',
+                        color: 'var(--le-text-secondary)',
+                      }}
+                    >
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                        <span
+                          aria-hidden="true"
+                          style={{ width: '16px', height: '3px', background: EDITORIAL_CHART_COLORS.series1 }}
+                        />
+                        <span>Z-score ({bgCode})</span>
+                      </span>
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                        <span
+                          aria-hidden="true"
+                          style={{ width: '16px', height: 0, borderTop: '1px dashed var(--le-rule)' }}
+                        />
+                        <span>Граници ±1σ, ±2σ</span>
+                      </span>
+                    </div>
+                  }
+                  captionLeft={
+                    zSeries.length > 0
+                      ? `Данни от ${formatEditorialMonthYearBg(zSeries[0].date).toLowerCase()} г. · ${getCountryNameBg(bgCode)} не участва в μ и σ`
+                      : ''
+                  }
+                  sourceRight="Източник: ECB Data Portal и БНБ"
+                >
+                  <EditorialChartBox height={340}>
+                    {(chartWidth, chartHeight) => (
+                      <LineChart
+                        width={chartWidth}
+                        height={chartHeight}
+                        data={zSeries}
+                        margin={{ top: 10, right: 14, left: 4, bottom: 6 }}
+                      >
+                        <CartesianGrid {...EDITORIAL_GRID_PROPS} />
+                        <XAxis
+                          dataKey="ts"
+                          type="number"
+                          scale="time"
+                          domain={['dataMin', 'dataMax']}
+                          ticks={zTsTicks}
+                          tick={EDITORIAL_AXIS_TICK_STYLE}
+                          tickFormatter={(val) => formatConvTsTick(Number(val), convergenceTimeRange)}
+                          tickLine={false}
+                          axisLine={false}
+                          dy={8}
+                          minTickGap={36}
+                        />
+                        <YAxis
+                          domain={zAxis.yDomain}
+                          ticks={zAxis.yTicks}
+                          tick={EDITORIAL_AXIS_TICK_STYLE}
+                          tickFormatter={(val) => formatSignedDecimal(Number(val), 1)}
+                          tickLine={false}
+                          axisLine={false}
+                          width={48}
+                        />
+                        <ReferenceLine y={0} stroke={EDITORIAL_CHART_COLORS.zeroLine} strokeWidth={1.2} />
+                        <ReferenceLine y={1} stroke="var(--le-rule)" strokeDasharray="4 4" />
+                        <ReferenceLine y={-1} stroke="var(--le-rule)" strokeDasharray="4 4" />
+                        <ReferenceLine y={2} stroke="var(--le-rule)" strokeDasharray="4 4" />
+                        <ReferenceLine y={-2} stroke="var(--le-rule)" strokeDasharray="4 4" />
+                        <Line
+                          type="monotone"
+                          dataKey="bgZ"
+                          stroke={EDITORIAL_CHART_COLORS.series1}
+                          strokeWidth={2.5}
+                          dot={false}
+                          activeDot={{ r: 4 }}
+                          connectNulls={false}
+                          isAnimationActive={false}
+                        />
+                        <Tooltip
+                          content={
+                            <EditorialChartTooltip
+                              dateFormatter={(d) => `${formatEditorialMonthYearBg(d)} г.`}
+                              seriesConfig={[
+                                {
+                                  dataKey: 'bgZ',
+                                  label: `Z-score (${bgCode})`,
+                                  color: EDITORIAL_CHART_COLORS.series1,
+                                  decimals: 2,
+                                  unit: '',
+                                },
+                              ]}
+                            />
+                          }
+                        />
+                      </LineChart>
+                    )}
+                  </EditorialChartBox>
+                </ChartPanel>
+              );
+            })()}
           </div>
         )}
 
