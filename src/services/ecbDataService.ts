@@ -25,7 +25,7 @@ const safeRows = (docSnap: any): any[] => {
   return Array.isArray(data?.rows) ? data.rows : (Array.isArray(data?.data) ? data.data : []);
 };
 
-const CURRENT_SCHEMA_VER = 'v6_hp_volumes';
+const CURRENT_SCHEMA_VER = 'v7_dep_stocks_rates';
 
 /**
  * Intelligently fetches and transforms master data from the user's Firestore 'ecb_indicators'
@@ -133,6 +133,9 @@ export async function fetchMasterEcbData(forceRefresh = false): Promise<MasterEc
     e1mSnap, e3mSnap, e6mSnap, e1ySnap, estrSnap,
     // Deposits
     depTotalSnap, dep1ySnap, dep2ySnap, depOver2ySnap, depGrowthSnap,
+    depOvernightRateSnap, depNoticeRateSnap,
+    depBaseStockSnap, depTermStockTotalSnap, depTermStockUpTo1ySnap,
+    depTermStock1_2ySnap, depTermStockOver2ySnap, depOvernightStockSnap, depNoticeStockSnap,
     // Mortgage
     hpFloatSnap, hp1_5Snap, hp5_10Snap, hpOver10Snap, aprcSnap, cobSnap, hpNewBusSnap,
     // Mortgage Volumes
@@ -151,6 +154,15 @@ export async function fetchMasterEcbData(forceRefresh = false): Promise<MasterEc
     getDoc(doc(db, 'ecb_indicators', 'Deposits Rate 1-2Y')),
     getDoc(doc(db, 'ecb_indicators', 'Deposits Rate over 2Y')),
     getDoc(doc(db, 'ecb_indicators', 'Deposits Growth Rate YoY')),
+    getDoc(doc(db, 'ecb_indicators', 'Deposits Overnight Rate')),
+    getDoc(doc(db, 'ecb_indicators', 'Dep Notice Rate Total')),
+    getDoc(doc(db, 'ecb_indicators', 'Dep Base Stock')),
+    getDoc(doc(db, 'ecb_indicators', 'Dep Term Stock Total')),
+    getDoc(doc(db, 'ecb_indicators', 'Dep Term Stock up to 1Y')),
+    getDoc(doc(db, 'ecb_indicators', 'Dep Term Stock 1-2Y')),
+    getDoc(doc(db, 'ecb_indicators', 'Dep Term Stock over 2Y')),
+    getDoc(doc(db, 'ecb_indicators', 'Deposits Overnight Outstanding')),
+    getDoc(doc(db, 'ecb_indicators', 'Dep Notice Stock Total')),
     getDoc(doc(db, 'ecb_indicators', 'HP Floating up to 1Y')),
     getDoc(doc(db, 'ecb_indicators', 'HP IRF 1-5Y')),
     getDoc(doc(db, 'ecb_indicators', 'HP IRF 5-10Y')),
@@ -298,6 +310,15 @@ export async function fetchMasterEcbData(forceRefresh = false): Promise<MasterEc
   addDepSeries(safeRows(dep2ySnap), 'over1y');
   addDepSeries(safeRows(depOver2ySnap), 'over2y');
   addDepSeries(safeRows(depGrowthSnap), 'growth');
+  addDepSeries(safeRows(depOvernightRateSnap), 'overnight');
+  addDepSeries(safeRows(depNoticeRateSnap), 'savings');
+  addDepSeries(safeRows(depBaseStockSnap), 'volume_total');
+  addDepSeries(safeRows(depTermStockTotalSnap), 'volume_term_total');
+  addDepSeries(safeRows(depTermStockUpTo1ySnap), 'volume_upTo1y');
+  addDepSeries(safeRows(depTermStock1_2ySnap), 'volume_over1y');
+  addDepSeries(safeRows(depTermStockOver2ySnap), 'volume_over2y');
+  addDepSeries(safeRows(depOvernightStockSnap), 'volume_overnight');
+  addDepSeries(safeRows(depNoticeStockSnap), 'volume_savings');
 
   const depositRates = Object.keys(depMap).sort().map((d) => ({
     ...depMap[d],

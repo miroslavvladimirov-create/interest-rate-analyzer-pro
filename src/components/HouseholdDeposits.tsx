@@ -138,13 +138,22 @@ export default function HouseholdDeposits({
   // Table collapse state (collapsed by default)
   const [isTableExpanded, setIsTableExpanded] = useState<boolean>(false);
 
-  // Rate / Volume metric dropdown selection
-  const [selectedRateMetric, setSelectedRateMetric] = useState<string>('upTo1y');
+  // Volume metric selection
   const [selectedVolumeMetric, setSelectedVolumeMetric] = useState<string>('volume_total');
+
+  const [selectedCategory, setSelectedCategory] = useState<string>('term');
+
+  // Filter states for LineChart
+  const [showComposite, setShowComposite] = useState<boolean>(true);
+  const [showUpTo1y, setShowUpTo1y] = useState<boolean>(true);
+  const [showOver1y, setShowOver1y] = useState<boolean>(true);
+  const [showOver2y, setShowOver2y] = useState<boolean>(true);
+  const [showOvernight, setShowOvernight] = useState<boolean>(true);
+  const [showSavings, setShowSavings] = useState<boolean>(true);
+  const [timeframe, setTimeframe] = useState<string>('all'); // 'all', '3y', '1y'
 
   const handleRateMetricChange = (metric: string) => {
     if (activeSubTab === 'rates') {
-      setSelectedRateMetric(metric);
       if (metric === 'upTo1y' || metric === 'over1y' || metric === 'over2y') {
         setSelectedMaturity(metric as DepositMaturityKey);
         if (metric === 'upTo1y') setShowUpTo1y(true);
@@ -152,6 +161,10 @@ export default function HouseholdDeposits({
         if (metric === 'over2y') setShowOver2y(true);
       } else if (metric === 'composite') {
         setShowComposite(true);
+      } else if (metric === 'overnight') {
+        setShowOvernight(true);
+      } else if (metric === 'savings') {
+        setShowSavings(true);
       } else if (metric === 'all') {
         setShowComposite(true);
         setShowUpTo1y(true);
@@ -163,15 +176,16 @@ export default function HouseholdDeposits({
     }
   };
 
+  const activeRateFieldBase = useMemo(() => {
+    if (selectedCategory === 'overnight') return 'overnight';
+    if (selectedCategory === 'savings') return 'savings';
+    if (selectedCategory === 'composite') return 'composite';
+    return selectedMaturity;
+  }, [selectedCategory, selectedMaturity]);
 
-  const displayData = ratesData && ratesData.length > 0 ? ratesData : mockDepositHistory;
-
-  // Filter states for LineChart
-  const [showComposite, setShowComposite] = useState<boolean>(true);
-  const [showUpTo1y, setShowUpTo1y] = useState<boolean>(true);
-  const [showOver1y, setShowOver1y] = useState<boolean>(true);
-  const [showOver2y, setShowOver2y] = useState<boolean>(true);
-  const [timeframe, setTimeframe] = useState<string>('all'); // 'all', '3y', '1y'
+  const ratesDisplayData = ratesData && ratesData.length > 0 ? ratesData : mockDepositHistory;
+  const volumeDisplayData = ratesData && ratesData.length > 0 ? ratesData : [];
+  const displayData = activeSubTab === 'rates' ? ratesDisplayData : volumeDisplayData;
 
   useEffect(() => {
     if (ratesData && ratesData.length > 0) {
@@ -233,17 +247,27 @@ export default function HouseholdDeposits({
     const u1 = getValueForCountry(row, 'upTo1y', country);
     const o1 = getValueForCountry(row, 'over1y', country);
     const o2 = getValueForCountry(row, 'over2y', country);
-    const vol = row[`volume_total_${country}`] ?? row[`volume_upTo1y_${country}`];
+    const ovn = getValueForCountry(row, 'overnight', country);
+    const sav = getValueForCountry(row, 'savings', country);
+    const volTotal = getVolumeForCountry(row, 'volume_total', country);
+    const volTerm = getVolumeForCountry(row, 'volume_term_total', country);
+    const volOvn = getVolumeForCountry(row, 'volume_overnight', country);
+    const volSav = getVolumeForCountry(row, 'volume_savings', country);
+    const volU1 = getVolumeForCountry(row, 'volume_upTo1y', country);
 
     if (activeSubTab === 'rates') {
       return (typeof comp === 'number' && !isNaN(comp) && comp > 0) ||
              (typeof u1 === 'number' && !isNaN(u1) && u1 > 0) ||
              (typeof o1 === 'number' && !isNaN(o1) && o1 > 0) ||
-             (typeof o2 === 'number' && !isNaN(o2) && o2 > 0);
+             (typeof o2 === 'number' && !isNaN(o2) && o2 > 0) ||
+             (typeof ovn === 'number' && !isNaN(ovn) && ovn > 0) ||
+             (typeof sav === 'number' && !isNaN(sav) && sav > 0);
     } else {
-      return (typeof vol === 'number' && !isNaN(vol) && vol > 0) ||
-             (typeof comp === 'number' && !isNaN(comp) && comp > 0) ||
-             (typeof u1 === 'number' && !isNaN(u1) && u1 > 0);
+      return (typeof volTotal === 'number' && !isNaN(volTotal) && volTotal > 0) ||
+             (typeof volTerm === 'number' && !isNaN(volTerm) && volTerm > 0) ||
+             (typeof volOvn === 'number' && !isNaN(volOvn) && volOvn > 0) ||
+             (typeof volSav === 'number' && !isNaN(volSav) && volSav > 0) ||
+             (typeof volU1 === 'number' && !isNaN(volU1) && volU1 > 0);
     }
   };
 
@@ -289,15 +313,13 @@ export default function HouseholdDeposits({
     return idx > 0 ? countryData[idx - 1] : null;
   }, [countryData, activeRow]);
 
-  // Year ago row for YoY calculations
+  // Exact calendar year-ago row (no fallback to unrelated older records)
   const prevYearRow = useMemo(() => {
-    if (!activeRow) return null;
-    const activeTime = new Date(activeRow.date).getTime();
-    for (let i = countryData.length - 1; i >= 0; i--) {
-      const diffDays = (activeTime - new Date(countryData[i].date).getTime()) / (1000 * 60 * 60 * 24);
-      if (diffDays >= 330 && diffDays <= 400) return countryData[i];
-    }
-    return countryData.length > 4 ? countryData[Math.max(0, countryData.length - 5)] : null;
+    if (!activeRow || !activeRow.date) return null;
+    const parts = String(activeRow.date).split('-');
+    if (parts.length < 2) return null;
+    const targetYm = `${Number(parts[0]) - 1}-${parts[1]}`;
+    return countryData.find((d: any) => typeof d?.date === 'string' && d.date.slice(0, 7) === targetYm) || null;
   }, [countryData, activeRow]);
 
   // KPI Calculations (Rates)
@@ -317,32 +339,36 @@ export default function HouseholdDeposits({
     return getValueForCountry(prevRow, 'upTo1y', selectedCountry);
   }, [prevRow, selectedCountry]);
 
-  const currentMaturityRate = useMemo(() => {
-    return getValueForCountry(activeRow, selectedMaturity, selectedCountry);
-  }, [activeRow, selectedCountry, selectedMaturity]);
+  const currentActiveRate = useMemo(() => {
+    return getValueForCountry(activeRow, activeRateFieldBase, selectedCountry);
+  }, [activeRow, activeRateFieldBase, selectedCountry]);
+
+  const prevActiveRate = useMemo(() => {
+    return getValueForCountry(prevRow, activeRateFieldBase, selectedCountry);
+  }, [prevRow, activeRateFieldBase, selectedCountry]);
 
   // Euro Area reference rate for spread calculation
   const currentU2Rate = useMemo(() => {
-    return getValueForCountry(activeRow, selectedMaturity, 'U2');
-  }, [activeRow, selectedMaturity]);
+    return getValueForCountry(activeRow, activeRateFieldBase, 'U2');
+  }, [activeRow, activeRateFieldBase]);
 
-  const spreadVsEuroArea = (currentMaturityRate !== null && currentU2Rate !== null)
-    ? currentMaturityRate - currentU2Rate
+  const spreadVsEuroArea = (currentActiveRate !== null && currentU2Rate !== null)
+    ? currentActiveRate - currentU2Rate
     : null;
   const spreadVsEuroAreaBps = spreadVsEuroArea !== null ? Math.round(spreadVsEuroArea * 100) : null;
 
-  // KPI Calculations (Volumes)
+  // KPI Calculations (Volumes — strictly from real BSI stock series, never mockDepositHistory)
   const currentVolumeTotal = useMemo(() => {
-    return getVolumeForCountry(activeRow, 'volume_total', selectedCountry);
-  }, [activeRow, selectedCountry]);
+    return getVolumeForCountry(activeRow, selectedVolumeMetric, selectedCountry);
+  }, [activeRow, selectedVolumeMetric, selectedCountry]);
 
   const prevVolumeTotal = useMemo(() => {
-    return getVolumeForCountry(prevRow, 'volume_total', selectedCountry);
-  }, [prevRow, selectedCountry]);
+    return getVolumeForCountry(prevRow, selectedVolumeMetric, selectedCountry);
+  }, [prevRow, selectedVolumeMetric, selectedCountry]);
 
   const prevYearVolumeTotal = useMemo(() => {
-    return getVolumeForCountry(prevYearRow, 'volume_total', selectedCountry);
-  }, [prevYearRow, selectedCountry]);
+    return getVolumeForCountry(prevYearRow, selectedVolumeMetric, selectedCountry);
+  }, [prevYearRow, selectedVolumeMetric, selectedCountry]);
 
   const volumeMoM = (currentVolumeTotal !== null && prevVolumeTotal !== null && prevVolumeTotal > 0)
     ? ((currentVolumeTotal - prevVolumeTotal) / prevVolumeTotal) * 100
@@ -351,12 +377,16 @@ export default function HouseholdDeposits({
     ? ((currentVolumeTotal - prevYearVolumeTotal) / prevYearVolumeTotal) * 100
     : null;
 
-  const currentVolumeUpTo1y = useMemo(() => {
-    return getVolumeForCountry(activeRow, 'volume_upTo1y', selectedCountry);
+  const currentBaseStock = useMemo(() => {
+    return getVolumeForCountry(activeRow, 'volume_total', selectedCountry);
   }, [activeRow, selectedCountry]);
 
-  const termShare = (currentVolumeTotal !== null && currentVolumeTotal > 0 && currentVolumeUpTo1y !== null)
-    ? (currentVolumeUpTo1y / currentVolumeTotal) * 100
+  const currentTermStockTotal = useMemo(() => {
+    return getVolumeForCountry(activeRow, 'volume_term_total', selectedCountry);
+  }, [activeRow, selectedCountry]);
+
+  const termShare = (currentBaseStock !== null && currentBaseStock > 0 && currentTermStockTotal !== null)
+    ? (currentTermStockTotal / currentBaseStock) * 100
     : null;
 
   // Filter data based on selected timeframe with dynamic country scaling
@@ -403,7 +433,9 @@ export default function HouseholdDeposits({
       const upTo1y = getValueForCountry(row, 'upTo1y', selectedCountry);
       const over1y = getValueForCountry(row, 'over1y', selectedCountry);
       const over2y = getValueForCountry(row, 'over2y', selectedCountry);
-      const volume = getVolumeForCountry(row, 'volume_total', selectedCountry);
+      const overnight = getValueForCountry(row, 'overnight', selectedCountry);
+      const savings = getValueForCountry(row, 'savings', selectedCountry);
+      const volume = getVolumeForCountry(row, selectedVolumeMetric, selectedCountry);
 
       return {
         ...row,
@@ -411,10 +443,12 @@ export default function HouseholdDeposits({
         chartUpTo1y: upTo1y,
         chartOver1y: over1y,
         chartOver2y: over2y,
+        chartOvernight: overnight,
+        chartSavings: savings,
         chartVolume: volume
       };
     });
-  }, [filteredData, selectedCountry]);
+  }, [filteredData, selectedCountry, selectedVolumeMetric]);
 
   // Cross-sectional Eurozone Benchmark Data (no cross-country / offset fabrication)
   const euCrossSectionData = useMemo(() => {
@@ -423,17 +457,9 @@ export default function HouseholdDeposits({
     const list = COUNTRIES_LIST.map(c => {
       let val: number | null = null;
       if (activeSubTab === 'rates') {
-        const metricKey = selectedRateMetric === 'composite' ? 'composite'
-          : selectedRateMetric === 'over1y' ? 'over1y'
-          : selectedRateMetric === 'over2y' ? 'over2y'
-          : 'upTo1y';
-        val = getValueForCountry(activeRow, metricKey, c.code);
+        val = getValueForCountry(activeRow, activeRateFieldBase, c.code);
       } else {
-        const volKey = selectedVolumeMetric === 'volume_upTo1y' ? 'volume_upTo1y'
-          : selectedVolumeMetric === 'volume_over1y' ? 'volume_over1y'
-          : selectedVolumeMetric === 'volume_over2y' ? 'volume_over2y'
-          : 'volume_total';
-        val = getVolumeForCountry(activeRow, volKey, c.code);
+        val = getVolumeForCountry(activeRow, selectedVolumeMetric, c.code);
       }
 
       return {
@@ -447,11 +473,10 @@ export default function HouseholdDeposits({
     const withoutValues = list.filter(item => item.value === null || isNaN(item.value));
     withValues.sort((a, b) => (a.value ?? 0) - (b.value ?? 0));
     return [...withValues, ...withoutValues];
-  }, [activeRow, activeSubTab, selectedRateMetric, selectedVolumeMetric]);
+  }, [activeRow, activeSubTab, activeRateFieldBase, selectedVolumeMetric]);
 
 
   const [comparedCountry, setComparedCountry] = useState<string | null>(null);
-  const [selectedCategory, setSelectedCategory] = useState<string>('term');
 
   const tier1Options: SegmentOption[] = useMemo(() => [
     { id: 'term', label: 'Срочни' },
@@ -468,26 +493,38 @@ export default function HouseholdDeposits({
 
   const handleCategoryChange = (catId: string) => {
     setSelectedCategory(catId);
+    if (activeSubTab === 'volumes') {
+      const volMetric =
+        catId === 'term'
+          ? 'volume_term_total'
+          : catId === 'overnight'
+            ? 'volume_overnight'
+            : catId === 'savings'
+              ? 'volume_savings'
+              : 'volume_total';
+      setSelectedVolumeMetric(volMetric);
+      return;
+    }
     if (catId === 'term') {
       handleRateMetricChange(selectedMaturity);
     } else if (catId === 'composite') {
       handleRateMetricChange('composite');
-    } else {
-      handleRateMetricChange('upTo1y');
+    } else if (catId === 'overnight') {
+      handleRateMetricChange('overnight');
+    } else if (catId === 'savings') {
+      handleRateMetricChange('savings');
     }
   };
 
   const handleMaturityChange = (mat: DepositMaturityKey) => {
     setSelectedMaturity(mat);
-    setSelectedRateMetric(mat);
   };
 
   const countriesWithCurrentValues: CountryItem[] = useMemo(() => {
     return COUNTRIES_LIST.map(c => {
       let val: number | null = null;
       if (activeSubTab === 'rates') {
-        const metricKey = selectedRateMetric === 'composite' ? 'composite' : selectedMaturity;
-        val = getValueForCountry(activeRow, metricKey, c.code);
+        val = getValueForCountry(activeRow, activeRateFieldBase, c.code);
       } else {
         val = getVolumeForCountry(activeRow, selectedVolumeMetric, c.code);
       }
@@ -498,7 +535,7 @@ export default function HouseholdDeposits({
         formattedValue: val !== null ? (activeSubTab === 'rates' ? `${val.toFixed(2)}%` : `${val.toFixed(0)} млн. €`) : '—'
       };
     });
-  }, [activeRow, selectedRateMetric, selectedMaturity, activeSubTab, selectedVolumeMetric]);
+  }, [activeRow, activeRateFieldBase, activeSubTab, selectedVolumeMetric]);
 
   const rankedEuEntries = useMemo(() => {
     return euCrossSectionData.filter(item => item.code !== 'U2' && item.value !== null && !isNaN(item.value));
@@ -532,7 +569,6 @@ export default function HouseholdDeposits({
     setComparedCountry(null);
     setSelectedCategory('term');
     setSelectedMaturity('upTo1y');
-    setSelectedRateMetric('upTo1y');
     if (availableDates.length > 0) {
       setSelectedDate(availableDates[availableDates.length - 1]);
     }
@@ -655,15 +691,33 @@ export default function HouseholdDeposits({
             onAskAi={onAskAi}
           />
           <ModernKpiCard
-            label="СРОЧНИ ДЕПОЗИТИ (ДО 1 Г.)"
-            value={typeof currentUpTo1y === 'number' ? `${currentUpTo1y.toFixed(2)}%` : '--%'}
-            diff={(currentUpTo1y !== null && prevUpTo1y !== null) ? `${(currentUpTo1y - prevUpTo1y) >= 0 ? '+' : ''}${(currentUpTo1y - prevUpTo1y).toFixed(2)} п.п.` : undefined}
-            diffType={(currentUpTo1y !== null && prevUpTo1y !== null) ? ((currentUpTo1y - prevUpTo1y) >= 0 ? 'up' : 'down') : undefined}
+            label={
+              selectedCategory === 'overnight'
+                ? 'ОВЪРНАЙТ ДЕПОЗИТИ'
+                : selectedCategory === 'savings'
+                  ? 'СПЕСТОВНИ ДЕПОЗИТИ'
+                  : 'СРОЧНИ ДЕПОЗИТИ (ДО 1 Г.)'
+            }
+            value={
+              selectedCategory === 'overnight' || selectedCategory === 'savings'
+                ? (typeof currentActiveRate === 'number' ? `${currentActiveRate.toFixed(2)}%` : '—')
+                : (typeof currentUpTo1y === 'number' ? `${currentUpTo1y.toFixed(2)}%` : '—')
+            }
+            diff={
+              selectedCategory === 'overnight' || selectedCategory === 'savings'
+                ? ((currentActiveRate !== null && prevActiveRate !== null) ? `${(currentActiveRate - prevActiveRate) >= 0 ? '+' : ''}${(currentActiveRate - prevActiveRate).toFixed(2)} п.п.` : undefined)
+                : ((currentUpTo1y !== null && prevUpTo1y !== null) ? `${(currentUpTo1y - prevUpTo1y) >= 0 ? '+' : ''}${(currentUpTo1y - prevUpTo1y).toFixed(2)} п.п.` : undefined)
+            }
+            diffType={
+              selectedCategory === 'overnight' || selectedCategory === 'savings'
+                ? ((currentActiveRate !== null && prevActiveRate !== null) ? ((currentActiveRate - prevActiveRate) >= 0 ? 'up' : 'down') : undefined)
+                : ((currentUpTo1y !== null && prevUpTo1y !== null) ? ((currentUpTo1y - prevUpTo1y) >= 0 ? 'up' : 'down') : undefined)
+            }
             diffLabel="MoM"
             context="Основен договорен сегмент на пазара"
             theme="green"
-            infoTitle="Срочни депозити до 1 година"
-            infoDefinition="Средният договорен лихвен процент по нови депозити на домакинства с матуритет до 1 година."
+            infoTitle="Избран депозитен сегмент"
+            infoDefinition="Средният договорен лихвен процент по избрания депозитен сегмент."
             onAskAi={onAskAi}
           />
           <ModernKpiCard
@@ -867,7 +921,33 @@ export default function HouseholdDeposits({
                         connectNulls={false}
                       />
                     )}
-                    {showUpTo1y && (
+                    {selectedCategory === 'overnight' && showOvernight && (
+                      <Line 
+                        type="monotone" 
+                        dataKey="chartOvernight" 
+                        name="Овърнайт" 
+                        stroke="#22c55e" 
+                        strokeWidth={2.5} 
+                        dot={false}
+                        activeDot={{ r: 5, strokeWidth: 0 }}
+                        isAnimationActive={false}
+                        connectNulls={false}
+                      />
+                    )}
+                    {selectedCategory === 'savings' && showSavings && (
+                      <Line 
+                        type="monotone" 
+                        dataKey="chartSavings" 
+                        name="Спестовни" 
+                        stroke="#22c55e" 
+                        strokeWidth={2.5} 
+                        dot={false}
+                        activeDot={{ r: 5, strokeWidth: 0 }}
+                        isAnimationActive={false}
+                        connectNulls={false}
+                      />
+                    )}
+                    {(selectedCategory === 'term' || selectedCategory === 'composite') && showUpTo1y && (
                       <Line 
                         type="monotone" 
                         dataKey="chartUpTo1y" 
@@ -880,7 +960,7 @@ export default function HouseholdDeposits({
                         connectNulls={false}
                       />
                     )}
-                    {showOver1y && (
+                    {(selectedCategory === 'term' || selectedCategory === 'composite') && showOver1y && (
                       <Line 
                         type="monotone" 
                         dataKey="chartOver1y" 
@@ -893,7 +973,7 @@ export default function HouseholdDeposits({
                         connectNulls={false}
                       />
                     )}
-                    {showOver2y && (
+                    {(selectedCategory === 'term' || selectedCategory === 'composite') && showOver2y && (
                       <Line 
                         type="monotone" 
                         dataKey="chartOver2y" 
