@@ -5,9 +5,12 @@ import SegmentedControl from './editorial/SegmentedControl';
 import RankList from './editorial/RankList';
 import EditorialCountrySelect, { type EditorialCountryItem } from './editorial/EditorialCountrySelect';
 import PeriodPills from './editorial/PeriodPills';
+import { FigureRow, FigureCell } from './editorial/FigureRow';
+import DeltaText from './editorial/DeltaText';
 import {
   formatDecimal,
   formatSignedDecimal,
+  formatPercent,
   formatMonthYearBg as formatEditorialMonthYearBg,
 } from '../utils/formatDisplay';
 import { LineChart, Line, BarChart, Bar, Cell, ReferenceLine, LabelList, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from 'recharts';
@@ -1777,18 +1780,14 @@ export default function QuantitativeAnalysis({
     const absMa12Spread = Math.abs(avg12Spread);
     const spreadRatio = (sigmaBar12 !== null && sigmaBar12 > 0) ? absMa12Spread / sigmaBar12 : null;
     let spreadLevelCategory = 'Няма данни';
-    let spreadLevelBadgeColor = 'bg-gray-800/50 text-gray-300 border border-gray-700/40';
 
     if (spreadRatio !== null) {
       if (spreadRatio < 1.0) {
         spreadLevelCategory = 'Близо до центъра';
-        spreadLevelBadgeColor = 'bg-emerald-950/50 text-emerald-400 border border-emerald-800/40';
       } else if (spreadRatio < 2.0) {
         spreadLevelCategory = 'Умерено отклонение';
-        spreadLevelBadgeColor = 'bg-amber-950/50 text-amber-400 border border-amber-800/40';
       } else {
         spreadLevelCategory = 'Силно отклонение';
-        spreadLevelBadgeColor = 'bg-rose-950/50 text-rose-400 border border-rose-800/40';
       }
     }
 
@@ -1923,6 +1922,8 @@ export default function QuantitativeAnalysis({
     const maxAbsZItem = ezCountryAnalysisList.length > 0 
       ? [...ezCountryAnalysisList].sort((a, b) => b.absZ - a.absZ)[0] 
       : null;
+    void maxAbsZ;
+    void maxAbsZItem;
 
     const deltaAbsZ = (has12mZ && bgAnalysisItem) ? Math.abs(currentZ) - Math.abs(z12Ago) : null;
 
@@ -2325,123 +2326,120 @@ export default function QuantitativeAnalysis({
           )}
         </section>
 
-        {/* Stats Grid */}
-        {viewMode === 'absolute' ? (
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div className="bg-[#0d131f] border border-[#13b15b]/20 hover:border-[#13b15b]/50 rounded-xl p-4 sm:p-5 shadow-[0_4px_20px_-2px_rgba(19,177,91,0.05)] transition-all duration-300 flex flex-col items-center justify-center text-center">
-              <span className="text-xs text-gray-300 font-bold uppercase tracking-wider block mb-2 w-full text-center">Текущ лихвен спред</span>
-              <div className="flex flex-wrap items-center justify-center gap-4 w-full mb-1">
-                <div className="flex flex-col items-center">
-                  <span className="text-[10px] uppercase font-bold text-gray-400">Спрямо U2 (ЕЦБ)</span>
-                  <span className="text-xl font-extrabold text-white">
-                    {currentSpread !== null ? (currentSpread > 0 ? `+${currentSpread.toFixed(2)}` : currentSpread.toFixed(2)) : '—'} пр.п.
-                  </span>
-                  <span className="text-[10px] text-gray-400">U2 = {targetEzRate !== null ? `${targetEzRate.toFixed(2)}%` : '—'}</span>
-                </div>
-                <div className="w-px h-8 bg-white/10 hidden sm:block" />
-                <div className="flex flex-col items-center">
-                  <span className="text-[10px] uppercase font-bold text-emerald-400">Спрямо ЕЗ без {bgCode}</span>
-                  <span className="text-xl font-extrabold text-[#13b15b]">
-                    {targetBgRate !== null && ezMean !== null ? ((targetBgRate - ezMean) > 0 ? `+${(targetBgRate - ezMean).toFixed(2)}` : (targetBgRate - ezMean).toFixed(2)) : '—'} пр.п.
-                  </span>
-                  <span className="text-[10px] text-gray-400">μ = {ezMean !== null ? `${ezMean.toFixed(2)}%` : '—'}</span>
-                </div>
-              </div>
-              <p className="text-[10px] text-gray-400 mt-2 w-full text-center leading-tight">
-                * Агрегатът U2 съдържа и самата {bgCode} (претеглена по обеми); „ЕЗ без {bgCode}“ е непретеглено средно на останалите {ezCount} държави.
-              </p>
-            </div>
+        <FigureRow ariaLabel="Ключови показатели за конвергенция">
+          <FigureCell
+            label={viewMode === 'absolute' ? 'Среден 12 м. спред' : 'Среден 12 м. матуритетен спред'}
+            swatchColor="var(--le-series-1)"
+            value={formatSignedDecimal(viewMode === 'absolute' ? avg12Spread : avg12TpSpread, 2)}
+            unit=" п.п."
+            delta={
+              <span
+                style={{
+                  fontSize: '13px',
+                  fontWeight: 600,
+                  color: 'var(--le-text-secondary)',
+                }}
+              >
+                {viewMode === 'absolute' ? trend : tpTrend}
+              </span>
+            }
+            description={
+              viewMode === 'absolute'
+                ? `Текущ: ${currentSpread !== null ? formatSignedDecimal(currentSpread, 2) : '—'} п.п. спрямо U2 (${targetEzRate !== null ? formatPercent(targetEzRate, 2) : '—'}) · |спред| ${formatDecimal(absMa12Spread, 2)} срещу ${formatDecimal(Math.abs(avgSpreadPrev), 2)} преди 12 м.`
+                : `Текущ: ${formatSignedDecimal(tpDifference, 2)} п.п. спрямо U2 · |спред| ${formatDecimal(Math.abs(avg12TpSpread), 2)} срещу ${formatDecimal(Math.abs(avgTpSpreadPrev), 2)} преди 12 м.`
+            }
+          />
 
-            <div className="bg-[#0d131f] border border-[#13b15b]/20 hover:border-[#13b15b]/50 rounded-xl p-5 shadow-[0_4px_20px_-2px_rgba(19,177,91,0.05)] transition-all duration-300 flex flex-col items-center justify-center text-center">
-              <span className="text-xs text-gray-300 font-bold uppercase tracking-wider block mb-2 w-full text-center">Среден 12М спред</span>
-              <div className="flex items-center justify-center gap-2 w-full mb-1">
-                <span className="text-2xl font-extrabold text-[#13b15b]">
-                  {avg12Spread > 0 ? `+${avg12Spread.toFixed(2)}` : avg12Spread.toFixed(2)} пр.п.
-                </span>
-              </div>
-              <p className="text-xs text-gray-400 mt-2 w-full text-center">
-                Средна стойност на спреда за последните 12 месеца
-              </p>
-            </div>
+          <FigureCell
+            label="Ниво спрямо дисперсията"
+            swatchColor="var(--le-series-neutral)"
+            value={spreadLevelCategory}
+            valueStyle={{ fontSize: 'clamp(20px, 2.5vw, 26px)', lineHeight: 1.2 }}
+            delta={
+              <span
+                className="le-mono"
+                style={{
+                  fontFamily: 'var(--le-font-mono)',
+                  fontSize: '12px',
+                  color: 'var(--le-text-secondary)',
+                }}
+              >
+                |спред| / σ̄12 = {formatDecimal(absMa12Spread, 2)} /{' '}
+                {sigmaBar12 !== null ? formatDecimal(sigmaBar12, 2) : '—'} ={' '}
+                {spreadRatio !== null ? formatDecimal(spreadRatio, 2) : '—'}
+              </span>
+            }
+            description={
+              viewMode === 'absolute'
+                ? `Коефициент на вариация (CV): ${formatDecimal(ezCV, 1)}%`
+                : `${negTpCount} от ${ezCount} държави с отрицателен спред`
+            }
+          />
 
-            <div className="bg-[#0d131f] border border-[#13b15b]/20 hover:border-[#13b15b]/50 rounded-xl p-5 shadow-[0_4px_20px_-2px_rgba(19,177,91,0.05)] transition-all duration-300 flex flex-col items-center justify-center text-center">
-              <span className="text-xs text-gray-300 font-bold uppercase tracking-wider block mb-2 w-full text-center">Тенденция (12М средна)</span>
-              <div className="flex flex-col items-center justify-center gap-1.5 w-full mb-1">
-                <span className={`text-xs md:text-sm font-extrabold px-3 py-1 rounded-full ${
-                  trend === 'Конвергенция'
-                    ? 'bg-emerald-950/50 text-emerald-400 border border-emerald-800/40' 
-                    : trend === 'Дивергенция' 
-                      ? 'bg-rose-950/50 text-rose-400 border border-rose-800/40' 
-                      : 'bg-gray-800/50 text-gray-300 border border-gray-700/40'
-                }`}>
-                  {trend}
-                </span>
-                <span className={`text-[11px] md:text-xs font-semibold px-2.5 py-0.5 rounded-full ${spreadLevelBadgeColor}`}>
-                  Ниво: {spreadLevelCategory} ({absMa12Spread.toFixed(2)} / {sigmaBar12 !== null ? sigmaBar12.toFixed(2) : '—'} (σ̄12) = {spreadRatio !== null ? spreadRatio.toFixed(2) : '—'})
-                </span>
-              </div>
-              <p className="text-xs text-gray-400 mt-2 w-full text-center">
-                |спред| сега {absMa12Spread.toFixed(2)} срещу {Math.abs(avgSpreadPrev).toFixed(2)} преди 12 м.
-              </p>
-            </div>
+          <FigureCell
+            label="Дисперсия (σ_t)"
+            swatchColor="var(--le-series-2)"
+            value={formatDecimal(ezSigma, 2)}
+            unit=" п.п."
+            delta={
+              cardDelta12Sigma !== null ? (
+                <DeltaText diff={cardDelta12Sigma} suffix=" за 12 м." />
+              ) : (
+                <DeltaText staticText="преди 12 м.: —" />
+              )
+            }
+            description={`ЕЗ без ${bgCode} (${ezCount} държави, μ = ${
+              viewMode === 'absolute'
+                ? formatPercent(ezMean, 2)
+                : `${formatSignedDecimal(ezMean, 2)} п.п.`
+            })${
+              pctLowerThanHistorical !== null && firstSigmaDate
+                ? ` · по-ниско от ${pctLowerThanHistorical}% от месеците`
+                : ''
+            }`}
+          />
+
+          <FigureCell
+            label={`Z-score (${getCountryNameBg(bgCode)})`}
+            swatchColor="var(--le-accent)"
+            value={formatSignedDecimal(currentZ, 2)}
+            delta={
+              has12mZ ? (
+                <DeltaText diff={zChange} includeUnit={false} suffix=" за 12 м." />
+              ) : (
+                <DeltaText staticText="преди 12 м.: —" />
+              )
+            }
+            description={`преди 12 м.: ${
+              has12mZ ? formatSignedDecimal(z12Ago, 2) : '—'
+            } · диапазон: ${formatDecimal(minZ, 2)} до +${formatDecimal(maxZ, 2)}`}
+          />
+        </FigureRow>
+
+        <div
+          style={{
+            marginTop: '-18px',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '4px',
+            fontSize: '12px',
+            color: 'var(--le-text-muted)',
+            lineHeight: 1.5,
+          }}
+        >
+          <div>
+            {viewMode === 'absolute'
+              ? `* Агрегатът U2 съдържа и самата ${bgCode} (претеглена по обеми); „ЕЗ без ${bgCode}“ е непретеглено средно на останалите ${ezCount} държави (спред ${targetBgRate !== null && ezMean !== null ? `${formatSignedDecimal(targetBgRate - ezMean, 2)} п.п.` : '—'}).`
+              : `* Матуритетен спред на ${bgCode} (${chartData.length > 0 && chartData[chartData.length - 1]?.tpBg != null ? `${formatSignedDecimal(chartData[chartData.length - 1].tpBg, 2)} п.п.` : '—'}) спрямо U2 и спрямо непретеглената средна на останалите ${ezCount} държави (${chartData.length > 0 && chartData[chartData.length - 1]?.tpBg != null && ezMean !== null ? `${formatSignedDecimal(chartData[chartData.length - 1].tpBg! - ezMean, 2)} п.п.` : '—'}).`}
           </div>
-        ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div className="bg-[#0d131f] border border-[#13b15b]/20 hover:border-[#13b15b]/50 rounded-xl p-4 sm:p-5 shadow-[0_4px_20px_-2px_rgba(19,177,91,0.05)] transition-all duration-300 flex flex-col items-center justify-center text-center">
-              <span className="text-xs text-gray-300 font-bold uppercase tracking-wider block mb-2 w-full text-center">Матуритетен спред (Разлика)</span>
-              <div className="flex flex-wrap items-center justify-center gap-4 w-full mb-1">
-                <div className="flex flex-col items-center">
-                  <span className="text-[10px] uppercase font-bold text-gray-400">Спрямо U2 (ЕЦБ)</span>
-                  <span className="text-xl font-extrabold text-white">
-                    {tpDifference > 0 ? `+${tpDifference.toFixed(2)}` : tpDifference.toFixed(2)} пр.п.
-                  </span>
-                  <span className="text-[10px] text-gray-400">U2 = {chartData.length > 0 && chartData[chartData.length-1]?.tpEz != null ? `${chartData[chartData.length-1].tpEz!.toFixed(2)}%` : '—'}</span>
-                </div>
-                <div className="w-px h-8 bg-white/10 hidden sm:block" />
-                <div className="flex flex-col items-center">
-                  <span className="text-[10px] uppercase font-bold text-emerald-400">Спрямо ЕЗ без {bgCode}</span>
-                  <span className="text-xl font-extrabold text-[#13b15b]">
-                    {chartData.length > 0 && chartData[chartData.length-1]?.tpBg != null && ezMean !== null ? (((chartData[chartData.length-1].tpBg! - ezMean)) > 0 ? `+${(chartData[chartData.length-1].tpBg! - ezMean).toFixed(2)}` : (chartData[chartData.length-1].tpBg! - ezMean).toFixed(2)) : '—'} пр.п.
-                  </span>
-                  <span className="text-[10px] text-gray-400">μ = {ezMean !== null ? `${ezMean > 0 ? '+' : ''}${ezMean.toFixed(2)} пр.п.` : '—'}</span>
-                </div>
-              </div>
-              <p className="text-[10px] text-gray-400 mt-2 w-full text-center leading-tight">
-                * Матуритетен спред на {bgCode} ({chartData.length > 0 && chartData[chartData.length-1]?.tpBg != null ? `${chartData[chartData.length-1].tpBg! > 0 ? '+' : ''}${chartData[chartData.length-1].tpBg!.toFixed(2)}` : '—'} пр.п.) спрямо U2 и спрямо непретеглената средна на останалите {ezCount} държави.
-              </p>
+          {maxZItem && (
+            <div>
+              {maxZBgVol !== null && maxZBgVol !== undefined && !isNaN(Number(maxZBgVol))
+                ? `* Историческият максимум на Z-score за ${getCountryNameBg(bgCode)} (+${formatDecimal(maxZ, 2)} през ${formatEditorialMonthYearBg(maxZItem.date).toLowerCase()} г.) е реализиран при обем от ${formatDecimal(Number(maxZBgVol), 2)} млн. €.`
+                : `* Историческият максимум на Z-score за ${getCountryNameBg(bgCode)} е +${formatDecimal(maxZ, 2)}, регистриран през ${formatEditorialMonthYearBg(maxZItem.date).toLowerCase()} г.`}
             </div>
-
-            <div className="bg-[#0d131f] border border-[#13b15b]/20 hover:border-[#13b15b]/50 rounded-xl p-5 shadow-[0_4px_20px_-2px_rgba(19,177,91,0.05)] transition-all duration-300 flex flex-col items-center justify-center text-center">
-              <span className="text-xs text-gray-300 font-bold uppercase tracking-wider block mb-2 w-full text-center">Среден 12М матуритетен спред</span>
-              <div className="flex items-center justify-center gap-2 w-full mb-1">
-                <span className="text-2xl font-extrabold text-[#13b15b]">
-                  {avg12TpSpread > 0 ? `+${avg12TpSpread.toFixed(2)}` : avg12TpSpread.toFixed(2)} пр.п.
-                </span>
-              </div>
-              <p className="text-xs text-gray-400 mt-2 w-full text-center">
-                Средна стойност на матуритетния спред за последните 12 месеца
-              </p>
-            </div>
-
-            <div className="bg-[#0d131f] border border-[#13b15b]/20 hover:border-[#13b15b]/50 rounded-xl p-5 shadow-[0_4px_20px_-2px_rgba(19,177,91,0.05)] transition-all duration-300 flex flex-col items-center justify-center text-center">
-              <span className="text-xs text-gray-300 font-bold uppercase tracking-wider block mb-2 w-full text-center">Тенденция (12М средна)</span>
-              <div className="flex items-center justify-center gap-2 w-full mb-1">
-                <span className={`text-sm md:text-base font-extrabold px-3 py-1 rounded-full ${
-                  tpTrend === 'Конвергенция'
-                    ? 'bg-emerald-950/50 text-emerald-400 border border-emerald-800/40' 
-                    : tpTrend === 'Дивергенция' 
-                      ? 'bg-rose-950/50 text-rose-400 border border-rose-800/40' 
-                      : 'bg-gray-800/50 text-gray-300 border border-gray-700/40'
-                }`}>
-                  {tpTrend}
-                </span>
-              </div>
-              <p className="text-xs text-gray-400 mt-2 w-full text-center">
-                |спред| сега {Math.abs(avg12TpSpread).toFixed(2)} срещу {Math.abs(avgTpSpreadPrev).toFixed(2)} преди 12 м.
-              </p>
-            </div>
-          </div>
-        )}
+          )}
+        </div>
 
 
 
@@ -2846,98 +2844,7 @@ export default function QuantitativeAnalysis({
         )}
 
         {/* ECB Sigma-Convergence & Country Contribution Matrix */}
-        <div className="mt-8 glass-panel p-4 md:p-6 space-y-6">
-          <div className="flex flex-col items-center justify-center text-center gap-3 border-b border-[#13b15b]/20 pb-4 w-full">
-            <div className="p-2 bg-[#13b15b]/10 rounded-lg text-[#13b15b] flex items-center justify-center">
-              <Activity size={22} className="animate-pulse" />
-            </div>
-            <div className="flex flex-col items-center justify-center text-center">
-              <h3 className="text-base md:text-lg font-extrabold uppercase tracking-wider m-0 !text-[#13b15b]" style={{ color: '#13b15b' }}>
-                {viewMode === 'absolute' ? 'Сигма-конвергенция и национални отклонения' : 'Дисперсия и национални отклонения на матуритетните спредове'}
-              </h3>
-              <p className="text-xs text-gray-400 mt-1">
-                {viewMode === 'absolute' 
-                  ? `Изследване на пазарната интеграция чрез непретеглена междудържавна дисперсия към ${formatMonthYearBg(selectedDate)} (балансиран панел за периода)`
-                  : `Изследване на дисперсията на матуритетните спредове към ${formatMonthYearBg(selectedDate)} (балансиран панел от държави с налични данни за двата матуритета)`}
-              </p>
-            </div>
-          </div>
-
-          {/* Step 1: 4 Cards in a row (on mobile 1 col in same order) */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 w-full">
-            {/* Sector 1: Mean */}
-            <div className="bg-[#0d131f] border border-[#13b15b]/20 hover:border-[#13b15b]/45 rounded-xl p-4 shadow-[0_4px_15px_-2px_rgba(19,177,91,0.03)] transition-all duration-300 flex flex-col items-center justify-center text-center">
-              <span className="text-[10px] md:text-xs text-gray-300 font-bold uppercase tracking-wider block mb-1">
-                {viewMode === 'absolute' ? `Средна лихва – ЕЗ без ${bgCode}` : `Среден спред – ЕЗ без ${bgCode}`}
-              </span>
-              <span className="text-xl font-extrabold text-white">
-                {viewMode === 'absolute' ? `${ezMean.toFixed(2)}%` : `${ezMean > 0 ? '+' : ''}${ezMean.toFixed(2)} пр.п.`}
-              </span>
-              <p className="text-[10px] text-gray-500 mt-1">
-                Средна стойност на останалите {ezCount} държави
-              </p>
-            </div>
-            {/* Sector 2: Sigma with 12M change, historical percentile, and click handler */}
-            <div 
-              onClick={() => setConvergenceChartType('sigma')}
-              className="bg-[#0d131f] border border-[#13b15b]/20 hover:border-[#13b15b] rounded-xl p-4 shadow-[0_4px_15px_-2px_rgba(19,177,91,0.03)] hover:shadow-[0_0_15px_rgba(19,177,91,0.2)] transition-all duration-300 flex flex-col items-center justify-center text-center cursor-pointer group select-none"
-              title="Кликнете за преглед на динамиката на дисперсията"
-            >
-              <span className="text-[10px] md:text-xs text-gray-300 group-hover:text-white font-bold uppercase tracking-wider block mb-1">
-                {viewMode === 'absolute' ? 'Междудържавно ст. отклонение (Sigma)' : 'Ст. отклонение на матуритетните спредове (Sigma)'}
-              </span>
-              <span className="text-xl md:text-2xl font-black text-[#13b15b] tracking-tight">{ezSigma.toFixed(2)} пр.п.</span>
-              
-              <div className="mt-1.5 flex flex-col items-center gap-1 w-full">
-                {cardSigma12Ago !== null ? (
-                  <span className="text-xs font-semibold text-gray-300 flex items-center justify-center gap-1">
-                    <span>преди 12 м.: {cardSigma12Ago.toFixed(2)}</span>
-                    {cardDelta12Sigma !== null && (
-                      <span className={`font-bold ml-1 ${cardDelta12Sigma < -0.005 ? 'text-emerald-400' : cardDelta12Sigma > 0.005 ? 'text-rose-400' : 'text-gray-400'}`}>
-                        {cardDelta12Sigma < -0.005 ? `↓ ${cardDelta12Sigma.toFixed(2)}` : cardDelta12Sigma > 0.005 ? `↑ +${cardDelta12Sigma.toFixed(2)}` : '0.00'}
-                      </span>
-                    )}
-                  </span>
-                ) : (
-                  <span className="text-xs text-gray-400">преди 12 м.: —</span>
-                )}
-
-                {pctLowerThanHistorical !== null && firstSigmaDate && (
-                  <p className="text-[10px] text-gray-400 mt-0.5 leading-snug">
-                    Историческа позиция: по-ниско от <strong className="text-gray-200">{pctLowerThanHistorical}%</strong> от месеците от {formatMonthYearBg(firstSigmaDate)}
-                  </p>
-                )}
-
-                <span className="text-[10px] text-gray-400 mt-1 block">
-                  фиксиран състав: ЕЗ-{ezCount} (без {bgCode})
-                </span>
-              </div>
-            </div>
-            {/* Sector 3: CV / Negative Premium Share */}
-            <div className="bg-[#0d131f] border border-[#13b15b]/20 hover:border-[#13b15b]/45 rounded-xl p-4 shadow-[0_4px_15px_-2px_rgba(19,177,91,0.03)] transition-all duration-300 flex flex-col items-center justify-center text-center">
-              <span className="text-[10px] md:text-xs text-gray-300 font-bold uppercase tracking-wider block mb-1">
-                {viewMode === 'absolute' ? 'Коефициент на вариация (CV)' : 'Дял с отрицателен спред (инвертирана крива)'}
-              </span>
-              <span className="text-xl font-extrabold text-amber-400">
-                {viewMode === 'absolute' ? `${ezCV.toFixed(1)}%` : `${negTpCount} от ${ezCount}`}
-              </span>
-              <p className="text-[10px] text-gray-400 mt-1">
-                {viewMode === 'absolute' 
-                  ? 'Относителна дисперсия (σ/|μ|)' 
-                  : 'не е приложим CV при средна около нула и смяна на знака'}
-              </p>
-            </div>
-            {/* Sector 4: Max Z */}
-            <div className="bg-[#0d131f] border border-[#13b15b]/20 hover:border-[#13b15b]/45 rounded-xl p-4 shadow-[0_4px_15px_-2px_rgba(19,177,91,0.03)] transition-all duration-300 flex flex-col items-center justify-center text-center">
-              <span className="text-[10px] md:text-xs text-gray-300 font-bold uppercase tracking-wider block mb-1">Макс. стандартизирано откл. (Max |Z|)</span>
-              <span className="text-xl font-extrabold text-rose-400">
-                {maxAbsZItem ? `${getCountryNameBg(maxAbsZItem.code)}: ${maxAbsZ.toFixed(2)}` : maxAbsZ.toFixed(2)}
-              </span>
-              <p className="text-[10px] text-gray-400 mt-1">
-                {maxAbsZItem ? `Максимално отклонение (${maxAbsZItem.zScore > 0 ? '+' : ''}${maxAbsZItem.zScore.toFixed(2)})` : 'Максимална аномалия в извадката'}
-              </p>
-            </div>
-          </div>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '32px', width: '100%' }}>
 
           {/* Step 2: Selected reference country ribbon (full width, purple accent) */}
           {bgAnalysisItem && (

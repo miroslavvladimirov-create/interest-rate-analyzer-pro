@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 
 export interface FigureRowProps {
   ariaLabel?: string;
@@ -21,6 +21,7 @@ export interface FigureCellProps {
   swatchColor: string;
   swatchHeight?: number;
   value: string;
+  valueStyle?: CSSProperties;
   unit?: string;
   delta?: ReactNode;
   description?: ReactNode;
@@ -31,6 +32,7 @@ export function FigureCell({
   swatchColor,
   swatchHeight = 3,
   value,
+  valueStyle,
   unit,
   delta,
   description,
@@ -61,7 +63,7 @@ export function FigureCell({
       </div>
 
       {/* Big Serif Number + Unit */}
-      <div className="le-figure-value">
+      <div className="le-figure-value" style={valueStyle}>
         {value}
         {unit && <span className="le-figure-unit">{unit}</span>}
       </div>
