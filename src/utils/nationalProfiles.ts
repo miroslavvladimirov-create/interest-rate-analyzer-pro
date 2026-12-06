@@ -93,7 +93,7 @@ export const PROFILE_INDICATOR_DEFS: ProfileIndicatorDefinition[] = [
     label: 'Лихва по нови жилищни кредити',
     formula: 'Средна лихва, нов бизнес (MIR)',
     unit: '%',
-    decimals: 1,
+    decimals: 2,
   },
   {
     id: 'mortgage_non_interest_cost',
@@ -109,7 +109,7 @@ export const PROFILE_INDICATOR_DEFS: ProfileIndicatorDefinition[] = [
     label: 'Лихва по срочни депозити до 1 г.',
     formula: 'Нов бизнес (MIR)',
     unit: '%',
-    decimals: 1,
+    decimals: 2,
   },
   {
     id: 'loan_deposit_margin',
@@ -125,7 +125,7 @@ export const PROFILE_INDICATOR_DEFS: ProfileIndicatorDefinition[] = [
     label: 'Лихва по овърнайт депозити',
     formula: 'MIR',
     unit: '%',
-    decimals: 1,
+    decimals: 2,
   },
 ];
 
