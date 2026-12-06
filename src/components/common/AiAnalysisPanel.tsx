@@ -4,7 +4,7 @@ import { generateDynamicAnalysis } from '../../utils/mathAnalysis';
 
 interface AiAnalysisPanelProps {
   data: any[];
-  type: 'ecb' | 'market' | 'mortgages' | 'dashboard_mortgage' | 'dashboard_consumer';
+  type: 'ecb' | 'market' | 'mortgages' | 'deposits';
 }
 
 export default function AiAnalysisPanel({ data, type }: AiAnalysisPanelProps) {

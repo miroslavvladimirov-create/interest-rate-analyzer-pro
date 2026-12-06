@@ -435,7 +435,12 @@ function App() {
 
   void tickerItems;
 
-  const isLightModule = activeTab === 'ecb' || activeTab === 'market' || activeTab === 'mortgages' || activeTab === 'deposits';
+  const isLightModule =
+    activeTab === 'ecb' ||
+    activeTab === 'market' ||
+    activeTab === 'mortgages' ||
+    activeTab === 'deposits' ||
+    activeTab === 'volume';
 
   const dataFreshnessText = useMemo(() => {
     const getLatestDate = (arr: any[], filterHistory = false) => {
@@ -458,6 +463,10 @@ function App() {
     if (activeTab === 'deposits') {
       const d = getLatestDate(depositRatesData);
       return `Данни: БНБ / ЕЦБ, към ${d ? formatDateDdMmYyyy(d) : todayStr}`;
+    }
+    if (activeTab === 'volume') {
+      const d = getLatestDate(depositRatesData) || getLatestDate(mortgageRatesData);
+      return `Данни: Master ECB, към ${d ? formatDateDdMmYyyy(d) : todayStr}`;
     }
     const ecbDate = getLatestDate(ecbRatesData) || '2026-06-17';
     return `Данни: ECB Data Portal, към ${formatDateDdMmYyyy(ecbDate)}`;
@@ -490,6 +499,12 @@ function App() {
         { id: 'ecb', label: 'ЕЦБ лихви' },
         { id: 'mortgages', label: 'Ипотечен пазар' },
         { id: 'math', label: 'Количествени модели' },
+      ];
+    }
+    if (activeTab === 'volume') {
+      return [
+        { id: 'mortgages', label: 'Ипотечен пазар' },
+        { id: 'deposits', label: 'Депозитен пазар' },
       ];
     }
     return [
@@ -543,7 +558,11 @@ function App() {
           ) : activeTab === 'deposits' ? (
             <HouseholdDeposits ratesData={depositRatesData} setRatesData={setDepositRatesData} onAskAi={handleAskAi} />
           ) : activeTab === 'volume' ? (
-            <Dashboard onAskAi={handleAskAi} />
+            <Dashboard
+              depositRatesData={depositRatesData}
+              mortgageRatesData={mortgageRatesData}
+              onAskAi={handleAskAi}
+            />
           ) : activeTab === 'math' ? (
             <QuantitativeAnalysis depositRatesData={depositRatesData} mortgageRatesData={mortgageRatesData} />
           ) : activeTab === 'outro' ? (
@@ -685,7 +704,11 @@ function App() {
               onDepositRatesUpload={(data) => setDepositRatesData(data)}
             />
           ) : activeTab === 'volume' ? (
-            <Dashboard onAskAi={handleAskAi} />
+            <Dashboard
+              depositRatesData={depositRatesData}
+              mortgageRatesData={mortgageRatesData}
+              onAskAi={handleAskAi}
+            />
           ) : activeTab === 'ecb' ? (
             <EcbRates ratesData={ecbRatesData} setRatesData={setEcbRatesData} onAskAi={handleAskAi} />
           ) : activeTab === 'market' ? (
