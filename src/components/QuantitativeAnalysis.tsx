@@ -2163,24 +2163,9 @@ export default function QuantitativeAnalysis({
     };
 
     return (
-      <div className="space-y-6 w-full min-w-0 max-w-full animate-fade-in">
-        {/* Unified Header & Controls Panel */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '32px', width: '100%' }}>
+        {/* Unified Controls Panel */}
         <div className="glass-panel p-4 md:p-6 space-y-4">
-          {/* Top Row: Title & Description */}
-          <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 border-b border-[#13b15b]/20 pb-4">
-            <div className="flex items-center gap-3">
-              <div className="w-2.5 h-8 bg-[var(--primary)] rounded-full shadow-[0_0_12px_rgba(19,177,91,0.4)]"></div>
-              <div>
-                <h2 className="text-lg md:text-xl font-extrabold !text-white uppercase tracking-wider m-0" style={{ color: '#ffffff' }}>
-                  Монитор за конвергенция с Еврозоната
-                </h2>
-                <p className="text-xs text-gray-400 font-semibold mt-1">
-                  Проследяване на лихвената конвергенция и динамиката на лихвените криви спрямо Еврозоната
-                </p>
-              </div>
-            </div>
-          </div>
-
           {/* Bottom Row: Filters & Mode Switcher */}
           <div className="flex flex-row flex-wrap justify-between items-center gap-4 pt-2 w-full">
             {/* Left: Dropdown Filters */}
