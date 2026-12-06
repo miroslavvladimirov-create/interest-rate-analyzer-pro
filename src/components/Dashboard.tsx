@@ -26,6 +26,7 @@ export default function Dashboard({
   void onAskAi;
 
   const [selectedCountry, setSelectedCountry] = useState<string>('BG');
+  const [comparedCountry, setComparedCountry] = useState<string | null>(null);
   const [selectedMonth, setSelectedMonth] = useState<string>('');
 
   const profile = useMemo(
@@ -34,9 +35,10 @@ export default function Dashboard({
         depositRatesData,
         mortgageRatesData,
         selectedCountry,
+        comparedCountry,
         selectedMonth,
       }),
-    [depositRatesData, mortgageRatesData, selectedCountry, selectedMonth]
+    [depositRatesData, mortgageRatesData, selectedCountry, comparedCountry, selectedMonth]
   );
 
   const selectedCountryName = useMemo(
@@ -44,6 +46,13 @@ export default function Dashboard({
       PROFILE_COUNTRIES.find((c) => c.code === selectedCountry)?.name || selectedCountry,
     [selectedCountry]
   );
+
+  const comparedCountryName = useMemo(() => {
+    if (!comparedCountry || comparedCountry === selectedCountry) return null;
+    return PROFILE_COUNTRIES.find((c) => c.code === comparedCountry)?.name || comparedCountry;
+  }, [comparedCountry, selectedCountry]);
+
+  const hasComparison = Boolean(comparedCountry && comparedCountryName);
 
   const mortgageIndicator = useMemo(
     () => profile.allRows.find((r) => r.def.id === 'mortgage_rate') || null,
@@ -113,7 +122,14 @@ export default function Dashboard({
           label="ДЪРЖАВА"
           countries={countriesForSelect}
           selectedCountry={selectedCountry}
-          onSelectCountry={setSelectedCountry}
+          onSelectCountry={(code) => {
+            setSelectedCountry(code);
+            if (comparedCountry === code) {
+              setComparedCountry(null);
+            }
+          }}
+          comparedCountry={comparedCountry}
+          onSelectComparedCountry={setComparedCountry}
           unit="%"
         />
 
@@ -218,11 +234,13 @@ export default function Dashboard({
               borderTop: '2px solid var(--le-rule-strong)',
             }}
           >
-            <div style={{ minWidth: '860px' }}>
+            <div style={{ minWidth: hasComparison ? '940px' : '860px' }}>
               <div
                 style={{
                   display: 'grid',
-                  gridTemplateColumns: 'minmax(0, 2.2fr) 96px 96px 96px minmax(0, 3fr)',
+                  gridTemplateColumns: hasComparison
+                    ? 'minmax(0, 2.2fr) 96px 96px 96px 96px minmax(0, 2.8fr)'
+                    : 'minmax(0, 2.2fr) 96px 96px 96px minmax(0, 3fr)',
                   gap: '16px',
                   padding: '10px 0',
                   borderBottom: '1px solid var(--le-rule)',
@@ -235,6 +253,11 @@ export default function Dashboard({
               >
                 <span>ПОКАЗАТЕЛ</span>
                 <span style={{ textAlign: 'right' }}>{selectedCountryName.toUpperCase()}</span>
+                {hasComparison && (
+                  <span style={{ textAlign: 'right', color: 'var(--le-series-2)' }}>
+                    {comparedCountryName!.toUpperCase()}
+                  </span>
+                )}
                 <span style={{ textAlign: 'right' }}>ЕВРОЗОНА</span>
                 <span style={{ textAlign: 'right' }}>ПОЗИЦИЯ</span>
                 <span>РАЗПРЕДЕЛЕНИЕ ПО ДЪРЖАВИ (НИСКО → ВИСОКО)</span>
@@ -243,6 +266,11 @@ export default function Dashboard({
               {group.rows.map((row) => {
                 const selectedFmt = formatProfileValue(
                   row.selectedValue,
+                  row.def.unit,
+                  row.def.decimals
+                );
+                const comparedFmt = formatProfileValue(
+                  row.comparedValue,
                   row.def.unit,
                   row.def.decimals
                 );
@@ -273,7 +301,9 @@ export default function Dashboard({
                     key={row.def.id}
                     style={{
                       display: 'grid',
-                      gridTemplateColumns: 'minmax(0, 2.2fr) 96px 96px 96px minmax(0, 3fr)',
+                      gridTemplateColumns: hasComparison
+                        ? 'minmax(0, 2.2fr) 96px 96px 96px 96px minmax(0, 2.8fr)'
+                        : 'minmax(0, 2.2fr) 96px 96px 96px minmax(0, 3fr)',
                       gap: '16px',
                       alignItems: 'center',
                       minHeight: '58px',
@@ -311,6 +341,22 @@ export default function Dashboard({
                       {selectedFmt}
                     </span>
 
+                    {hasComparison && (
+                      <span
+                        className="le-mono"
+                        style={{
+                          textAlign: 'right',
+                          fontFamily: 'var(--le-font-mono)',
+                          fontSize: '14px',
+                          fontWeight: 500,
+                          color: 'var(--le-series-2)',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        {comparedFmt}
+                      </span>
+                    )}
+
                     <span
                       className="le-mono"
                       style={{
@@ -340,6 +386,7 @@ export default function Dashboard({
                     <DotStrip
                       points={points}
                       selectedCode={selectedCountry}
+                      comparedCode={hasComparison ? comparedCountry : null}
                       u2Value={row.u2Value}
                       u2FormattedValue={u2Fmt}
                       minVal={row.minVal}
@@ -377,6 +424,23 @@ export default function Dashboard({
           />
           <span style={{ fontWeight: 600, color: 'var(--le-ink)' }}>{selectedCountryName}</span>
         </span>
+
+        {hasComparison && (
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+            <span
+              aria-hidden="true"
+              style={{
+                width: '12px',
+                height: '12px',
+                borderRadius: '999px',
+                background: 'var(--le-series-2)',
+              }}
+            />
+            <span style={{ fontWeight: 600, color: 'var(--le-series-2)' }}>
+              {comparedCountryName} (сравнение)
+            </span>
+          </span>
+        )}
 
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
           <span
