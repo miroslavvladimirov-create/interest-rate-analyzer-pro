@@ -3388,9 +3388,65 @@ export default function QuantitativeAnalysis({
     );
   };
 
+  const quantSubTabs: Array<{ id: SubTab; label: string }> = [
+    { id: 'deposits', label: 'Депозити' },
+    { id: 'mortgages', label: 'Ипотеки' },
+    { id: 'consumer', label: 'Потребителски' },
+    { id: 'convergence', label: 'Конвергенция с ЕЗ' },
+    { id: 'econometrics', label: 'Иконометрия' },
+  ];
+
+  const handleSelectSubTab = (tabId: SubTab) => {
+    setActiveSubTab(tabId);
+    if (tabId === 'deposits' && !['upTo1y', 'over1y', 'over2y'].includes(selectedMaturity)) {
+      setSelectedMaturity('upTo1y');
+    } else if (
+      tabId === 'mortgages' &&
+      !['upTo1y', '1to5y', '5to10y', 'over10y'].includes(selectedMaturity)
+    ) {
+      setSelectedMaturity('upTo1y');
+    }
+  };
+
   return (
     <div className="le-module-container">
       {renderTopControls()}
+
+      <nav
+        aria-label="Подмодули"
+        style={{
+          display: 'flex',
+          flexWrap: 'wrap',
+          gap: '4px',
+          borderBottom: '1px solid var(--le-rule)',
+        }}
+      >
+        {quantSubTabs.map((tab) => {
+          const isActive = activeSubTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              aria-current={isActive ? 'page' : undefined}
+              onClick={() => handleSelectSubTab(tab.id)}
+              style={{
+                padding: '10px 16px',
+                marginBottom: '-1px',
+                border: isActive ? '1px solid var(--le-rule)' : '1px solid transparent',
+                borderBottomColor: isActive ? 'var(--le-bg-panel)' : 'transparent',
+                borderRadius: '8px 8px 0 0',
+                background: isActive ? 'var(--le-bg-panel)' : 'transparent',
+                color: isActive ? 'var(--le-ink)' : 'var(--le-text-secondary)',
+                fontWeight: isActive ? 600 : 400,
+                fontSize: '14px',
+                cursor: 'pointer',
+              }}
+            >
+              {tab.label}
+            </button>
+          );
+        })}
+      </nav>
 
       <div className="flex flex-col w-full gap-8">
         {activeDataset.length === 0 ? (
