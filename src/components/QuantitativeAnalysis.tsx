@@ -2889,133 +2889,174 @@ export default function QuantitativeAnalysis({
         {/* ECB Sigma-Convergence & Country Contribution Matrix */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: '32px', width: '100%' }}>
 
-          {/* Step 2: Selected reference country ribbon (full width, purple accent) */}
-          {bgAnalysisItem && (
-            <div className="bg-[#8b5cf6]/10 border border-[#8b5cf6]/30 rounded-xl p-4 md:p-5 shadow-[0_4px_20px_-2px_rgba(139,92,246,0.08)] w-full min-w-0 transition-all duration-300">
-              <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
-                {/* Left: Country Title & Subtitle */}
-                <div className="flex items-center gap-3">
-                  <span className="w-3 h-3 bg-[#a855f7] rounded-full animate-pulse shadow-[0_0_10px_rgba(168,85,247,0.7)] flex-shrink-0"></span>
-                  <div>
-                    <h4 className="text-xs md:text-sm font-extrabold !text-white uppercase tracking-wider m-0 flex items-center gap-2" style={{ color: '#ffffff' }}>
-                      Позиция на <span className="text-[#c084fc] font-black">{getCountryNameBg(bgCode)} ({bgCode})</span>
-                    </h4>
-                    <p className="text-[11px] text-gray-400 m-0 mt-0.5">
-                      Leave-one-out съпоставка спрямо панела от {ezCount}-те държави от Еврозоната
-                    </p>
-                  </div>
+          {/* Step 2: Focus country position & 24M rank history */}
+          {bgAnalysisItem && (() => {
+            const validRanks = rankHistory24m.filter(
+              (h) => h.rateRank !== null && h.proximityRank !== null
+            );
+            const nPts = validRanks.length;
+            const maxTot = nPts > 0 ? Math.max(...validRanks.map((h) => h.total), 21) : 21;
+            const svgW = 200;
+            const svgH = 54;
+            const padX = 4;
+            const padY = 6;
+            const innerW = svgW - 2 * padX;
+            const innerH = svgH - 2 * padY;
+            const getRankX = (i: number) =>
+              (padX + (nPts > 1 ? (i / (nPts - 1)) * innerW : innerW / 2)).toFixed(1);
+            const getRankY = (r: number) =>
+              (padY + (maxTot > 1 ? ((r - 1) / (maxTot - 1)) * innerH : innerH / 2)).toFixed(1);
+            const ptsRate = validRanks
+              .map((h, i) => `${getRankX(i)},${getRankY(h.rateRank!)}`)
+              .join(' ');
+            const ptsProx = validRanks
+              .map((h, i) => `${getRankX(i)},${getRankY(h.proximityRank!)}`)
+              .join(' ');
+
+            return (
+              <section
+                aria-label={`Позиция на ${getCountryNameBg(bgCode)}`}
+                style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}
+              >
+                <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: '8px 16px' }}>
+                  <h2 className="le-h2">Позиция на {getCountryNameBg(bgCode)}</h2>
+                  <span style={{ fontSize: '13px', color: 'var(--le-text-muted)' }}>
+                    Leave-one-out съпоставка спрямо панела от {ezCount} държави в еврозоната
+                  </span>
                 </div>
 
-                {/* Right: Metrics row */}
-                <div className="flex flex-wrap items-center gap-4 sm:gap-6 text-xs w-full lg:w-auto justify-between lg:justify-end border-t lg:border-t-0 border-[#8b5cf6]/20 pt-3 lg:pt-0">
-                  <div className="flex flex-col">
-                    <span className="text-gray-400 block text-[10px] uppercase font-bold tracking-wider">
-                      {viewMode === 'absolute' ? 'Лихва' : 'Национален матуритетен спред (пр.п.)'}
-                    </span>
-                    <strong className="text-white text-sm font-extrabold">
-                      {viewMode === 'absolute' ? `${bgAnalysisItem.rate.toFixed(2)}%` : `${bgAnalysisItem.rate > 0 ? '+' : ''}${bgAnalysisItem.rate.toFixed(2)} пр.п.`}
-                    </strong>
-                  </div>
-                  <div className="flex flex-col">
-                    <span className="text-gray-400 block text-[10px] uppercase font-bold tracking-wider">Спред vs средно</span>
-                    <strong className={`text-sm font-extrabold ${bgAnalysisItem.spread > 0 ? 'text-[#13b15b]' : 'text-rose-400'}`}>
-                      {bgAnalysisItem.spread > 0 ? `+${bgAnalysisItem.spread.toFixed(2)}` : bgAnalysisItem.spread.toFixed(2)} пр.п.
-                    </strong>
-                  </div>
-                  <div className="flex flex-col">
-                    <span className="text-gray-400 block text-[10px] uppercase font-bold tracking-wider">Z-score</span>
-                    <strong className="text-[#c084fc] text-sm font-extrabold">
-                      {bgAnalysisItem.zScore > 0 ? `+${bgAnalysisItem.zScore.toFixed(2)}` : bgAnalysisItem.zScore.toFixed(2)}
-                    </strong>
-                  </div>
-                  <div className="flex flex-col">
-                    <span className="text-gray-400 block text-[10px] uppercase font-bold tracking-wider">
-                      {viewMode === 'absolute' ? 'Ранг по лихва' : 'Ранг по спред'}
-                    </span>
-                    <strong className="text-white text-sm font-extrabold">
-                      {bgAnalysisItem.rateRank} <span className="text-gray-400 text-xs font-normal">от {totalPanelCountriesCount}</span>
-                    </strong>
-                  </div>
-                  <div className="flex flex-col">
-                    <span className="text-gray-400 block text-[10px] uppercase font-bold tracking-wider">Ранг по близост</span>
-                    <strong className="text-white text-sm font-extrabold">
-                      {bgAnalysisItem.proximityRank} <span className="text-gray-400 text-xs font-normal">от {totalPanelCountriesCount}</span>
-                    </strong>
-                  </div>
+                <FigureRow ariaLabel="Позиция и рангове">
+                  <FigureCell
+                    label={viewMode === 'absolute' ? 'Текуща лихва' : 'Национален спред'}
+                    swatchColor="var(--le-accent)"
+                    value={
+                      viewMode === 'absolute'
+                        ? formatDecimal(bgAnalysisItem.rate, 2)
+                        : formatSignedDecimal(bgAnalysisItem.rate, 2)
+                    }
+                    unit={viewMode === 'absolute' ? '%' : ' п.п.'}
+                    delta={<DeltaText diff={bgAnalysisItem.spread} suffix=" спрямо μ" />}
+                    description={`Z-score: ${formatSignedDecimal(bgAnalysisItem.zScore, 2)}`}
+                  />
 
-                  {/* 24M Rank Sparkline (120x32 px) with inverted Y axis (1 at the top) */}
-                  {rankHistory24m.filter(h => h.rateRank !== null && h.proximityRank !== null).length >= 2 && (() => {
-                    const validRanks = rankHistory24m.filter(h => h.rateRank !== null && h.proximityRank !== null);
-                    const nPts = validRanks.length;
-                    const maxTot = Math.max(...validRanks.map(h => h.total), 21);
-                    const svgW = 120;
-                    const svgH = 32;
-                    const padX = 4;
-                    const padY = 3;
-                    const innerW = svgW - 2 * padX;
-                    const innerH = svgH - 2 * padY;
+                  <FigureCell
+                    label={viewMode === 'absolute' ? 'Ранг по лихва' : 'Ранг по спред'}
+                    swatchColor="var(--le-series-1)"
+                    value={`№ ${bgAnalysisItem.rateRank}`}
+                    valueStyle={{ fontFamily: 'var(--le-font-sans)' }}
+                    unit={` от ${totalPanelCountriesCount}`}
+                    description="1 = най-висока стойност"
+                  />
 
-                    const getX = (i: number) => (padX + (i / (nPts - 1)) * innerW).toFixed(1);
-                    // Inverted Y: rank 1 is at top (padY), rank maxTot is at bottom (padY + innerH)
-                    const getY = (r: number) => (padY + ((r - 1) / (maxTot - 1)) * innerH).toFixed(1);
+                  <FigureCell
+                    label="Ранг по близост (|Z|)"
+                    swatchColor="var(--le-series-neutral)"
+                    value={`№ ${bgAnalysisItem.proximityRank}`}
+                    valueStyle={{ fontFamily: 'var(--le-font-sans)' }}
+                    unit={` от ${totalPanelCountriesCount}`}
+                    delta={
+                      deltaAbsZ !== null ? (
+                        <DeltaText
+                          diff={deltaAbsZ}
+                          includeUnit={false}
+                          suffix={
+                            deltaAbsZ < -0.005
+                              ? ' (към центъра)'
+                              : deltaAbsZ > 0.005
+                                ? ' (навън)'
+                                : ' (без промяна)'
+                          }
+                        />
+                      ) : (
+                        <DeltaText staticText="без 12 м. база" />
+                      )
+                    }
+                    description="1 = най-близо до средното"
+                  />
 
-                    const ptsRate = validRanks.map((h, i) => `${getX(i)},${getY(h.rateRank!)}`).join(' ');
-                    const ptsProx = validRanks.map((h, i) => `${getX(i)},${getY(h.proximityRank!)}`).join(' ');
-
-                    const lastIdx = nPts - 1;
-                    const lastX = getX(lastIdx);
-                    const lastRateY = getY(validRanks[lastIdx].rateRank!);
-                    const lastProxY = getY(validRanks[lastIdx].proximityRank!);
-
-                    return (
-                      <div className="flex flex-col items-start justify-center bg-black/25 px-2.5 py-1 rounded-lg border border-white/10 flex-shrink-0">
-                        <div className="flex items-center justify-between w-[120px] text-[8px] font-bold text-gray-400 mb-0.5 select-none">
-                          <span className="uppercase tracking-wider">24М ранг (1=горе)</span>
-                          <div className="flex items-center gap-1.5 font-semibold">
-                            <span className="text-[#38bdf8] flex items-center gap-0.5">● ниво</span>
-                            <span className="text-[#c084fc] flex items-center gap-0.5">● близост</span>
-                          </div>
-                        </div>
-                        <svg width="120" height="32" viewBox="0 0 120 32" className="overflow-visible block">
-                          <title>24-месечна динамика на ранговете (1 най-горе)</title>
-                          {/* Reference guide lines at rank 1 (top) and rank maxTot (bottom) */}
-                          <line x1={padX} y1={padY} x2={padX + innerW} y2={padY} stroke="#ffffff" strokeOpacity="0.12" strokeDasharray="2 2" strokeWidth="0.8" />
-                          <line x1={padX} y1={padY + innerH} x2={padX + innerW} y2={padY + innerH} stroke="#ffffff" strokeOpacity="0.12" strokeDasharray="2 2" strokeWidth="0.8" />
-                          {/* Polylines */}
-                          <polyline points={ptsRate} fill="none" stroke="#38bdf8" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-                          <polyline points={ptsProx} fill="none" stroke="#c084fc" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-                          {/* End Dots */}
-                          <circle cx={lastX} cy={lastRateY} r="2.2" fill="#38bdf8" />
-                          <circle cx={lastX} cy={lastProxY} r="2.2" fill="#c084fc" />
-                        </svg>
-                      </div>
-                    );
-                  })()}
-
-                  <div className="flex flex-col">
-                    <span className="text-gray-400 block text-[10px] uppercase font-bold tracking-wider">12М промяна на |Z|</span>
-                    {deltaAbsZ !== null ? (
-                      <span className={`text-sm font-extrabold flex items-center gap-1 ${
-                        deltaAbsZ < -0.005 ? 'text-emerald-400' :
-                        deltaAbsZ > 0.005 ? 'text-rose-400' :
-                        'text-gray-400'
-                      }`}>
-                        {deltaAbsZ < -0.005 ? (
-                          <>↓ {deltaAbsZ.toFixed(2)} <span className="text-[10px] font-medium text-emerald-400/80">(към центъра)</span></>
-                        ) : deltaAbsZ > 0.005 ? (
-                          <>↑ +{deltaAbsZ.toFixed(2)} <span className="text-[10px] font-medium text-rose-400/80">(навън)</span></>
-                        ) : (
-                          <>0.00 <span className="text-[10px] font-medium text-gray-400">(без промяна)</span></>
-                        )}
+                  <div className="le-figure-cell">
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
+                      <span
+                        aria-hidden="true"
+                        style={{
+                          width: '18px',
+                          height: '3px',
+                          background: 'var(--le-series-1)',
+                          flexShrink: 0,
+                        }}
+                      />
+                      <span
+                        style={{
+                          fontSize: '12px',
+                          fontWeight: 600,
+                          color: 'var(--le-text-secondary)',
+                          lineHeight: 1.3,
+                        }}
+                      >
+                        Ранг за 24 месеца
                       </span>
+                    </div>
+
+                    {nPts >= 2 ? (
+                      <svg
+                        width="100%"
+                        height={svgH}
+                        viewBox={`0 0 ${svgW} ${svgH}`}
+                        preserveAspectRatio="none"
+                        role="img"
+                        aria-label="24-месечна динамика на ранговете"
+                        style={{ display: 'block', marginTop: '4px' }}
+                      >
+                        <line
+                          x1={padX}
+                          y1={padY}
+                          x2={padX + innerW}
+                          y2={padY}
+                          stroke="var(--le-rule-soft)"
+                          strokeDasharray="3 3"
+                          strokeWidth="1"
+                        />
+                        <line
+                          x1={padX}
+                          y1={padY + innerH}
+                          x2={padX + innerW}
+                          y2={padY + innerH}
+                          stroke="var(--le-rule-soft)"
+                          strokeDasharray="3 3"
+                          strokeWidth="1"
+                        />
+                        <polyline
+                          points={ptsProx}
+                          fill="none"
+                          stroke="var(--le-series-neutral)"
+                          strokeWidth="1.5"
+                          strokeDasharray="3 3"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                        <polyline
+                          points={ptsRate}
+                          fill="none"
+                          stroke="var(--le-series-1)"
+                          strokeWidth="2.2"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                      </svg>
                     ) : (
-                      <span className="text-sm font-extrabold text-gray-400">—</span>
+                      <div style={{ fontSize: '13px', color: 'var(--le-text-muted)', padding: '12px 0' }}>
+                        Недостатъчна история
+                      </div>
                     )}
+
+                    <div style={{ fontSize: '12px', color: 'var(--le-text-muted)', lineHeight: 1.45 }}>
+                      1 = най-горе · плътна: ниво · пунктир: близост
+                    </div>
                   </div>
-                </div>
-              </div>
-            </div>
-          )}
+                </FigureRow>
+              </section>
+            );
+          })()}
 
           {/* Collapsible Numerical Table Section with CSV Export */}
           <div className="w-full flex flex-col gap-3 pt-2">
