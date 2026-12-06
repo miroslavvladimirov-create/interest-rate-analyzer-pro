@@ -2,6 +2,7 @@ import { useState, useMemo, useEffect } from 'react';
 import { ChevronDown, ChevronUp, ArrowUpDown, ArrowUp, ArrowDown, Download, Activity, TrendingUp } from 'lucide-react';
 import ModuleLead, { EditorialDateStepper } from './editorial/ModuleLead';
 import SegmentedControl from './editorial/SegmentedControl';
+import RankList from './editorial/RankList';
 import { formatMonthYearBg as formatEditorialMonthYearBg } from '../utils/formatDisplay';
 import { LineChart, Line, BarChart, Bar, Cell, ReferenceLine, LabelList, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from 'recharts';
 import { 
@@ -931,72 +932,30 @@ export default function QuantitativeAnalysis({
 
     const sortedBarChartData = [...barChartData].sort((a, b) => b.value - a.value);
 
+    const rawMetricTitle = currentMetric.label
+      .replace(/\s*\([^)]*\)\s*$/g, '')
+      .replace(/пр\.п\./g, 'п.п.');
+    const rankTitleSuffix = rawMetricTitle.startsWith('Z-')
+      ? rawMetricTitle
+      : rawMetricTitle.charAt(0).toLowerCase() + rawMetricTitle.slice(1);
+
+    const rankItems = sortedBarChartData.map((entry) => ({
+      code: entry.code,
+      name: entry.country,
+      value: entry.value,
+      isFocus: entry.code === 'BG' || entry.code === 'България',
+      isAggregate: entry.code === 'U2' || entry.code === 'Еврозона',
+    }));
+
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: '32px', width: '100%' }}>
-        {/* 📊 Bar Chart representing selected metric for alignment */}
-        <div className="bg-[#0d131f]/60 border border-white/5 rounded-xl p-4 md:p-6 mb-6">
-          <div className="flex justify-between items-center mb-4">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-white flex items-center gap-2 m-0">
-              <span className="w-1.5 h-3 bg-[var(--primary)] rounded-full"></span>
-              Сравнително класиране (Подредба): {currentMetric.label}
-            </h3>
-          </div>
-          <div className="h-[260px] w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={sortedBarChartData} margin={{ top: 20, right: 10, left: -25, bottom: 20 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" vertical={false} />
-                <XAxis 
-                  dataKey="country" 
-                  stroke="#ffffff" 
-                  tick={{ fill: '#ffffff', fontSize: 10, fontWeight: 'bold' }} 
-                  angle={-30}
-                  textAnchor="end"
-                  interval={0}
-                />
-                <YAxis 
-                  stroke="#ffffff" 
-                  tick={{ fill: '#ffffff', fontSize: 10, fontWeight: 'bold' }} 
-                  unit={currentMetric.isPoints ? " пр.п." : "%"}
-                />
-                <Tooltip 
-                  cursor={false}
-                  contentStyle={{ backgroundColor: '#0d131f', borderColor: 'rgba(255,255,255,0.1)', color: '#fff' }}
-                  labelStyle={{ fontWeight: 'bold', color: 'var(--primary)' }}
-                />
-                <ReferenceLine y={0} stroke="rgba(255,255,255,0.2)" />
-                <Bar dataKey="value" radius={[4, 4, 0, 0]}>
-                  {sortedBarChartData.map((entry, index) => {
-                    const fill = entry.code === 'BG' ? '#eab308' :
-                                 entry.code === 'U2' || entry.code === 'Еврозона' ? '#0859c6' :
-                                 '#13b15b';
-                    return <Cell key={`cell-${index}`} fill={fill} />;
-                  })}
-                  <LabelList 
-                    dataKey="value" 
-                    position="top" 
-                    fill="#ffffff" 
-                    style={{ fontSize: '9px', fontWeight: 'bold' }} 
-                    formatter={(val: any) => val !== null && !isNaN(val) ? val.toFixed(2) : ''}
-                  />
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-          <div className="flex gap-4 mt-2 justify-center text-[10px] flex-wrap">
-            <div className="flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 bg-[#eab308] rounded-sm"></span>
-              <span className="text-gray-300">България (BG - Акцент)</span>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 bg-[#0859c6] rounded-sm"></span>
-              <span className="text-gray-300">Еврозона (EZ)</span>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 bg-[#13b15b] rounded-sm"></span>
-              <span className="text-gray-300">Други държави (Бранд зелено)</span>
-            </div>
-          </div>
-        </div>
+        <RankList
+          ariaLabel="Класация"
+          title={`Класация: ${rankTitleSuffix}`}
+          items={rankItems}
+          signed={currentMetric.isPoints}
+          decimals={2}
+        />
 
         {viewMode === 'absolute' && (
           <div className="overflow-x-auto custom-scrollbar w-full min-w-0 max-w-full border border-white/10 rounded-lg shadow-lg">

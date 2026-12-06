@@ -394,3 +394,20 @@
   -webkit-backdrop-filter: none;
   color: var(--le-ink);
 }
+
+/* Two-column quantitative ranking list (collapses < 900px) */
+.le-rank-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-flow: column;
+  column-gap: 40px;
+  border-top: 2px solid var(--le-rule-strong);
+}
+
+@media (max-width: 899px) {
+  .le-rank-grid {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto !important;
+    grid-auto-flow: row;
+  }
+}
