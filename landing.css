@@ -1132,8 +1132,10 @@ body {
         font-size: 21px;
     }
     .mockup-bars-area {
+        flex: none;
         gap: 6px;
-        height: 132px;
+        height: 148px;
+        min-height: 148px;
     }
     .mockup-bar-val {
         font-size: 10px;
