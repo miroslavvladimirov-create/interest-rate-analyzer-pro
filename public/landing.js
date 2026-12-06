@@ -440,22 +440,69 @@ document.addEventListener('DOMContentLoaded', () => {
             });
     }
 
+    function formatBgRate(val) {
+        const num = Number(val);
+        if (!Number.isFinite(num)) return '—';
+        return `${num.toFixed(2).replace('.', ',')}%`;
+    }
+
+    function parseTickerMeta(item) {
+        if (item.tag && item.shortLabel) {
+            return { tag: item.tag, tagClass: item.tagClass || 'ticker-tag--ecb', label: item.shortLabel };
+        }
+        const raw = String(item.label || '')
+            .replace(/^[\u{1F300}-\u{1FAFF}\u26A1🏛️📈⚡\s]+/u, '')
+            .replace(/\s*\(\d{1,2}[./]\d{1,2}(?:[./]\d{2,4})?\)\s*$/, '')
+            .trim();
+        const lower = raw.toLowerCase();
+        if (lower.includes('euribor')) {
+            return {
+                tag: 'EURIBOR',
+                tagClass: 'ticker-tag--euribor',
+                label: raw.replace(/euribor/i, '').trim() || raw
+            };
+        }
+        if (lower.includes('€str') || lower.includes('estr')) {
+            return { tag: 'ПАЗАР', tagClass: 'ticker-tag--market', label: '€STR' };
+        }
+        const cleanedEcb = raw
+            .replace(/^ЕЦБ\s+/i, '')
+            .replace('Основни операции по рефинансиране (MRO)', 'Основни операции (MRO)')
+            .replace('Пределно кредитно улеснение (MLF)', 'Пределно улеснение (MLF)');
+        return { tag: 'ЕЦБ', tagClass: 'ticker-tag--ecb', label: cleanedEcb || raw };
+    }
+
     function updateLandingRatesTicker(rates) {
         const ticker = document.getElementById('rates-ticker');
-        if (!ticker) return;
-        
+        if (!ticker || !Array.isArray(rates) || rates.length === 0) return;
+
         ticker.innerHTML = '';
-        
+
         const appendItems = () => {
             rates.forEach(item => {
+                const meta = parseTickerMeta(item);
                 const itemDiv = document.createElement('div');
                 itemDiv.className = 'ticker-item';
-                const cleanLabel = item.label.replace(/\s*\(\d{1,2}[./]\d{1,2}(?:[./]\d{2,4})?\)\s*$/, '');
-                itemDiv.innerHTML = `${cleanLabel}: <strong>${parseFloat(item.rate).toFixed(2)}%</strong> <span class="trend-dot">${item.trend || '🔵'}</span>`;
+
+                const tagSpan = document.createElement('span');
+                tagSpan.className = `ticker-tag ${meta.tagClass}`;
+                tagSpan.textContent = meta.tag;
+
+                const labelSpan = document.createElement('span');
+                labelSpan.className = 'ticker-label';
+                labelSpan.textContent = meta.label;
+
+                const valSpan = document.createElement('span');
+                valSpan.className = 'ticker-val';
+                valSpan.textContent = formatBgRate(item.rate);
+
+                itemDiv.appendChild(tagSpan);
+                itemDiv.appendChild(labelSpan);
+                itemDiv.appendChild(valSpan);
                 ticker.appendChild(itemDiv);
             });
         };
-        
+
         // Append twice for infinite smooth scrolling
         appendItems();
         appendItems();
