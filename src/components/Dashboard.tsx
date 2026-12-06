@@ -1,5 +1,6 @@
 import { useState, useMemo } from 'react';
 import { formatDecimal, formatMonthYearBg } from '../utils/formatDisplay';
+import { generateDynamicAnalysis } from '../utils/mathAnalysis';
 import {
   PROFILE_COUNTRIES,
   buildNationalProfile,
@@ -11,6 +12,7 @@ import EditorialCountrySelect, {
   type EditorialCountryItem,
 } from './editorial/EditorialCountrySelect';
 import DotStrip from './editorial/DotStrip';
+import AnalysisBlock from './editorial/AnalysisBlock';
 
 export interface DashboardProps {
   depositRatesData?: any[];
@@ -91,6 +93,32 @@ export default function Dashboard({
       setSelectedMonth(profile.availableMonths[activeMonthIdx + 1]);
     }
   };
+
+  const analysisParagraphs = useMemo(() => {
+    if (profile.distinctiveRows.length === 0 || !profile.activeDate) {
+      return [];
+    }
+    return generateDynamicAnalysis([], 'profile', {
+      profileSummary: {
+        countryName: selectedCountryName,
+        activeDate: profile.activeDate,
+        topIndicators: profile.distinctiveRows.map((row) => ({
+          label: row.def.label,
+          valueFormatted: formatProfileValue(
+            row.selectedValue,
+            row.def.unit,
+            row.def.decimals
+          ),
+          u2Formatted:
+            row.u2Value !== null
+              ? formatProfileValue(row.u2Value, row.def.unit, row.def.decimals)
+              : null,
+        })),
+        withinOneSdCount: profile.withinOneSdCount,
+        totalZIndicators: profile.zScoredCount,
+      },
+    });
+  }, [profile, selectedCountryName]);
 
   return (
     <div className="le-module-container">
@@ -473,6 +501,11 @@ export default function Dashboard({
           Позиция: 1 = най-висока стойност.
         </span>
       </div>
+
+      {/* 6. Editorial Analysis Block */}
+      {analysisParagraphs.length > 0 && (
+        <AnalysisBlock paragraphs={analysisParagraphs} />
+      )}
     </div>
   );
 }

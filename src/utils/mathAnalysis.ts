@@ -23,6 +23,17 @@ export interface AnalysisContext {
   depositVolumeFieldBase?: string;
   depositVolumeSubject?: string;
   termSharePct?: number | null;
+  profileSummary?: {
+    countryName: string;
+    activeDate: string;
+    topIndicators: Array<{
+      label: string;
+      valueFormatted: string;
+      u2Formatted: string | null;
+    }>;
+    withinOneSdCount: number;
+    totalZIndicators: number;
+  };
 }
 
 const MONTHS_BG_LOWER = [
@@ -345,9 +356,44 @@ function resolveMarketMaturityValue(
  */
 export function generateDynamicAnalysis(
   data: any[],
-  type: 'ecb' | 'market' | 'mortgages' | 'deposits',
+  type: 'ecb' | 'market' | 'mortgages' | 'deposits' | 'profile',
   context?: AnalysisContext
 ): string[] {
+  if (type === 'profile') {
+    const summary = context?.profileSummary;
+    if (!summary || !summary.topIndicators || summary.topIndicators.length === 0) {
+      return [];
+    }
+    const monthYearStr = formatMonthYearLowerBg(summary.activeDate);
+    const clauses = summary.topIndicators.map((item, idx) => {
+      const lowLabel =
+        item.label.length > 0
+          ? item.label.charAt(0).toLowerCase() + item.label.slice(1)
+          : item.label;
+      if (idx === 0) {
+        return item.u2Formatted
+          ? `${lowLabel} (${item.valueFormatted} при ${item.u2Formatted} за еврозоната)`
+          : `${lowLabel} (${item.valueFormatted})`;
+      }
+      return item.u2Formatted
+        ? `${lowLabel} (${item.valueFormatted} при ${item.u2Formatted})`
+        : `${lowLabel} (${item.valueFormatted})`;
+    });
+
+    const joined =
+      clauses.length === 1
+        ? clauses[0]
+        : `${clauses.slice(0, -1).join(', ')} и ${clauses[clauses.length - 1]}`;
+
+    const s1 = `През ${monthYearStr} г. ${summary.countryName} се отличава най-силно по ${joined}.`;
+    const s2 =
+      summary.totalZIndicators > 0
+        ? ` В ${summary.withinOneSdCount} от ${summary.totalZIndicators} показателя стойността е в рамките на едно стандартно отклонение от средното за останалите държави.`
+        : '';
+
+    return [cleanDoublePeriods(`${s1}${s2}`)];
+  }
+
   if (!data || data.length === 0) {
     if (type === 'mortgages' || type === 'deposits') {
       return [];
