@@ -654,7 +654,13 @@ export default function QuantitativeAnalysis({
               color: 'var(--le-text-secondary)',
             }}
           >
-            Данните за {viewMode === 'absolute' ? 'спредовете' : 'матуритетните спредове'} са подготвени. Коментарът се генерира при поискване върху показаните стойности.
+            Данните за{' '}
+            {activeSubTab === 'convergence'
+              ? 'конвергенцията, дисперсията и Z-score разпределението'
+              : viewMode === 'absolute'
+                ? 'спредовете'
+                : 'матуритетните спредове'}{' '}
+            са подготвени. Коментарът се генерира при поискване върху показаните стойности.
           </p>
         )}
 
@@ -3404,6 +3410,8 @@ export default function QuantitativeAnalysis({
               </section>
             );
           })()}
+
+          {renderAiAnalysisSection()}
         </div>
       </div>
     );
