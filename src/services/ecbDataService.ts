@@ -1,5 +1,14 @@
-import { doc, getDoc } from 'firebase/firestore';
+import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { db } from '../firebase';
+import {
+  mergeMroSeries,
+  splitMroRowsBySource,
+  buildAlignedEcbPolicySeries,
+  type EcbPolicyRow,
+  type MroFirestoreDocRow,
+  type CorridorValidationWarning,
+} from '../utils/ecbPolicyRates';
+import { syncEcbRatesDetailed, fetchMroMbrMap } from '../utils/sdmxClient';
 
 export interface MasterEcbDataResult {
   ecb: any[];
@@ -15,6 +24,8 @@ const safeRows = (docSnap: any): any[] => {
   const data = docSnap.data();
   return Array.isArray(data?.rows) ? data.rows : (Array.isArray(data?.data) ? data.data : []);
 };
+
+const CURRENT_SCHEMA_VER = 'v7_dep_stocks_rates';
 
 /**
  * Intelligently fetches and transforms master data from the user's Firestore 'ecb_indicators'
@@ -39,7 +50,6 @@ export async function fetchMasterEcbData(forceRefresh = false): Promise<MasterEc
     console.warn("Could not check ecb_master/metadata:", err);
   }
 
-  const CURRENT_SCHEMA_VER = 'v3_euribor_9m';
   const cachedSchemaVer = localStorage.getItem('master_ecb_schema_ver');
 
   // 2. If version matches, schema matches, and we have complete local cache, return instant cache!
@@ -54,8 +64,56 @@ export async function fetchMasterEcbData(forceRefresh = false): Promise<MasterEc
     cachedDeposit
   ) {
     try {
+      let parsedEcb = JSON.parse(cachedEcb);
+
+      // TODO: премахни след синхронизация на ECB Policy MRO с mroSource
+      if (
+        Array.isArray(parsedEcb) &&
+        parsedEcb.length > 0 &&
+        !parsedEcb.some((r: any) => r?.mroSource === 'MBR')
+      ) {
+        try {
+          const sdmxMbrDaily = await fetchMroMbrMap();
+          const dfrCachedMap: Record<string, number> = {};
+          const mlfCachedMap: Record<string, number> = {};
+          const frCachedMap: Record<string, number> = {};
+          const mbrCachedMap: Record<string, number> = {};
+
+          for (const row of parsedEcb) {
+            if (!row?.date) continue;
+            const d = String(row.date);
+            if (typeof row.dfr === 'number') dfrCachedMap[d] = row.dfr;
+            if (typeof row.mlf === 'number') mlfCachedMap[d] = row.mlf;
+            if (typeof row.mro === 'number' && row.mroSource !== 'MBR') {
+              frCachedMap[d] = row.mro;
+            }
+            if (sdmxMbrDaily[d] !== undefined) {
+              mbrCachedMap[d] = sdmxMbrDaily[d];
+            }
+          }
+
+          if (Object.keys(mbrCachedMap).length > 0) {
+            const enriched = buildAlignedEcbPolicySeries({
+              mroMergedMap: mergeMroSeries(frCachedMap, mbrCachedMap),
+              dfrMap: dfrCachedMap,
+              mlfMap: mlfCachedMap,
+              compressUnchangedDays: false,
+            }).rows;
+            if (enriched.length > 0) {
+              parsedEcb = enriched;
+              localStorage.setItem('ecb_rates_data', JSON.stringify(parsedEcb));
+            }
+          }
+        } catch (mbrCacheErr) {
+          console.warn(
+            'MRR_MBR browser enrichment failed on cached ECB data; rendering available series without MBR:',
+            mbrCacheErr
+          );
+        }
+      }
+
       return {
-        ecb: JSON.parse(cachedEcb),
+        ecb: parsedEcb,
         market: JSON.parse(cachedMarket),
         mortgage: JSON.parse(cachedMortgage),
         deposit: JSON.parse(cachedDeposit),
@@ -75,8 +133,13 @@ export async function fetchMasterEcbData(forceRefresh = false): Promise<MasterEc
     e1mSnap, e3mSnap, e6mSnap, e1ySnap, estrSnap,
     // Deposits
     depTotalSnap, dep1ySnap, dep2ySnap, depOver2ySnap, depGrowthSnap,
+    depOvernightRateSnap, depNoticeRateSnap,
+    depBaseStockSnap, depTermStockTotalSnap, depTermStockUpTo1ySnap,
+    depTermStock1_2ySnap, depTermStockOver2ySnap, depOvernightStockSnap, depNoticeStockSnap,
     // Mortgage
-    hpFloatSnap, hp1_5Snap, hp5_10Snap, hpOver10Snap, aprcSnap, cobSnap, hpNewBusSnap
+    hpFloatSnap, hp1_5Snap, hp5_10Snap, hpOver10Snap, aprcSnap, cobSnap, hpNewBusSnap,
+    // Mortgage Volumes
+    hpVolUpTo1ySnap, hpVol1_5Snap, hpVol5_10Snap, hpVolOver10Snap
   ] = await Promise.all([
     getDoc(doc(db, 'ecb_indicators', 'ECB Policy DFR')),
     getDoc(doc(db, 'ecb_indicators', 'ECB Policy MRO')),
@@ -91,51 +154,75 @@ export async function fetchMasterEcbData(forceRefresh = false): Promise<MasterEc
     getDoc(doc(db, 'ecb_indicators', 'Deposits Rate 1-2Y')),
     getDoc(doc(db, 'ecb_indicators', 'Deposits Rate over 2Y')),
     getDoc(doc(db, 'ecb_indicators', 'Deposits Growth Rate YoY')),
+    getDoc(doc(db, 'ecb_indicators', 'Deposits Overnight Rate')),
+    getDoc(doc(db, 'ecb_indicators', 'Dep Notice Rate Total')),
+    getDoc(doc(db, 'ecb_indicators', 'Dep Base Stock')),
+    getDoc(doc(db, 'ecb_indicators', 'Dep Term Stock Total')),
+    getDoc(doc(db, 'ecb_indicators', 'Dep Term Stock up to 1Y')),
+    getDoc(doc(db, 'ecb_indicators', 'Dep Term Stock 1-2Y')),
+    getDoc(doc(db, 'ecb_indicators', 'Dep Term Stock over 2Y')),
+    getDoc(doc(db, 'ecb_indicators', 'Deposits Overnight Outstanding')),
+    getDoc(doc(db, 'ecb_indicators', 'Dep Notice Stock Total')),
     getDoc(doc(db, 'ecb_indicators', 'HP Floating up to 1Y')),
     getDoc(doc(db, 'ecb_indicators', 'HP IRF 1-5Y')),
     getDoc(doc(db, 'ecb_indicators', 'HP IRF 5-10Y')),
     getDoc(doc(db, 'ecb_indicators', 'HP IRF over 10Y')),
     getDoc(doc(db, 'ecb_indicators', 'APRC')),
     getDoc(doc(db, 'ecb_indicators', 'Cost of Borrowing HP')),
-    getDoc(doc(db, 'ecb_indicators', 'HP New Business'))
+    getDoc(doc(db, 'ecb_indicators', 'HP New Business')),
+    getDoc(doc(db, 'ecb_indicators', 'HP Volume up to 1Y')),
+    getDoc(doc(db, 'ecb_indicators', 'HP Volume 1-5Y')),
+    getDoc(doc(db, 'ecb_indicators', 'HP Volume 5-10Y')),
+    getDoc(doc(db, 'ecb_indicators', 'HP Volume over 10Y'))
   ]);
 
-  // A. Process ECB Policy Rates
+  // A. Process ECB Policy Rates via shared mergeMroSeries + bounded forward-fill
   const dfrRows = safeRows(dfrSnap);
   const mroRows = safeRows(mroSnap);
   const mlfRows = safeRows(mlfSnap);
 
-  const ecbMap: Record<string, any> = {};
+  const dfrMap: Record<string, number> = {};
   dfrRows.forEach((r: any) => {
-    if (!r.date) return;
-    if (!ecbMap[r.date]) ecbMap[r.date] = { date: r.date };
-    if (r.U2 !== undefined && r.U2 !== null) ecbMap[r.date].dfr = r.U2;
+    if (r?.date && typeof r.U2 === 'number') {
+      dfrMap[String(r.date)] = r.U2;
+    }
   });
-  mroRows.forEach((r: any) => {
-    if (!r.date) return;
-    if (!ecbMap[r.date]) ecbMap[r.date] = { date: r.date };
-    if (r.U2 !== undefined && r.U2 !== null) ecbMap[r.date].mro = r.U2;
-  });
+
+  const mlfMap: Record<string, number> = {};
   mlfRows.forEach((r: any) => {
-    if (!r.date) return;
-    if (!ecbMap[r.date]) ecbMap[r.date] = { date: r.date };
-    if (r.U2 !== undefined && r.U2 !== null) ecbMap[r.date].mlf = r.U2;
+    if (r?.date && typeof r.U2 === 'number') {
+      mlfMap[String(r.date)] = r.U2;
+    }
   });
 
-  const sortedEcbDates = Object.keys(ecbMap).sort();
-  let lastDfr: number | null = null;
-  let lastMro: number | null = null;
-  let lastMlf: number | null = null;
-
-  const ecbRates = sortedEcbDates.map((d) => {
-    const item = ecbMap[d];
-    if (item.dfr !== undefined && item.dfr !== null) lastDfr = item.dfr; else item.dfr = lastDfr;
-    if (item.mro !== undefined && item.mro !== null) lastMro = item.mro; else item.mro = lastMro;
-    if (item.mlf !== undefined && item.mlf !== null) lastMlf = item.mlf; else item.mlf = lastMlf;
-    return {
-      ...item,
-      timestamp: new Date(d).getTime()
-    };
+  const { frMap, mbrMap } = splitMroRowsBySource(mroRows);
+  // TODO: премахни след синхронизация на ECB Policy MRO с mroSource
+  if (Object.keys(mbrMap).length === 0) {
+    try {
+      const sdmxMbrDaily = await fetchMroMbrMap();
+      for (const d of Object.keys(dfrMap)) {
+        if (sdmxMbrDaily[d] !== undefined) {
+          mbrMap[d] = sdmxMbrDaily[d];
+        }
+      }
+      for (const d of Object.keys(mlfMap)) {
+        if (sdmxMbrDaily[d] !== undefined) {
+          mbrMap[d] = sdmxMbrDaily[d];
+        }
+      }
+    } catch (mbrErr) {
+      console.warn(
+        'Could not fetch fallback MRR_MBR series from SDMX; rendering available ECB series without MBR enrichment:',
+        mbrErr
+      );
+    }
+  }
+  const mroMergedMap = mergeMroSeries(frMap, mbrMap);
+  const { rows: ecbRates } = buildAlignedEcbPolicySeries({
+    mroMergedMap,
+    dfrMap,
+    mlfMap,
+    compressUnchangedDays: false,
   });
 
   // B. Process Market Rates
@@ -223,22 +310,27 @@ export async function fetchMasterEcbData(forceRefresh = false): Promise<MasterEc
   addDepSeries(safeRows(dep2ySnap), 'over1y');
   addDepSeries(safeRows(depOver2ySnap), 'over2y');
   addDepSeries(safeRows(depGrowthSnap), 'growth');
+  addDepSeries(safeRows(depOvernightRateSnap), 'overnight');
+  addDepSeries(safeRows(depNoticeRateSnap), 'savings');
+  addDepSeries(safeRows(depBaseStockSnap), 'volume_total');
+  addDepSeries(safeRows(depTermStockTotalSnap), 'volume_term_total');
+  addDepSeries(safeRows(depTermStockUpTo1ySnap), 'volume_upTo1y');
+  addDepSeries(safeRows(depTermStock1_2ySnap), 'volume_over1y');
+  addDepSeries(safeRows(depTermStockOver2ySnap), 'volume_over2y');
+  addDepSeries(safeRows(depOvernightStockSnap), 'volume_overnight');
+  addDepSeries(safeRows(depNoticeStockSnap), 'volume_savings');
 
   const depositRates = Object.keys(depMap).sort().map((d) => ({
     ...depMap[d],
     timestamp: new Date(d).getTime()
   }));
 
-  // D. Process Mortgage Rates
+  // D. Process Mortgage Rates (strictly per-country keys; zero BG-to-U2 or cross-country fallback)
   const mortMap: Record<string, any> = {};
   const addMortSeries = (rows: any[], field: string) => {
     rows.forEach((r: any) => {
       if (!r.date) return;
       if (!mortMap[r.date]) mortMap[r.date] = { date: r.date };
-      const val = (r.BG !== undefined && r.BG !== null) ? r.BG : r.U2;
-      if (val !== undefined && val !== null) {
-        mortMap[r.date][field] = val;
-      }
       Object.keys(r).forEach((k) => {
         if (k !== 'date' && r[k] !== null && r[k] !== undefined) {
           mortMap[r.date][`${field}_${k}`] = r[k];
@@ -254,6 +346,43 @@ export async function fetchMasterEcbData(forceRefresh = false): Promise<MasterEc
   addMortSeries(safeRows(aprcSnap), 'aprc_upTo1y');
   addMortSeries(safeRows(cobSnap), 'cost_upTo1y');
   addMortSeries(safeRows(hpNewBusSnap), 'hp_new_business');
+  addMortSeries(safeRows(hpVolUpTo1ySnap), 'volume_upTo1y');
+  addMortSeries(safeRows(hpVol1_5Snap), 'volume_1to5y');
+  addMortSeries(safeRows(hpVol5_10Snap), 'volume_5to10y');
+  addMortSeries(safeRows(hpVolOver10Snap), 'volume_over10y');
+
+  // Compute total volume strictly when all 4 fixation buckets have finite values for the same country & date
+  Object.values(mortMap).forEach((row: any) => {
+    const volCountries = new Set<string>();
+    Object.keys(row).forEach((k) => {
+      if (
+        k.startsWith('volume_upTo1y_') ||
+        k.startsWith('volume_1to5y_') ||
+        k.startsWith('volume_5to10y_') ||
+        k.startsWith('volume_over10y_')
+      ) {
+        volCountries.add(k.slice(k.lastIndexOf('_') + 1));
+      }
+    });
+    volCountries.forEach((cc) => {
+      const v1 = row[`volume_upTo1y_${cc}`];
+      const v2 = row[`volume_1to5y_${cc}`];
+      const v3 = row[`volume_5to10y_${cc}`];
+      const v4 = row[`volume_over10y_${cc}`];
+      if (
+        typeof v1 === 'number' &&
+        Number.isFinite(v1) &&
+        typeof v2 === 'number' &&
+        Number.isFinite(v2) &&
+        typeof v3 === 'number' &&
+        Number.isFinite(v3) &&
+        typeof v4 === 'number' &&
+        Number.isFinite(v4)
+      ) {
+        row[`volume_total_${cc}`] = Number((v1 + v2 + v3 + v4).toFixed(2));
+      }
+    });
+  });
 
   const mortgageRates = Object.keys(mortMap).sort().map((d) => ({
     ...mortMap[d],
@@ -279,5 +408,58 @@ export async function fetchMasterEcbData(forceRefresh = false): Promise<MasterEc
     deposit: depositRates,
     lastUpdated: remoteLastUpdated,
     fromCache: false
+  };
+}
+
+export interface PersistEcbPolicyResult {
+  rows: EcbPolicyRow[];
+  mroDocRows: MroFirestoreDocRow[];
+  warnings: CorridorValidationWarning[];
+  firestorePersisted: boolean;
+  firestoreError?: string;
+}
+
+/**
+ * Shared Admin SDMX sync & persistence routine for ECB policy rates:
+ * fetches FR + MBR + DFR + MLF in parallel, merges MRO with mroSource, validates dfr <= mro <= mlf,
+ * updates localStorage cache, and persists the merged MRO series to doc(db, 'ecb_indicators', 'ECB Policy MRO').
+ */
+export async function syncAndPersistEcbPolicyRates(): Promise<PersistEcbPolicyResult> {
+  const { rows, mroDocRows, warnings } = await syncEcbRatesDetailed();
+  const nowIso = new Date().toISOString();
+
+  localStorage.setItem('ecb_rates_data', JSON.stringify(rows));
+  localStorage.setItem('master_ecb_schema_ver', CURRENT_SCHEMA_VER);
+
+  let firestorePersisted = false;
+  let firestoreError: string | undefined;
+
+  try {
+    await setDoc(
+      doc(db, 'ecb_indicators', 'ECB Policy MRO'),
+      {
+        name: 'ECB Policy MRO',
+        rows: mroDocRows,
+        updatedAt: nowIso,
+      },
+      { merge: true }
+    );
+    await setDoc(
+      doc(db, 'ecb_master', 'metadata'),
+      { lastUpdated: nowIso },
+      { merge: true }
+    );
+    localStorage.setItem('master_ecb_last_updated', nowIso);
+    firestorePersisted = true;
+  } catch (err: any) {
+    firestoreError = String(err?.message || err);
+  }
+
+  return {
+    rows,
+    mroDocRows,
+    warnings,
+    firestorePersisted,
+    firestoreError,
   };
 }

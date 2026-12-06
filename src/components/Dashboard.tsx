@@ -1,381 +1,511 @@
 import { useState, useMemo } from 'react';
-import { 
-  BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, 
-  PieChart, Pie, Cell
-} from 'recharts';
-import { Landmark } from 'lucide-react';
-import AiAnalysisPanel from './common/AiAnalysisPanel';
-import { useTranslation } from 'react-i18next';
-import { COUNTRIES_LIST } from './MortgageRates';
-import CountrySelectPopover, { type CountryItem } from './ui/CountrySelectPopover';
-import TwoTierSegmentedControl, { type SegmentOption } from './ui/TwoTierSegmentedControl';
-import FilterRail from './ui/FilterRail';
-import ModernKpiCard from './ui/ModernKpiCard';
+import { formatDecimal, formatMonthYearBg } from '../utils/formatDisplay';
+import { generateDynamicAnalysis } from '../utils/mathAnalysis';
+import {
+  PROFILE_COUNTRIES,
+  buildNationalProfile,
+  formatProfileValue,
+} from '../utils/nationalProfiles';
+import ModuleLead, { EditorialDateStepper } from './editorial/ModuleLead';
+import { FigureRow, FigureCell } from './editorial/FigureRow';
+import EditorialCountrySelect, {
+  type EditorialCountryItem,
+} from './editorial/EditorialCountrySelect';
+import DotStrip from './editorial/DotStrip';
+import AnalysisBlock from './editorial/AnalysisBlock';
 
-export default function Dashboard({ onAskAi }: { onAskAi?: (query: string) => void }) {
-  const { t } = useTranslation();
+export interface DashboardProps {
+  depositRatesData?: any[];
+  mortgageRatesData?: any[];
+  onAskAi?: (query: string) => void;
+}
 
-  // Monthly Volumes Mock Data
-  const mockMonthlyVolumes = [
-    { name: `${t('dashboard.months.jan')} 2025`, volume: 10450200 },
-    { name: `${t('dashboard.months.apr')} 2025`, volume: 12180400 },
-    { name: `${t('dashboard.months.jul')} 2025`, volume: 15620900 },
-    { name: `${t('dashboard.months.aug')} 2025`, volume: 22840705 },
-    { name: `${t('dashboard.months.jan')} 2026`, volume: 17350200 },
-  ];
+export default function Dashboard({
+  depositRatesData = [],
+  mortgageRatesData = [],
+  onAskAi,
+}: DashboardProps) {
+  void onAskAi;
 
-  // Bank Market Share Mock Data
-  const mockBankShare = [
-    { name: `${t('dashboard.banks.dsk')} (37.2%)`, value: 37.2, color: '#22c55e' },
-    { name: `${t('dashboard.banks.ubb')} (27.2%)`, value: 27.2, color: '#3b9df5' },
-    { name: `${t('dashboard.banks.postbank')} (17.2%)`, value: 17.2, color: '#a78bfa' },
-    { name: `${t('dashboard.banks.unicredit')} (11.2%)`, value: 11.2, color: '#d9a63a' },
-    { name: `${t('dashboard.banks.allianz')} (5.1%)`, value: 5.1, color: '#34d399' },
-    { name: `${t('dashboard.banks.others')} (2.1%)`, value: 2.1, color: '#475569' },
-  ];
-  // Toggle active segment for 3D flipping cards ('mortgage' | 'consumer')
-  const [panelType, setPanelType] = useState<'mortgage' | 'consumer'>('mortgage');
-  const [selectedCountryCode, setSelectedCountryCode] = useState('BG');
+  const [selectedCountry, setSelectedCountry] = useState<string>('BG');
   const [comparedCountry, setComparedCountry] = useState<string | null>(null);
+  const [selectedMonth, setSelectedMonth] = useState<string>('');
 
-  const selectedCountryName = useMemo(() => {
-    return COUNTRIES_LIST.find(c => c.code === selectedCountryCode)?.name || 'България';
-  }, [selectedCountryCode]);
+  const profile = useMemo(
+    () =>
+      buildNationalProfile({
+        depositRatesData,
+        mortgageRatesData,
+        selectedCountry,
+        comparedCountry,
+        selectedMonth,
+      }),
+    [depositRatesData, mortgageRatesData, selectedCountry, comparedCountry, selectedMonth]
+  );
 
-  const countriesForSelect: CountryItem[] = useMemo(() => {
-    return COUNTRIES_LIST.map(c => ({
-      code: c.code,
-      name: c.name,
-      formattedValue: c.code === 'BG' ? '2.62%' : (c.code === 'DE' ? '3.65%' : '—')
-    }));
-  }, []);
+  const selectedCountryName = useMemo(
+    () =>
+      PROFILE_COUNTRIES.find((c) => c.code === selectedCountry)?.name || selectedCountry,
+    [selectedCountry]
+  );
 
-  const tier1Options: SegmentOption[] = useMemo(() => [
-    { id: 'mortgage', label: 'Ипотечни кредити' },
-    { id: 'consumer', label: 'Потребителски кредити' }
-  ], []);
+  const comparedCountryName = useMemo(() => {
+    if (!comparedCountry || comparedCountry === selectedCountry) return null;
+    return PROFILE_COUNTRIES.find((c) => c.code === comparedCountry)?.name || comparedCountry;
+  }, [comparedCountry, selectedCountry]);
 
-  const dynamicBreadcrumbText = useMemo(() => {
-    const segName = panelType === 'mortgage' ? 'Ипотечен кредитен профил' : 'Потребителски кредитен профил';
-    return `${selectedCountryName} (${selectedCountryCode}) · 2025/2026 · ${segName}`;
-  }, [selectedCountryName, selectedCountryCode, panelType]);
+  const hasComparison = Boolean(comparedCountry && comparedCountryName);
 
-  const handleResetFilters = () => {
-    setSelectedCountryCode('BG');
-    setComparedCountry(null);
-    setPanelType('mortgage');
+  const mortgageIndicator = useMemo(
+    () => profile.allRows.find((r) => r.def.id === 'mortgage_rate') || null,
+    [profile.allRows]
+  );
+
+  const countriesForSelect = useMemo<EditorialCountryItem[]>(() => {
+    return PROFILE_COUNTRIES.map((c) => {
+      const val = mortgageIndicator?.valuesByCountry[c.code] ?? null;
+      return {
+        code: c.code,
+        name: c.name,
+        value: val,
+        formattedValue: val !== null ? `${formatDecimal(val, 2)}%` : '—',
+      };
+    });
+  }, [mortgageIndicator]);
+
+  const activeMonthIdx = useMemo(() => {
+    if (!profile.activeMonth || profile.availableMonths.length === 0) return -1;
+    return profile.availableMonths.indexOf(profile.activeMonth);
+  }, [profile.availableMonths, profile.activeMonth]);
+
+  const canStepPrev = activeMonthIdx > 0;
+  const canStepNext =
+    activeMonthIdx >= 0 && activeMonthIdx < profile.availableMonths.length - 1;
+
+  const handleStepPrev = () => {
+    if (canStepPrev) {
+      setSelectedMonth(profile.availableMonths[activeMonthIdx - 1]);
+    }
   };
 
-  const handleCopyLink = () => {
-    const url = new URL(window.location.href);
-    url.searchParams.set('tab', 'dashboard');
-    url.searchParams.set('country', selectedCountryCode);
-    url.searchParams.set('segment', panelType);
-    navigator.clipboard.writeText(url.toString());
+  const handleStepNext = () => {
+    if (canStepNext) {
+      setSelectedMonth(profile.availableMonths[activeMonthIdx + 1]);
+    }
   };
 
-  const formatEuro = (value: number) => {
-    return new Intl.NumberFormat('fr-FR', {
-      style: 'currency',
-      currency: 'EUR',
-      maximumFractionDigits: 0
-    }).format(value).replace('EUR', '€');
-  };
+  const analysisParagraphs = useMemo(() => {
+    if (profile.distinctiveRows.length === 0 || !profile.activeDate) {
+      return [];
+    }
+    return generateDynamicAnalysis([], 'profile', {
+      profileSummary: {
+        countryName: selectedCountryName,
+        activeDate: profile.activeDate,
+        topIndicators: profile.distinctiveRows.map((row) => ({
+          label: row.def.label,
+          valueFormatted: formatProfileValue(
+            row.selectedValue,
+            row.def.unit,
+            row.def.decimals
+          ),
+          u2Formatted:
+            row.u2Value !== null
+              ? formatProfileValue(row.u2Value, row.def.unit, row.def.decimals)
+              : null,
+        })),
+        withinOneSdCount: profile.withinOneSdCount,
+        totalZIndicators: profile.zScoredCount,
+      },
+    });
+  }, [profile, selectedCountryName]);
 
   return (
-    <div className="space-y-8 animate-fade-in pb-10">
-      
-      {/* 1. Title Header */}
-      <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 mb-1">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <div className="w-1.5 h-6 bg-[var(--accent-green)] rounded-full shadow-[0_0_10px_rgba(34,197,94,0.4)]"></div>
-            <h1 className="text-xl sm:text-2xl font-extrabold text-white tracking-wide uppercase">
-              НАЦИОНАЛНИ БАНКОВИ ПРОФИЛИ
-            </h1>
-          </div>
-          <p className="text-xs text-[var(--text-muted)] font-medium mt-1 pl-4">
-            Структура на кредитирането, пазарни дялове на банките и лихвени равнища
-          </p>
-        </div>
-      </div>
+    <div className="le-module-container">
+      {/* 1. Editorial Lead */}
+      <ModuleLead
+        kicker={`НАЦИОНАЛЕН ПРОФИЛ · ${selectedCountryName.toUpperCase()}${
+          profile.activeDate
+            ? ` · ${formatMonthYearBg(profile.activeDate, { uppercase: true })}`
+            : ''
+        }`}
+        title={`С какво се отличава ${selectedCountryName} в еврозоната`}
+        subtitle="Структура на депозитите и ценообразуване — изчислени от официалните серии на ЕЦБ и подредени спрямо останалите държави от еврозоната."
+      />
 
-      {/* 2. Unified Filter Rail Container */}
-      <FilterRail
-        breadcrumbText={dynamicBreadcrumbText}
-        sourceText="БНБ / ЕЦБ (Макроикономически регистър)"
-        onReset={handleResetFilters}
-        onCopyLink={handleCopyLink}
+      {/* 2. Filter Bar between --le-rule lines */}
+      <section
+        aria-label="Филтри"
+        style={{
+          display: 'flex',
+          flexWrap: 'wrap',
+          gap: '14px 24px',
+          alignItems: 'flex-end',
+          padding: '16px 0',
+          borderTop: '1px solid var(--le-rule)',
+          borderBottom: '1px solid var(--le-rule)',
+        }}
       >
-        {/* Country Filter Chip + Popover */}
-        <CountrySelectPopover
+        <EditorialCountrySelect
+          label="ДЪРЖАВА"
           countries={countriesForSelect}
-          selectedCountry={selectedCountryCode}
-          onSelectCountry={setSelectedCountryCode}
+          selectedCountry={selectedCountry}
+          onSelectCountry={(code) => {
+            setSelectedCountry(code);
+            if (comparedCountry === code) {
+              setComparedCountry(null);
+            }
+          }}
           comparedCountry={comparedCountry}
           onSelectComparedCountry={setComparedCountry}
-          label="НАЦИОНАЛЕН ПАЗАР"
           unit="%"
         />
 
-        {/* Two-Tier Segmented Indicator Filter */}
-        <TwoTierSegmentedControl
-          label="КРЕДИТЕН СЕГМЕНТ"
-          tier1Options={tier1Options}
-          tier1Selected={panelType}
-          onTier1Change={(id) => setPanelType(id as 'mortgage' | 'consumer')}
-        />
-      </FilterRail>
+        <div style={{ flex: '1 1 0', minWidth: 0 }} />
 
-      {/* 3. 4 Modern KPI Cards Grid */}
-      <div className="kpi-grid">
-        {panelType === 'mortgage' ? (
-          <>
-            <ModernKpiCard
-              label="ОБЕМ ИПОТЕЧНИ КРЕДИТИ"
-              value="51.21 млн. €"
-              diff="+4.2%"
-              diffType="up"
-              diffLabel="MoM"
-              context="Обща сума на отпуснатите жилищни кредити"
-              theme="purple"
-              infoTitle="Обем на ипотечно кредитиране"
-              infoDefinition="Общата сума на всички одобрени и отпуснати ипотечни кредити за периода."
-              onAskAi={onAskAi}
-            />
-            <ModernKpiCard
-              label="БРОЙ СДЕЛКИ / ДОГОВОРИ"
-              value="500"
-              diff="+24"
-              diffType="up"
-              diffLabel="сделки"
-              context="Сключени договори за жилищни кредити"
-              theme="green"
-              infoTitle="Брой кредитни сделки"
-              infoDefinition="Броят на сключените договори за жилищни кредити в разглеждания диапазон."
-              onAskAi={onAskAi}
-            />
-            <ModernKpiCard
-              label="СРЕДНОПРЕТЕГЛЕНА ЛИХВА"
-              value="2.62%"
-              diff="-0.08 п.п."
-              diffType="down"
-              diffLabel="MoM"
-              context="Среден договорен лихвен процент (AAR)"
-              theme="blue"
-              infoTitle="Средна ипотечна лихва"
-              infoDefinition="Среднопретегленият договорен лихвен процент по жилищни кредити (AAR)."
-              onAskAi={onAskAi}
-            />
-            <ModernKpiCard
-              label="ГПР ЗА ЖИЛИЩНИ КРЕДИТИ"
-              value="2.89%"
-              diff="-0.05 п.п."
-              diffType="down"
-              diffLabel="MoM"
-              context="Пълни разходи с включени такси и комисиони"
-              theme="gold"
-              infoTitle="ГПР за ипотечни кредити"
-              infoDefinition="Годишният процент на разходите за жилищни кредити, включително таксите."
-              onAskAi={onAskAi}
-            />
-          </>
-        ) : (
-          <>
-            <ModernKpiCard
-              label="ОБЕМ ПОТРЕБИТЕЛСКИ КРЕДИТИ"
-              value="18.45 млн. €"
-              diff="+2.8%"
-              diffType="up"
-              diffLabel="MoM"
-              context="Обща сума на отпуснатите потребителски кредити"
-              theme="purple"
-              infoTitle="Обем на потребителско кредитиране"
-              infoDefinition="Общата сума на всички одобрени и отпуснати потребителски кредити за периода."
-              onAskAi={onAskAi}
-            />
-            <ModernKpiCard
-              label="БРОЙ ПОТРЕБИТЕЛСКИ ДОГОВОРИ"
-              value="1 240"
-              diff="+85"
-              diffType="up"
-              diffLabel="сделки"
-              context="Сключени договори за потребителски заеми"
-              theme="green"
-              infoTitle="Брой потребителски сделки"
-              infoDefinition="Броят на сключените договори за потребителски кредити в разглеждания диапазон."
-              onAskAi={onAskAi}
-            />
-            <ModernKpiCard
-              label="СРЕДНА ЛИХВА (AAR)"
-              value="7.50%"
-              diff="+0.12 п.п."
-              diffType="up"
-              diffLabel="MoM"
-              context="Среден договорен процент по потребителски кредити"
-              theme="blue"
-              infoTitle="Средна потребителска лихва"
-              infoDefinition="Среднопретегленият договорен лихвен процент по потребителски кредити (AAR)."
-              onAskAi={onAskAi}
-            />
-            <ModernKpiCard
-              label="ГПР ЗА ПОТРЕБИТЕЛСКИ ЗАЕМИ"
-              value="8.50%"
-              diff="+0.09 п.п."
-              diffType="up"
-              diffLabel="MoM"
-              context="Пълни разходи за потребителско финансиране"
-              theme="gold"
-              infoTitle="ГПР за потребителски кредити"
-              infoDefinition="Годишният процент на разходите за потребителски кредити, включително таксите."
-              onAskAi={onAskAi}
-            />
-          </>
-        )}
-      </div>
-
-      {/* Charts Layout - Both Cards have EXACTLY the same height (420px) for clean bottom alignment */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mt-8 md:mt-12">
-        
-        {/* Left: Monthly volumes bar chart (lg:col-span-2) */}
-        <div className="bg-[var(--bg-panel)] border border-[var(--border-default)] rounded-2xl p-6 lg:col-span-2 flex flex-col h-[420px]">
-          <div className="flex items-center justify-between border-b border-[var(--border-color)] pb-4 mb-4 flex-shrink-0">
-            <h3 className="text-xs font-bold text-[var(--primary)] uppercase tracking-wider flex items-center gap-2">
-              <span className="w-1.5 h-4 bg-[var(--primary)] rounded-full shadow-[0_0_10px_var(--primary-glow)]"></span>
-              Месечни обеми на Кредитиране
-            </h3>
-            <span className="text-[10px] bg-white/5 text-[var(--text-muted)] px-3 py-1 rounded-full font-semibold uppercase tracking-wider">
-              Аналитичност по Месеци
-            </span>
-          </div>
-
-          <div className="flex-1 w-full min-h-0">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={mockMonthlyVolumes} margin={{ top: 10, right: 10, left: 10, bottom: 0 }}>
-                <defs>
-                  <linearGradient id="barGlowGradient" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#22c55e" stopOpacity={1} />
-                    <stop offset="100%" stopColor="#16a34a" stopOpacity={0.8} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.03)" vertical={false} />
-                <XAxis 
-                  dataKey="name" 
-                  stroke="var(--text-muted)" 
-                  tick={{ fill: 'var(--text-muted)', fontSize: 11, fontWeight: 500 }} 
-                  tickLine={false}
-                  axisLine={false}
-                  dy={10}
-                />
-                <YAxis 
-                  stroke="var(--text-muted)" 
-                  tick={{ fill: 'var(--text-muted)', fontSize: 11, fontWeight: 500 }}
-                  tickLine={false}
-                  axisLine={false}
-                  tickFormatter={(value) => `${(value / 1000000).toFixed(1)}M €`}
-                />
-                <Tooltip 
-                  cursor={{ fill: 'rgba(255,255,255,0.02)' }}
-                  content={<BarChartTooltip formatter={formatEuro} />}
-                />
-                <Bar 
-                  dataKey="volume" 
-                  fill="url(#barGlowGradient)" 
-                  radius={[6, 6, 0, 0]} 
-                  maxBarSize={50}
-                />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-          <div className="mt-3 text-right text-[10px] text-[var(--text-muted)] italic font-medium">
-            Източник: ECB Data Portal;
-          </div>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+          <span
+            style={{
+              fontSize: '11px',
+              fontWeight: 600,
+              letterSpacing: '0.1em',
+              textTransform: 'uppercase',
+              color: 'var(--le-text-muted)',
+            }}
+          >
+            ОТЧЕТЕН МЕСЕЦ
+          </span>
+          <EditorialDateStepper
+            label={profile.activeDate ? formatMonthYearBg(profile.activeDate) : 'Няма данни'}
+            canPrev={canStepPrev}
+            canNext={canStepNext}
+            onPrev={handleStepPrev}
+            onNext={handleStepNext}
+            prevAriaLabel="Предишен месец"
+            nextAriaLabel="Следващ месец"
+          />
         </div>
+      </section>
 
-        {/* Right: Bank distribution donut chart (lg:col-span-1) */}
-        <div className="bg-[var(--bg-panel)] border border-[var(--border-default)] rounded-2xl p-6 flex flex-col h-[420px]">
-          <div className="flex items-center justify-between border-b border-[var(--border-color)] pb-4 mb-4 flex-shrink-0">
-            <h3 className="text-xs font-bold text-[var(--primary)] uppercase tracking-wider flex items-center gap-2">
-              <span className="w-1.5 h-4 bg-[var(--primary)] rounded-full shadow-[0_0_10px_var(--primary-glow)]"></span>
-              Разпределение по Банки
-            </h3>
-            <Landmark size={18} className="text-[var(--text-muted)]" />
-          </div>
+      {/* 3. Distinctive Traits (Top 3 by |Z|) */}
+      {profile.distinctiveRows.length > 0 && (
+        <section
+          aria-label="Най-отличителни показатели"
+          style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}
+        >
+          <div className="le-kicker">НАЙ-ОТЛИЧИТЕЛНИ ПОКАЗАТЕЛИ</div>
+          <FigureRow ariaLabel="Най-отличителни показатели">
+            {profile.distinctiveRows.map((row) => {
+              const numText =
+                row.selectedValue !== null
+                  ? formatDecimal(row.selectedValue, row.def.decimals)
+                  : '—';
+              const u2Text =
+                row.u2Value !== null
+                  ? formatProfileValue(row.u2Value, row.def.unit, row.def.decimals)
+                  : null;
+              const rankNote =
+                row.rank !== null
+                  ? `позиция № ${row.rank} от ${row.validCount}`
+                  : null;
+              const noteParts = [
+                u2Text ? `еврозона: ${u2Text}` : null,
+                rankNote,
+              ].filter(Boolean);
 
-          <div className="flex-1 w-full min-h-0 flex flex-col justify-between">
-            <div className="flex-1 w-full min-h-0 flex justify-center items-center relative">
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie
-                    data={mockBankShare}
-                    cx="50%"
-                    cy="50%"
-                    innerRadius={65}
-                    outerRadius={90}
-                    paddingAngle={3}
-                    dataKey="value"
-                  >
-                    {mockBankShare.map((entry, index) => (
-                      <Cell key={`cell-${index}`} fill={entry.color} />
-                    ))}
-                  </Pie>
-                  <Tooltip content={<DonutChartTooltip />} />
-                </PieChart>
-              </ResponsiveContainer>
-              <div className="absolute flex flex-col items-center justify-center">
-                <span className="text-3xl font-extrabold text-white tracking-tight">719</span>
-                <span className="text-[10px] text-[var(--text-muted)] font-bold uppercase tracking-wider">Кредита</span>
+              return (
+                <FigureCell
+                  key={row.def.id}
+                  label={row.def.label}
+                  swatchColor="var(--le-accent)"
+                  swatchHeight={4}
+                  value={numText}
+                  unit={
+                    row.selectedValue !== null
+                      ? row.def.unit === '%'
+                        ? '%'
+                        : ` ${row.def.unit}`
+                      : undefined
+                  }
+                  description={
+                    <span style={{ fontFamily: 'var(--le-font-sans)' }}>
+                      {noteParts.join(' · ') || 'Няма данни'}
+                    </span>
+                  }
+                />
+              );
+            })}
+          </FigureRow>
+          <p
+            style={{
+              margin: 0,
+              fontSize: '12px',
+              color: 'var(--le-text-muted)',
+            }}
+          >
+            Трите показателя с най-голямо отклонение от средното за останалите държави (по |Z|), изчислени автоматично.
+          </p>
+        </section>
+      )}
+
+      {/* 4. Indicator Groups */}
+      {profile.groups.map((group) => (
+        <section
+          key={group.id}
+          aria-label={group.title}
+          style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}
+        >
+          <h2 className="le-h2">{group.title}</h2>
+          <div
+            style={{
+              overflowX: 'auto',
+              borderTop: '2px solid var(--le-rule-strong)',
+            }}
+          >
+            <div style={{ minWidth: hasComparison ? '940px' : '860px' }}>
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: hasComparison
+                    ? 'minmax(0, 2.2fr) 96px 96px 96px 96px minmax(0, 2.8fr)'
+                    : 'minmax(0, 2.2fr) 96px 96px 96px minmax(0, 3fr)',
+                  gap: '16px',
+                  padding: '10px 0',
+                  borderBottom: '1px solid var(--le-rule)',
+                  fontSize: '11px',
+                  fontWeight: 600,
+                  letterSpacing: '0.08em',
+                  color: 'var(--le-text-muted)',
+                  textTransform: 'uppercase',
+                }}
+              >
+                <span>ПОКАЗАТЕЛ</span>
+                <span style={{ textAlign: 'right' }}>{selectedCountryName.toUpperCase()}</span>
+                {hasComparison && (
+                  <span style={{ textAlign: 'right', color: 'var(--le-series-2)' }}>
+                    {comparedCountryName!.toUpperCase()}
+                  </span>
+                )}
+                <span style={{ textAlign: 'right' }}>ЕВРОЗОНА</span>
+                <span style={{ textAlign: 'right' }}>ПОЗИЦИЯ</span>
+                <span>РАЗПРЕДЕЛЕНИЕ ПО ДЪРЖАВИ (НИСКО → ВИСОКО)</span>
               </div>
-            </div>
 
-            <div className="mt-4 grid grid-cols-2 gap-x-4 gap-y-2 text-xs font-semibold text-[var(--text-muted)] border-t border-[var(--border-color)] pt-3 flex-shrink-0">
-              {mockBankShare.map((bank, i) => (
-                <div key={i} className="flex items-center gap-2">
-                  <span className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ backgroundColor: bank.color }}></span>
-                  <span className="truncate text-[var(--text-main)]">{bank.name}</span>
-                </div>
-              ))}
+              {group.rows.map((row) => {
+                const selectedFmt = formatProfileValue(
+                  row.selectedValue,
+                  row.def.unit,
+                  row.def.decimals
+                );
+                const comparedFmt = formatProfileValue(
+                  row.comparedValue,
+                  row.def.unit,
+                  row.def.decimals
+                );
+                const u2Fmt = formatProfileValue(
+                  row.u2Value,
+                  row.def.unit,
+                  row.def.decimals
+                );
+                const rankText =
+                  row.rank !== null ? `№ ${row.rank} от ${row.validCount}` : '—';
+                const stripAriaLabel =
+                  row.selectedValue !== null && row.rank !== null
+                    ? `${selectedCountryName}: ${selectedFmt}, позиция ${row.rank} от ${row.validCount}`
+                    : `${selectedCountryName}: няма данни`;
+
+                const points = PROFILE_COUNTRIES.map((c) => {
+                  const val = row.valuesByCountry[c.code] ?? null;
+                  return {
+                    code: c.code,
+                    name: c.name,
+                    value: val,
+                    formattedValue: formatProfileValue(val, row.def.unit, row.def.decimals),
+                  };
+                });
+
+                return (
+                  <div
+                    key={row.def.id}
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: hasComparison
+                        ? 'minmax(0, 2.2fr) 96px 96px 96px 96px minmax(0, 2.8fr)'
+                        : 'minmax(0, 2.2fr) 96px 96px 96px minmax(0, 3fr)',
+                      gap: '16px',
+                      alignItems: 'center',
+                      minHeight: '58px',
+                      borderBottom: '1px solid var(--le-rule-soft)',
+                    }}
+                  >
+                    <div
+                      style={{
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '2px',
+                        padding: '8px 0',
+                        minWidth: 0,
+                      }}
+                    >
+                      <span style={{ fontWeight: 500, color: 'var(--le-ink)' }}>
+                        {row.def.label}
+                      </span>
+                      <span style={{ fontSize: '12px', color: 'var(--le-text-muted)' }}>
+                        {row.def.formula}
+                      </span>
+                    </div>
+
+                    <span
+                      className="le-mono"
+                      style={{
+                        textAlign: 'right',
+                        fontFamily: 'var(--le-font-mono)',
+                        fontSize: '14px',
+                        fontWeight: 500,
+                        color: 'var(--le-ink)',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {selectedFmt}
+                    </span>
+
+                    {hasComparison && (
+                      <span
+                        className="le-mono"
+                        style={{
+                          textAlign: 'right',
+                          fontFamily: 'var(--le-font-mono)',
+                          fontSize: '14px',
+                          fontWeight: 500,
+                          color: 'var(--le-series-2)',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        {comparedFmt}
+                      </span>
+                    )}
+
+                    <span
+                      className="le-mono"
+                      style={{
+                        textAlign: 'right',
+                        fontFamily: 'var(--le-font-mono)',
+                        fontSize: '14px',
+                        color: 'var(--le-text-secondary)',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {u2Fmt}
+                    </span>
+
+                    <span
+                      style={{
+                        textAlign: 'right',
+                        fontFamily: 'var(--le-font-sans)',
+                        fontSize: '13px',
+                        color:
+                          row.rank !== null ? 'var(--le-ink)' : 'var(--le-text-muted)',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {rankText}
+                    </span>
+
+                    <DotStrip
+                      points={points}
+                      selectedCode={selectedCountry}
+                      comparedCode={hasComparison ? comparedCountry : null}
+                      u2Value={row.u2Value}
+                      u2FormattedValue={u2Fmt}
+                      minVal={row.minVal}
+                      maxVal={row.maxVal}
+                      ariaLabel={stripAriaLabel}
+                    />
+                  </div>
+                );
+              })}
             </div>
           </div>
-        </div>
+        </section>
+      ))}
 
+      {/* 5. Legend below tables */}
+      <div
+        style={{
+          display: 'flex',
+          flexWrap: 'wrap',
+          alignItems: 'center',
+          gap: '10px 20px',
+          fontSize: '12px',
+          color: 'var(--le-text-secondary)',
+        }}
+      >
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+          <span
+            aria-hidden="true"
+            style={{
+              width: '12px',
+              height: '12px',
+              borderRadius: '999px',
+              background: 'var(--le-accent)',
+            }}
+          />
+          <span style={{ fontWeight: 600, color: 'var(--le-ink)' }}>{selectedCountryName}</span>
+        </span>
+
+        {hasComparison && (
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+            <span
+              aria-hidden="true"
+              style={{
+                width: '12px',
+                height: '12px',
+                borderRadius: '999px',
+                background: 'var(--le-series-2)',
+              }}
+            />
+            <span style={{ fontWeight: 600, color: 'var(--le-series-2)' }}>
+              {comparedCountryName} (сравнение)
+            </span>
+          </span>
+        )}
+
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+          <span
+            aria-hidden="true"
+            style={{
+              width: '8px',
+              height: '8px',
+              borderRadius: '999px',
+              background: 'var(--le-rule)',
+            }}
+          />
+          <span>Останалите държави</span>
+        </span>
+
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+          <span
+            aria-hidden="true"
+            style={{
+              width: 0,
+              height: '14px',
+              borderLeft: '2px dashed var(--le-zero-line)',
+            }}
+          />
+          <span>Еврозона (агрегат на ЕЦБ)</span>
+        </span>
+
+        <span style={{ flex: '1 1 auto' }} />
+
+        <span style={{ color: 'var(--le-text-muted)' }}>
+          Позиция: 1 = най-висока стойност.
+        </span>
       </div>
 
-      {/* Dynamic 2-Paragraph Report Panel under the charts layout */}
-      <AiAnalysisPanel data={mockMonthlyVolumes} type={panelType === 'mortgage' ? 'dashboard_mortgage' : 'dashboard_consumer'} />
-
+      {/* 6. Editorial Analysis Block */}
+      {analysisParagraphs.length > 0 && (
+        <AnalysisBlock paragraphs={analysisParagraphs} />
+      )}
     </div>
   );
 }
-
-// Custom Tooltip components (Glassmorphism layout)
-const BarChartTooltip = ({ active, payload, formatter }: any) => {
-  if (active && payload && payload.length) {
-    const data = payload[0].payload;
-    return (
-      <div className="bg-[rgba(10,14,23,0.85)] text-white border border-[var(--border-color)] p-3 rounded-lg shadow-xl text-xs backdrop-blur-md">
-        <p className="font-bold border-b border-white/10 pb-1.5 mb-1.5">{data.name}</p>
-        <div className="flex items-center gap-2 font-medium">
-          <span>Обем:</span>
-          <span className="text-[var(--primary)] font-bold">{formatter(data.volume)}</span>
-        </div>
-      </div>
-    );
-  }
-  return null;
-};
-
-const DonutChartTooltip = ({ active, payload }: any) => {
-  if (active && payload && payload.length) {
-    const data = payload[0].payload;
-    return (
-      <div className="bg-[rgba(10,14,23,0.85)] border border-[var(--border-color)] p-2.5 rounded-lg shadow-lg text-xs font-semibold text-white backdrop-blur-md">
-        <p className="flex items-center gap-1.5">
-          <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: data.color }}></span>
-          {data.name}
-        </p>
-      </div>
-    );
-  }
-  return null;
-};

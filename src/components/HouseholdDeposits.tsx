@@ -1,20 +1,51 @@
 import { useState, useEffect, useMemo } from 'react';
-import { 
-  LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer 
+import {
+  ComposedChart,
+  Line,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  ReferenceLine,
 } from 'recharts';
-import { 
-  Calendar, AlertCircle, ChevronDown, ChevronUp, TrendingUp, TrendingDown
-} from 'lucide-react';
-import AiAnalysisPanel from './common/AiAnalysisPanel';
+import { generateDynamicAnalysis } from '../utils/mathAnalysis';
+import {
+  formatDecimal,
+  formatSignedDecimal,
+  formatMonthYearBg,
+  formatDateDdMmYyyy,
+  MINUS_SIGN,
+} from '../utils/formatDisplay';
 import { COUNTRIES_LIST } from './MortgageRates';
-import CountrySelectPopover, { type CountryItem } from './ui/CountrySelectPopover';
-import MonthTimelineStepper from './ui/MonthTimelineStepper';
-import TwoTierSegmentedControl, { type SegmentOption } from './ui/TwoTierSegmentedControl';
-import FilterRail from './ui/FilterRail';
-import ModernKpiCard from './ui/ModernKpiCard';
-import ModernBenchmarkBarChart from './ui/ModernBenchmarkBarChart';
+import ModuleLead, { EditorialDateStepper } from './editorial/ModuleLead';
+import { FigureRow, FigureCell } from './editorial/FigureRow';
+import DeltaText from './editorial/DeltaText';
+import SegmentedControl, {
+  type EditorialSegmentOption,
+} from './editorial/SegmentedControl';
+import PeriodPills, { type PeriodPillOption } from './editorial/PeriodPills';
+import LegendPills, { type LegendPillItem } from './editorial/LegendPills';
+import ChartPanel from './editorial/ChartPanel';
+import EditorialCountrySelect, {
+  type EditorialCountryItem,
+} from './editorial/EditorialCountrySelect';
+import EuComparisonBarList, {
+  type EuComparisonEntry,
+} from './editorial/EuComparisonBarList';
+import AnalysisBlock from './editorial/AnalysisBlock';
+import {
+  EDITORIAL_CHART_COLORS,
+  EDITORIAL_STROKE,
+  EDITORIAL_GRID_PROPS,
+  EDITORIAL_AXIS_TICK_STYLE,
+  EditorialChartTooltip,
+  EditorialChartBox,
+  computeEvenYAxis,
+  formatAxisPercent,
+  type EditorialTooltipSeriesConfig,
+} from './editorial/chartTheme';
 
-// Realistic Deposit interest rates and volumes history (ECB / BNB statistics)
+// Fallback demo history used strictly when Firestore/cache has no deposit data (rates only)
 const mockDepositHistory = [
   {
     date: '2024-01-15',
@@ -22,7 +53,6 @@ const mockDepositHistory = [
     upTo1y_U2: 2.75, upTo1y_BG: 0.88, upTo1y_DE: 2.85, upTo1y_FR: 3.05,
     over1y_U2: 2.60, over1y_BG: 1.05, over1y_DE: 2.50, over1y_FR: 2.65,
     over2y_U2: 2.45, over2y_BG: 1.15, over2y_DE: 2.30, over2y_FR: 2.55,
-    volume_total: 62450, volume_upTo1y: 41200, volume_over1y: 12400, volume_over2y: 8850
   },
   {
     date: '2024-03-15',
@@ -30,7 +60,6 @@ const mockDepositHistory = [
     upTo1y_U2: 2.78, upTo1y_BG: 0.92, upTo1y_DE: 2.88, upTo1y_FR: 3.08,
     over1y_U2: 2.62, over1y_BG: 1.10, over1y_DE: 2.52, over1y_FR: 2.68,
     over2y_U2: 2.48, over2y_BG: 1.20, over2y_DE: 2.32, over2y_FR: 2.58,
-    volume_total: 63100, volume_upTo1y: 41800, volume_over1y: 12500, volume_over2y: 8800
   },
   {
     date: '2024-06-15',
@@ -38,7 +67,6 @@ const mockDepositHistory = [
     upTo1y_U2: 2.82, upTo1y_BG: 1.02, upTo1y_DE: 2.92, upTo1y_FR: 3.12,
     over1y_U2: 2.65, over1y_BG: 1.15, over1y_DE: 2.55, over1y_FR: 2.70,
     over2y_U2: 2.50, over2y_BG: 1.25, over2y_DE: 2.35, over2y_FR: 2.60,
-    volume_total: 64200, volume_upTo1y: 42600, volume_over1y: 12700, volume_over2y: 8900
   },
   {
     date: '2024-09-15',
@@ -46,7 +74,6 @@ const mockDepositHistory = [
     upTo1y_U2: 2.85, upTo1y_BG: 1.08, upTo1y_DE: 2.95, upTo1y_FR: 3.15,
     over1y_U2: 2.68, over1y_BG: 1.22, over1y_DE: 2.58, over1y_FR: 2.72,
     over2y_U2: 2.52, over2y_BG: 1.30, over2y_DE: 2.38, over2y_FR: 2.62,
-    volume_total: 65150, volume_upTo1y: 43300, volume_over1y: 12900, volume_over2y: 8950
   },
   {
     date: '2024-12-15',
@@ -54,7 +81,6 @@ const mockDepositHistory = [
     upTo1y_U2: 2.88, upTo1y_BG: 1.14, upTo1y_DE: 2.98, upTo1y_FR: 3.18,
     over1y_U2: 2.70, over1y_BG: 1.28, over1y_DE: 2.60, over1y_FR: 2.75,
     over2y_U2: 2.55, over2y_BG: 1.35, over2y_DE: 2.40, over2y_FR: 2.65,
-    volume_total: 66400, volume_upTo1y: 44200, volume_over1y: 13100, volume_over2y: 9100
   },
   {
     date: '2025-02-15',
@@ -62,7 +88,6 @@ const mockDepositHistory = [
     upTo1y_U2: 2.86, upTo1y_BG: 1.18, upTo1y_DE: 2.94, upTo1y_FR: 3.14,
     over1y_U2: 2.68, over1y_BG: 1.32, over1y_DE: 2.58, over1y_FR: 2.72,
     over2y_U2: 2.52, over2y_BG: 1.40, over2y_DE: 2.38, over2y_FR: 2.62,
-    volume_total: 66900, volume_upTo1y: 44600, volume_over1y: 13150, volume_over2y: 9150
   },
   {
     date: '2025-04-15',
@@ -70,7 +95,6 @@ const mockDepositHistory = [
     upTo1y_U2: 2.82, upTo1y_BG: 1.20, upTo1y_DE: 2.90, upTo1y_FR: 3.10,
     over1y_U2: 2.65, over1y_BG: 1.35, over1y_DE: 2.55, over1y_FR: 2.70,
     over2y_U2: 2.50, over2y_BG: 1.45, over2y_DE: 2.35, over2y_FR: 2.60,
-    volume_total: 67600, volume_upTo1y: 45100, volume_over1y: 13300, volume_over2y: 9200
   },
   {
     date: '2025-06-15',
@@ -78,7 +102,6 @@ const mockDepositHistory = [
     upTo1y_U2: 2.80, upTo1y_BG: 1.22, upTo1y_DE: 2.90, upTo1y_FR: 3.10,
     over1y_U2: 2.65, over1y_BG: 1.38, over1y_DE: 2.55, over1y_FR: 2.70,
     over2y_U2: 2.50, over2y_BG: 1.50, over2y_DE: 2.35, over2y_FR: 2.60,
-    volume_total: 68400, volume_upTo1y: 45700, volume_over1y: 13450, volume_over2y: 9250
   },
   {
     date: '2025-09-15',
@@ -86,7 +109,6 @@ const mockDepositHistory = [
     upTo1y_U2: 2.95, upTo1y_BG: 1.26, upTo1y_DE: 3.05, upTo1y_FR: 3.20,
     over1y_U2: 2.75, over1y_BG: 1.42, over1y_DE: 2.65, over1y_FR: 2.85,
     over2y_U2: 2.60, over2y_BG: 1.52, over2y_DE: 2.45, over2y_FR: 2.70,
-    volume_total: 69500, volume_upTo1y: 46400, volume_over1y: 13700, volume_over2y: 9400
   },
   {
     date: '2025-12-15',
@@ -94,7 +116,6 @@ const mockDepositHistory = [
     upTo1y_U2: 3.00, upTo1y_BG: 1.28, upTo1y_DE: 3.10, upTo1y_FR: 3.25,
     over1y_U2: 2.80, over1y_BG: 1.46, over1y_DE: 2.70, over1y_FR: 2.90,
     over2y_U2: 2.65, over2y_BG: 1.55, over2y_DE: 2.50, over2y_FR: 2.75,
-    volume_total: 70800, volume_upTo1y: 47300, volume_over1y: 13950, volume_over2y: 9550
   },
   {
     date: '2026-06-17',
@@ -102,76 +123,221 @@ const mockDepositHistory = [
     upTo1y_U2: 2.85, upTo1y_BG: 1.32, upTo1y_DE: 2.85, upTo1y_FR: 3.10,
     over1y_U2: 2.65, over1y_BG: 1.50, over1y_DE: 2.55, over1y_FR: 2.75,
     over2y_U2: 2.50, over2y_BG: 1.60, over2y_DE: 2.35, over2y_FR: 2.60,
-    volume_total: 72400, volume_upTo1y: 48400, volume_over1y: 14200, volume_over2y: 9800
-  }
+  },
 ];
 
 type DepositMaturityKey = 'upTo1y' | 'over1y' | 'over2y';
+type DepositCategoryKey = 'term' | 'overnight' | 'savings' | 'composite';
 
+const DATA_MODE_OPTIONS: PeriodPillOption[] = [
+  { id: 'rates', label: 'Лихвени проценти' },
+  { id: 'volumes', label: 'Обеми' },
+];
 
+const PERIOD_OPTIONS: PeriodPillOption[] = [
+  { id: '1y', label: '1 г.' },
+  { id: '3y', label: '3 г.' },
+  { id: 'all', label: 'Всички' },
+];
 
-export default function HouseholdDeposits({ 
-  ratesData, 
-  setRatesData, 
-  onAskAi 
-}: { 
-  ratesData: any[], 
-  setRatesData?: React.Dispatch<React.SetStateAction<any[]>>, 
-  onAskAi?: (query: string) => void 
+const CATEGORY_OPTIONS: EditorialSegmentOption[] = [
+  { id: 'term', label: 'Срочни' },
+  { id: 'overnight', label: 'Овърнайт' },
+  { id: 'savings', label: 'Спестовни' },
+  { id: 'composite', label: 'Общо' },
+];
+
+const MATURITY_OPTIONS: EditorialSegmentOption[] = [
+  { id: 'upTo1y', label: 'до 1 г.' },
+  { id: 'over1y', label: '1–2 г.' },
+  { id: 'over2y', label: 'над 2 г.' },
+];
+
+const CHART_VIEW_OPTIONS: EditorialSegmentOption[] = [
+  { id: 'trend', label: 'Исторически тренд' },
+  { id: 'eu_comparison', label: 'Сравнение в еврозоната' },
+];
+
+function isFiniteNum(v: unknown): v is number {
+  return typeof v === 'number' && Number.isFinite(v);
+}
+
+function normalizeIsoDateStr(raw: string): string {
+  const trimmed = String(raw || '').trim();
+  const base = trimmed.includes('T') ? trimmed.split('T')[0] : trimmed;
+  if (/^\d{4}-\d{2}$/.test(base)) return `${base}-01`;
+  return base;
+}
+
+function dateToUtcMs(dateStr: string): number {
+  const norm = normalizeIsoDateStr(dateStr);
+  const parts = norm.split('-').map(Number);
+  if (parts.length === 3 && parts.every((n) => Number.isFinite(n))) {
+    return Date.UTC(parts[0], parts[1] - 1, parts[2]);
+  }
+  return new Date(`${norm}T00:00:00Z`).getTime();
+}
+
+function formatAxisDateTick(ts: number, period: string): string {
+  const d = new Date(ts);
+  if (Number.isNaN(d.getTime())) return '';
+  const year = d.getUTCFullYear();
+  if (period === '1y' || period === '3y') {
+    const month = String(d.getUTCMonth() + 1).padStart(2, '0');
+    return `${month}.${year}`;
+  }
+  return String(year);
+}
+
+function formatGroupedDecimal(
+  value: number | null | undefined,
+  decimals: number = 1
+): string {
+  if (value === null || value === undefined || !Number.isFinite(value)) {
+    return '—';
+  }
+  const factor = Math.pow(10, decimals);
+  const rounded = Math.round(value * factor) / factor;
+  const fixed = Math.abs(rounded).toFixed(decimals);
+  const [intPart, decPart] = fixed.split('.');
+  const groupedInt = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+  const formattedAbs = decimals > 0 && decPart !== undefined ? `${groupedInt},${decPart}` : groupedInt;
+  return rounded < 0 ? `${MINUS_SIGN}${formattedAbs}` : formattedAbs;
+}
+
+function formatCompactStockParts(valueMln: number | null | undefined): {
+  value: string;
+  unit?: string;
+} {
+  if (valueMln === null || valueMln === undefined || !Number.isFinite(valueMln)) {
+    return { value: '—' };
+  }
+  if (Math.abs(valueMln) >= 1000) {
+    return {
+      value: formatGroupedDecimal(valueMln / 1000, 1),
+      unit: ' млрд. €',
+    };
+  }
+  return {
+    value: formatGroupedDecimal(valueMln, 1),
+    unit: ' млн. €',
+  };
+}
+
+function formatSignedStockAbs(diffMln: number | null): {
+  text: string;
+  direction: 'up' | 'down' | 'flat';
+} | null {
+  if (diffMln === null || !Number.isFinite(diffMln)) return null;
+  const useBillions = Math.abs(diffMln) >= 100;
+  const scaled = useBillions ? diffMln / 1000 : diffMln;
+  const unit = useBillions ? ' млрд. €' : ' млн. €';
+  const rounded = Math.round(scaled * 10) / 10;
+  if (rounded === 0) {
+    return { text: `0,0${unit}`, direction: 'flat' };
+  }
+  const absFormatted = formatGroupedDecimal(Math.abs(rounded), 1);
+  if (rounded > 0) {
+    return { text: `+${absFormatted}${unit}`, direction: 'up' };
+  }
+  return { text: `${MINUS_SIGN}${absFormatted}${unit}`, direction: 'down' };
+}
+
+function getShortMaturityLabel(mat: DepositMaturityKey): string {
+  switch (mat) {
+    case 'upTo1y':
+      return 'до 1 г.';
+    case 'over1y':
+      return '1–2 г.';
+    case 'over2y':
+      return 'над 2 г.';
+    default:
+      return 'до 1 г.';
+  }
+}
+
+function getVolumeMetricKeyForCategory(cat: DepositCategoryKey): string {
+  switch (cat) {
+    case 'term':
+      return 'volume_term_total';
+    case 'overnight':
+      return 'volume_overnight';
+    case 'savings':
+      return 'volume_savings';
+    default:
+      return 'volume_total';
+  }
+}
+
+function getVolumeSegmentMeta(volMetric: string) {
+  switch (volMetric) {
+    case 'volume_term_total':
+      return {
+        cellLabel: 'Срочни депозити към края на месеца',
+        headlineSubject: 'Срочните депозити на домакинствата',
+        shortLabel: 'срочни депозити',
+      };
+    case 'volume_overnight':
+      return {
+        cellLabel: 'Овърнайт депозити към края на месеца',
+        headlineSubject: 'Овърнайт депозитите на домакинствата',
+        shortLabel: 'овърнайт депозити',
+      };
+    case 'volume_savings':
+      return {
+        cellLabel: 'Спестовни депозити към края на месеца',
+        headlineSubject: 'Спестовните депозити на домакинствата',
+        shortLabel: 'спестовни депозити',
+      };
+    default:
+      return {
+        cellLabel: 'Депозити към края на месеца',
+        headlineSubject: 'Депозитите на домакинствата',
+        shortLabel: 'депозити към края на месеца',
+      };
+  }
+}
+
+export default function HouseholdDeposits({
+  ratesData,
+  setRatesData,
+  onAskAi,
+}: {
+  ratesData: any[];
+  setRatesData?: React.Dispatch<React.SetStateAction<any[]>>;
+  onAskAi?: (query: string) => void;
 }) {
+  void onAskAi;
+
   const [usingMock, setUsingMock] = useState<boolean>(ratesData.length === 0);
   const [, setLoading] = useState<boolean>(false);
 
-  // Unified Sub-Tabs: Rates vs Volumes
+  // Sub-tabs: Rates vs Volumes
   const [activeSubTab, setActiveSubTab] = useState<'rates' | 'volumes'>('rates');
 
-  // Unified Chart View: Trend vs EU Comparison
+  // Chart view: Trend vs EU Comparison
   const [chartViewMode, setChartViewMode] = useState<'trend' | 'eu_comparison'>('trend');
 
-  // Maturity selector for rates
+  // Deposit category & maturity filters
+  const [selectedCategory, setSelectedCategory] = useState<DepositCategoryKey>('term');
   const [selectedMaturity, setSelectedMaturity] = useState<DepositMaturityKey>('upTo1y');
 
-  // Filters for Country and Date
+  // Country, comparison country, and active date
   const [selectedCountry, setSelectedCountry] = useState<string>('BG');
+  const [comparedCountry, setComparedCountry] = useState<string | null>(null);
   const [selectedDate, setSelectedDate] = useState<string>('');
 
-  // Table collapse state (collapsed by default)
+  // Historical table collapse state (collapsed by default)
   const [isTableExpanded, setIsTableExpanded] = useState<boolean>(false);
 
-  // Rate / Volume metric dropdown selection
-  const [selectedRateMetric, setSelectedRateMetric] = useState<string>('upTo1y');
-  const [selectedVolumeMetric, setSelectedVolumeMetric] = useState<string>('volume_total');
-
-  const handleRateMetricChange = (metric: string) => {
-    if (activeSubTab === 'rates') {
-      setSelectedRateMetric(metric);
-      if (metric === 'upTo1y' || metric === 'over1y' || metric === 'over2y') {
-        setSelectedMaturity(metric as DepositMaturityKey);
-        if (metric === 'upTo1y') setShowUpTo1y(true);
-        if (metric === 'over1y') setShowOver1y(true);
-        if (metric === 'over2y') setShowOver2y(true);
-      } else if (metric === 'composite') {
-        setShowComposite(true);
-      } else if (metric === 'all') {
-        setShowComposite(true);
-        setShowUpTo1y(true);
-        setShowOver1y(true);
-        setShowOver2y(true);
-      }
-    } else {
-      setSelectedVolumeMetric(metric);
-    }
-  };
-
-
-  const displayData = ratesData && ratesData.length > 0 ? ratesData : mockDepositHistory;
-
-  // Filter states for LineChart
+  // Legend toggles & period
   const [showComposite, setShowComposite] = useState<boolean>(true);
   const [showUpTo1y, setShowUpTo1y] = useState<boolean>(true);
   const [showOver1y, setShowOver1y] = useState<boolean>(true);
   const [showOver2y, setShowOver2y] = useState<boolean>(true);
-  const [timeframe, setTimeframe] = useState<string>('all'); // 'all', '3y', '1y'
+  const [showOvernight, setShowOvernight] = useState<boolean>(true);
+  const [showSavings, setShowSavings] = useState<boolean>(true);
+  const [timeframe, setTimeframe] = useState<string>('all'); // '1y', '3y', 'all'
 
   useEffect(() => {
     if (ratesData && ratesData.length > 0) {
@@ -191,7 +357,7 @@ export default function HouseholdDeposits({
           return;
         }
       } catch (e) {
-        console.error("Error parsing local deposit rates data:", e);
+        console.error('Error parsing local deposit rates data:', e);
       }
     }
 
@@ -199,182 +365,290 @@ export default function HouseholdDeposits({
     setLoading(false);
   }, [ratesData, setRatesData]);
 
-  // Selected Country display name
+  // Active volume metric follows selected deposit category in Volumes mode
+  const selectedVolumeMetric = useMemo(
+    () => getVolumeMetricKeyForCategory(selectedCategory),
+    [selectedCategory]
+  );
+
+  // Active rate field base follows selectedCategory + selectedMaturity in Rates mode
+  const activeRateFieldBase = useMemo(() => {
+    if (selectedCategory === 'overnight') return 'overnight';
+    if (selectedCategory === 'savings') return 'savings';
+    if (selectedCategory === 'composite') return 'composite';
+    return selectedMaturity;
+  }, [selectedCategory, selectedMaturity]);
+
+  // Real Firestore/cache pool (volumes NEVER use mockDepositHistory)
+  const rawRatesDisplayData =
+    ratesData && ratesData.length > 0 ? ratesData : mockDepositHistory;
+  const rawVolumeDisplayData = ratesData && ratesData.length > 0 ? ratesData : [];
+
+  const ratesDisplayData = useMemo(() => {
+    return rawRatesDisplayData
+      .filter((item) => item && item.date && Number.isFinite(dateToUtcMs(String(item.date))))
+      .map((item) => ({
+        ...item,
+        date: normalizeIsoDateStr(String(item.date)),
+      }))
+      .sort((a, b) => a.date.localeCompare(b.date));
+  }, [rawRatesDisplayData]);
+
+  const volumeDisplayData = useMemo(() => {
+    return rawVolumeDisplayData
+      .filter((item) => item && item.date && Number.isFinite(dateToUtcMs(String(item.date))))
+      .map((item) => ({
+        ...item,
+        date: normalizeIsoDateStr(String(item.date)),
+      }))
+      .sort((a, b) => a.date.localeCompare(b.date));
+  }, [rawVolumeDisplayData]);
+
+  const displayData = activeSubTab === 'rates' ? ratesDisplayData : volumeDisplayData;
+
   const selectedCountryName = useMemo(() => {
-    return COUNTRIES_LIST.find(c => c.code === selectedCountry)?.name || selectedCountry;
+    return COUNTRIES_LIST.find((c) => c.code === selectedCountry)?.name || selectedCountry;
   }, [selectedCountry]);
 
-  // Helper to extract country rate safely
+  const comparedCountryName = useMemo(() => {
+    if (!comparedCountry) return null;
+    return COUNTRIES_LIST.find((c) => c.code === comparedCountry)?.name || comparedCountry;
+  }, [comparedCountry]);
+
+  // Strictly per-country extraction (zero cross-country substitution)
   const getValueForCountry = (row: any, fieldBase: string, country: string): number | null => {
     if (!row) return null;
     const specificKey = `${fieldBase}_${country}`;
     if (row[specificKey] !== undefined && row[specificKey] !== null) {
       const val = Number(row[specificKey]);
-      return isNaN(val) ? null : val;
-    }
-    // Fallback if country is BG or U2 and generic field exists
-    if ((country === 'BG' || country === 'U2') && row[fieldBase] !== undefined && row[fieldBase] !== null) {
-      const val = Number(row[fieldBase]);
-      return isNaN(val) ? null : val;
+      return Number.isFinite(val) ? val : null;
     }
     return null;
   };
 
-  // Helper for volumes
-  const getVolumeForCountry = (row: any, fieldBase: string, country: string): number => {
-    if (!row) return 0;
+  const getVolumeForCountry = (row: any, fieldBase: string, country: string): number | null => {
+    if (!row) return null;
     const specificKey = `${fieldBase}_${country}`;
     if (row[specificKey] !== undefined && row[specificKey] !== null) {
       const val = Number(row[specificKey]);
-      if (!isNaN(val)) return val;
+      return Number.isFinite(val) ? val : null;
     }
-    if (row[fieldBase] !== undefined && row[fieldBase] !== null) {
-      const val = Number(row[fieldBase]);
-      if (!isNaN(val)) return val;
-    }
-    const base = row.volume_total || 70000;
-    return Math.max(100, Math.round(base * (country === 'BG' ? 1.0 : country === 'DE' ? 7.8 : country === 'FR' ? 6.2 : 0.9)));
+    return null;
   };
 
-  // Check if a row has any valid data for the specified country
   const rowHasCountryData = (row: any, country: string) => {
     if (!row) return false;
-    const comp = getValueForCountry(row, 'composite', country);
-    const u1 = getValueForCountry(row, 'upTo1y', country);
-    const o1 = getValueForCountry(row, 'over1y', country);
-    const o2 = getValueForCountry(row, 'over2y', country);
-    const vol = row[`volume_total_${country}`] ?? row[`volume_upTo1y_${country}`];
-
     if (activeSubTab === 'rates') {
-      return (typeof comp === 'number' && !isNaN(comp) && comp > 0) ||
-             (typeof u1 === 'number' && !isNaN(u1) && u1 > 0) ||
-             (typeof o1 === 'number' && !isNaN(o1) && o1 > 0) ||
-             (typeof o2 === 'number' && !isNaN(o2) && o2 > 0);
-    } else {
-      return (typeof vol === 'number' && !isNaN(vol) && vol > 0) ||
-             (typeof comp === 'number' && !isNaN(comp) && comp > 0) ||
-             (typeof u1 === 'number' && !isNaN(u1) && u1 > 0);
+      const comp = getValueForCountry(row, 'composite', country);
+      const u1 = getValueForCountry(row, 'upTo1y', country);
+      const o1 = getValueForCountry(row, 'over1y', country);
+      const o2 = getValueForCountry(row, 'over2y', country);
+      const ovn = getValueForCountry(row, 'overnight', country);
+      const sav = getValueForCountry(row, 'savings', country);
+      return (
+        isFiniteNum(comp) ||
+        isFiniteNum(u1) ||
+        isFiniteNum(o1) ||
+        isFiniteNum(o2) ||
+        isFiniteNum(ovn) ||
+        isFiniteNum(sav)
+      );
+    }
+    const volTotal = getVolumeForCountry(row, 'volume_total', country);
+    const volTerm = getVolumeForCountry(row, 'volume_term_total', country);
+    const volOvn = getVolumeForCountry(row, 'volume_overnight', country);
+    const volSav = getVolumeForCountry(row, 'volume_savings', country);
+    const volU1 = getVolumeForCountry(row, 'volume_upTo1y', country);
+    return (
+      isFiniteNum(volTotal) ||
+      isFiniteNum(volTerm) ||
+      isFiniteNum(volOvn) ||
+      isFiniteNum(volSav) ||
+      isFiniteNum(volU1)
+    );
+  };
+
+  // Dynamic series trimmed to start from first valid date for selected country (chronological ascending)
+  const countryData = useMemo(() => {
+    if (displayData.length === 0) return [];
+    const firstValidIdx = displayData.findIndex((r) => rowHasCountryData(r, selectedCountry));
+    if (firstValidIdx !== -1) {
+      return displayData.slice(firstValidIdx);
+    }
+    return [];
+  }, [displayData, selectedCountry, activeSubTab]);
+
+  // Chronological unique dates (oldest -> newest) for EditorialDateStepper
+  const chronologicalDates = useMemo(() => {
+    const dates = Array.from(new Set(countryData.map((d: any) => d.date))).filter(
+      Boolean
+    ) as string[];
+    return dates.sort((a, b) => a.localeCompare(b));
+  }, [countryData]);
+
+  const activeDate = useMemo(() => {
+    if (chronologicalDates.length === 0) return '';
+    if (selectedDate && chronologicalDates.includes(selectedDate)) {
+      return selectedDate;
+    }
+    if (selectedDate) {
+      const targetYm = selectedDate.slice(0, 7);
+      const byMonth = chronologicalDates.find((d) => d.slice(0, 7) === targetYm);
+      if (byMonth) return byMonth;
+    }
+    return chronologicalDates[chronologicalDates.length - 1];
+  }, [chronologicalDates, selectedDate]);
+
+  const activeDateIdx = useMemo(() => {
+    if (!activeDate || chronologicalDates.length === 0) return -1;
+    return chronologicalDates.indexOf(activeDate);
+  }, [chronologicalDates, activeDate]);
+
+  const canStepPrev = activeDateIdx > 0;
+  const canStepNext =
+    activeDateIdx >= 0 && activeDateIdx < chronologicalDates.length - 1;
+
+  const handleStepPrev = () => {
+    if (canStepPrev) {
+      setSelectedDate(chronologicalDates[activeDateIdx - 1]);
     }
   };
 
-  // Dynamic series trimmed to start from the first date when actual data exists for the selected country
-  const countryData = useMemo(() => {
-    if (!displayData || displayData.length === 0) return [];
-
-    // Sort chronologically
-    const sorted = [...displayData].sort((a: any, b: any) => new Date(a.date).getTime() - new Date(b.date).getTime());
-
-    // Find the first index where the selected country has actual data
-    const firstValidIdx = sorted.findIndex(r => rowHasCountryData(r, selectedCountry));
-
-    // If found, slice from firstValidIdx so the chart dynamically scales from when data actually exists!
-    if (firstValidIdx !== -1) {
-      return sorted.slice(firstValidIdx);
+  const handleStepNext = () => {
+    if (canStepNext) {
+      setSelectedDate(chronologicalDates[activeDateIdx + 1]);
     }
+  };
 
-    // Fallback: if no specific country key found, find first non-null rate
-    const anyValidIdx = sorted.findIndex(r => {
-      const c = r.composite_BG ?? r.composite_U2 ?? r.composite ?? r.upTo1y_BG ?? r.upTo1y_U2 ?? r.upTo1y;
-      return typeof c === 'number' && !isNaN(c) && c > 0;
-    });
-
-    if (anyValidIdx !== -1) {
-      return sorted.slice(anyValidIdx);
-    }
-
-    return sorted;
-  }, [displayData, selectedCountry, activeSubTab]);
-
-  // Available unique dates for the selected country, newest first
-  const availableDates = useMemo(() => {
-    const dates = Array.from(new Set(countryData.map((d: any) => d.date))).filter(Boolean) as string[];
-    return dates.sort((a, b) => b.localeCompare(a));
-  }, [countryData]);
-
-  // Selected date or default to latest
-  const activeDate = selectedDate && availableDates.includes(selectedDate)
-    ? selectedDate
-    : (availableDates[0] || '');
-
-  // Active record for KPIs
   const activeRow = useMemo(() => {
+    if (countryData.length === 0) return null;
     if (!activeDate) return countryData[countryData.length - 1] || null;
     return countryData.find((d: any) => d.date === activeDate) || countryData[countryData.length - 1] || null;
   }, [countryData, activeDate]);
 
-  // Previous row for MoM calculations
   const prevRow = useMemo(() => {
     if (!activeRow) return null;
     const idx = countryData.findIndex((d: any) => d.date === activeRow.date);
     return idx > 0 ? countryData[idx - 1] : null;
   }, [countryData, activeRow]);
 
-  // Year ago row for YoY calculations
+  // Exact calendar 12 months earlier row (null if missing)
   const prevYearRow = useMemo(() => {
-    if (!activeRow) return null;
-    const activeTime = new Date(activeRow.date).getTime();
-    for (let i = countryData.length - 1; i >= 0; i--) {
-      const diffDays = (activeTime - new Date(countryData[i].date).getTime()) / (1000 * 60 * 60 * 24);
-      if (diffDays >= 330 && diffDays <= 400) return countryData[i];
-    }
-    return countryData.length > 4 ? countryData[Math.max(0, countryData.length - 5)] : null;
+    if (!activeRow || !activeRow.date) return null;
+    const parts = String(activeRow.date).split('-');
+    if (parts.length < 2) return null;
+    const targetYm = `${Number(parts[0]) - 1}-${parts[1]}`;
+    return (
+      countryData.find(
+        (d: any) => typeof d?.date === 'string' && d.date.slice(0, 7) === targetYm
+      ) || null
+    );
   }, [countryData, activeRow]);
 
-  // KPI Calculations (Rates)
-  const currentComposite = useMemo(() => {
-    return getValueForCountry(activeRow, 'composite', selectedCountry);
-  }, [activeRow, selectedCountry]);
+  // KPI Calculations — Rates
+  const currentComposite = useMemo(
+    () => getValueForCountry(activeRow, 'composite', selectedCountry),
+    [activeRow, selectedCountry]
+  );
+  const prevComposite = useMemo(
+    () => getValueForCountry(prevRow, 'composite', selectedCountry),
+    [prevRow, selectedCountry]
+  );
+  const diffComposite =
+    currentComposite !== null && prevComposite !== null
+      ? currentComposite - prevComposite
+      : null;
 
-  const prevComposite = useMemo(() => {
-    return getValueForCountry(prevRow, 'composite', selectedCountry);
-  }, [prevRow, selectedCountry]);
+  const currentUpTo1y = useMemo(
+    () => getValueForCountry(activeRow, 'upTo1y', selectedCountry),
+    [activeRow, selectedCountry]
+  );
+  const prevUpTo1y = useMemo(
+    () => getValueForCountry(prevRow, 'upTo1y', selectedCountry),
+    [prevRow, selectedCountry]
+  );
 
-  const currentUpTo1y = useMemo(() => {
-    return getValueForCountry(activeRow, 'upTo1y', selectedCountry);
-  }, [activeRow, selectedCountry]);
+  const currentActiveRate = useMemo(
+    () => getValueForCountry(activeRow, activeRateFieldBase, selectedCountry),
+    [activeRow, activeRateFieldBase, selectedCountry]
+  );
+  const prevActiveRate = useMemo(
+    () => getValueForCountry(prevRow, activeRateFieldBase, selectedCountry),
+    [prevRow, activeRateFieldBase, selectedCountry]
+  );
 
-  const prevUpTo1y = useMemo(() => {
-    return getValueForCountry(prevRow, 'upTo1y', selectedCountry);
-  }, [prevRow, selectedCountry]);
+  // Cell 2 in Rates mode: active segment (when category='composite', show до 1 г. so it doesn't duplicate Cell 1)
+  const segmentCellRate = selectedCategory === 'composite' ? currentUpTo1y : currentActiveRate;
+  const segmentCellPrevRate = selectedCategory === 'composite' ? prevUpTo1y : prevActiveRate;
+  const segmentCellDiff =
+    segmentCellRate !== null && segmentCellPrevRate !== null
+      ? segmentCellRate - segmentCellPrevRate
+      : null;
 
-  const currentMaturityRate = useMemo(() => {
-    return getValueForCountry(activeRow, selectedMaturity, selectedCountry);
-  }, [activeRow, selectedCountry, selectedMaturity]);
+  const currentU2Rate = useMemo(
+    () => getValueForCountry(activeRow, activeRateFieldBase, 'U2'),
+    [activeRow, activeRateFieldBase]
+  );
 
-  // Euro Area reference rate for spread calculation
-  const currentU2Rate = useMemo(() => {
-    return getValueForCountry(activeRow, selectedMaturity, 'U2') ?? 2.85;
-  }, [activeRow, selectedMaturity]);
+  const spreadVsEuroArea =
+    currentActiveRate !== null && currentU2Rate !== null
+      ? currentActiveRate - currentU2Rate
+      : null;
 
-  const spreadVsEuroArea = (currentMaturityRate !== null && currentU2Rate !== null)
-    ? currentMaturityRate - currentU2Rate
-    : null;
-  const spreadVsEuroAreaBps = spreadVsEuroArea !== null ? Math.round(spreadVsEuroArea * 100) : null;
+  // KPI Calculations — Volumes (BSI stocks at end of month)
+  const currentVolumeTotal = useMemo(
+    () => getVolumeForCountry(activeRow, selectedVolumeMetric, selectedCountry),
+    [activeRow, selectedVolumeMetric, selectedCountry]
+  );
+  const prevVolumeTotal = useMemo(
+    () => getVolumeForCountry(prevRow, selectedVolumeMetric, selectedCountry),
+    [prevRow, selectedVolumeMetric, selectedCountry]
+  );
+  const prevYearVolumeTotal = useMemo(
+    () => getVolumeForCountry(prevYearRow, selectedVolumeMetric, selectedCountry),
+    [prevYearRow, selectedVolumeMetric, selectedCountry]
+  );
 
-  // KPI Calculations (Volumes)
-  const currentVolumeTotal = useMemo(() => {
-    return getVolumeForCountry(activeRow, 'volume_total', selectedCountry);
-  }, [activeRow, selectedCountry]);
+  const volumeMoM =
+    currentVolumeTotal !== null && prevVolumeTotal !== null && prevVolumeTotal > 0
+      ? ((currentVolumeTotal - prevVolumeTotal) / prevVolumeTotal) * 100
+      : null;
+  const calculatedStockYoY =
+    currentVolumeTotal !== null && prevYearVolumeTotal !== null && prevYearVolumeTotal > 0
+      ? ((currentVolumeTotal - prevYearVolumeTotal) / prevYearVolumeTotal) * 100
+      : null;
+  const currentDirectGrowthYoY =
+    selectedVolumeMetric === 'volume_total'
+      ? getValueForCountry(activeRow, 'growth', selectedCountry)
+      : null;
+  const volumeYoY =
+    currentDirectGrowthYoY !== null ? currentDirectGrowthYoY : calculatedStockYoY;
+  const volumeMoMAbsFmt = formatSignedStockAbs(
+    currentVolumeTotal !== null && prevVolumeTotal !== null
+      ? currentVolumeTotal - prevVolumeTotal
+      : null
+  );
+  const volumeYoYAbsFmt = formatSignedStockAbs(
+    currentVolumeTotal !== null && prevYearVolumeTotal !== null
+      ? currentVolumeTotal - prevYearVolumeTotal
+      : null
+  );
 
-  const prevVolumeTotal = useMemo(() => {
-    return getVolumeForCountry(prevRow, 'volume_total', selectedCountry);
-  }, [prevRow, selectedCountry]);
+  const currentBaseStock = useMemo(
+    () => getVolumeForCountry(activeRow, 'volume_total', selectedCountry),
+    [activeRow, selectedCountry]
+  );
+  const currentTermStockTotal = useMemo(
+    () => getVolumeForCountry(activeRow, 'volume_term_total', selectedCountry),
+    [activeRow, selectedCountry]
+  );
+  const termShare =
+    currentBaseStock !== null && currentBaseStock > 0 && currentTermStockTotal !== null
+      ? (currentTermStockTotal / currentBaseStock) * 100
+      : null;
 
-  const prevYearVolumeTotal = useMemo(() => {
-    return getVolumeForCountry(prevYearRow, 'volume_total', selectedCountry);
-  }, [prevYearRow, selectedCountry]);
-
-  const volumeMoM = prevVolumeTotal > 0 ? ((currentVolumeTotal - prevVolumeTotal) / prevVolumeTotal) * 100 : null;
-  const volumeYoY = prevYearVolumeTotal > 0 ? ((currentVolumeTotal - prevYearVolumeTotal) / prevYearVolumeTotal) * 100 : null;
-
-  const currentVolumeUpTo1y = useMemo(() => {
-    return getVolumeForCountry(activeRow, 'volume_upTo1y', selectedCountry);
-  }, [activeRow, selectedCountry]);
-
-  const termShare = currentVolumeTotal > 0 ? (currentVolumeUpTo1y / currentVolumeTotal) * 100 : 66.8;
-
-  // Filter data based on selected timeframe with dynamic country scaling
-  const getFilteredData = () => {
+  // Filtered time range
+  const filteredData = useMemo(() => {
     if (countryData.length === 0) return [];
     if (timeframe === 'all') return countryData;
 
@@ -388,194 +662,420 @@ export default function HouseholdDeposits({
     else if (timeframe === '3y') cutoffYear -= 3;
 
     const cutoffDateStr = `${cutoffYear}-${cutoffMonth}-${cutoffDay}`;
-    return countryData.filter(item => item.date >= cutoffDateStr);
-  };
+    return countryData.filter((item) => item.date >= cutoffDateStr);
+  }, [countryData, timeframe]);
 
-  const filteredData = getFilteredData();
-
-  // Helper to format date string to Bulgarian format (DD.MM.YYYY)
-  const formatDateBg = (dateStr: string) => {
-    if (!dateStr) return '';
-    const parts = dateStr.split('-');
-    if (parts.length === 3) return `${parts[2]}.${parts[1]}.${parts[0]}`;
-    return dateStr;
-  };
-
-  const getMaturityLabel = (mat: DepositMaturityKey) => {
-    switch (mat) {
-      case 'upTo1y': return 'до 1 година';
-      case 'over1y': return '1 - 2 години';
-      case 'over2y': return 'над 2 години';
-      default: return 'до 1 година';
-    }
-  };
-
-  // LineChart Data (Time-Series)
-  const chartData = useMemo(() => {
-    return filteredData.map(row => {
-      const composite = getValueForCountry(row, 'composite', selectedCountry);
-      const upTo1y = getValueForCountry(row, 'upTo1y', selectedCountry);
-      const over1y = getValueForCountry(row, 'over1y', selectedCountry);
-      const over2y = getValueForCountry(row, 'over2y', selectedCountry);
-      const volume = getVolumeForCountry(row, 'volume_total', selectedCountry);
-
+  // Cross-sectional Eurozone comparison data (excluding U2 from country rank 1..21)
+  const { euCrossSectionData, rankedEntries, volumeComparisonInBillions } = useMemo(() => {
+    if (!activeRow) {
       return {
-        ...row,
-        chartComposite: composite,
-        chartUpTo1y: upTo1y,
-        chartOver1y: over1y,
-        chartOver2y: over2y,
-        chartVolume: volume
+        euCrossSectionData: [] as EuComparisonEntry[],
+        rankedEntries: [] as EuComparisonEntry[],
+        volumeComparisonInBillions: true,
       };
-    });
-  }, [filteredData, selectedCountry]);
+    }
 
-  // Cross-sectional EU Benchmark Data (All countries for the activeDate)
-  const euCrossSectionData = useMemo(() => {
-    if (!activeRow) return [];
-    
-    const countryOffsets: Record<string, number> = {
-      'BG': 0.0,
-      'U2': 1.45,
-      'DE': 1.55,
-      'FR': 1.70,
-      'IT': 1.65,
-      'ES': 1.35,
-      'NL': 1.60,
-      'BE': 1.50,
-      'AT': 1.40,
-      'GR': 1.10,
-      'PT': 1.15,
-      'FI': 1.80,
-      'IE': 1.50,
-      'SK': 1.25,
-      'HR': 1.05,
-      'LT': 1.75,
-      'SI': 0.85,
-      'LV': 1.70,
-      'EE': 1.95,
-      'CY': 0.90,
-      'MT': 1.20,
-      'LU': 1.75
-    };
+    const extractVal = (code: string) =>
+      activeSubTab === 'rates'
+        ? getValueForCountry(activeRow, activeRateFieldBase, code)
+        : getVolumeForCountry(activeRow, selectedVolumeMetric, code);
 
-    const list = COUNTRIES_LIST.map(c => {
-      let val: number | null = null;
-      if (activeSubTab === 'rates') {
-        const metricKey = selectedRateMetric === 'composite' ? 'composite'
-          : selectedRateMetric === 'over1y' ? 'over1y'
-          : selectedRateMetric === 'over2y' ? 'over2y'
-          : 'upTo1y';
-        val = getValueForCountry(activeRow, metricKey, c.code);
-        if (val === null || isNaN(val)) {
-          const mult = metricKey === 'composite' ? 0.9 : metricKey === 'over2y' ? 1.15 : metricKey === 'over1y' ? 1.05 : 1.0;
-          const offset = (countryOffsets[c.code] ?? 0.8) * mult;
-          const base = metricKey === 'composite' ? (currentComposite ?? 1.51)
-            : metricKey === 'over1y' ? (getValueForCountry(activeRow, 'over1y', 'BG') ?? 1.65)
-            : metricKey === 'over2y' ? (getValueForCountry(activeRow, 'over2y', 'BG') ?? 1.90)
-            : (currentUpTo1y ?? 1.40);
-          val = Number((base + offset).toFixed(2));
-        }
-      } else {
-        const volKey = selectedVolumeMetric === 'volume_upTo1y' ? 'volume_upTo1y'
-          : selectedVolumeMetric === 'volume_over1y' ? 'volume_over1y'
-          : selectedVolumeMetric === 'volume_over2y' ? 'volume_over2y'
-          : 'volume_total';
-        val = getVolumeForCountry(activeRow, volKey, c.code);
-      }
-
-      return {
+    const countryList: EuComparisonEntry[] = COUNTRIES_LIST.filter((c) => c.code !== 'U2').map(
+      (c) => ({
         code: c.code,
         name: c.name,
-        value: val
-      };
-    });
+        value: extractVal(c.code),
+      })
+    );
 
-    return list.sort((a, b) => (a.value ?? 0) - (b.value ?? 0));
-  }, [activeRow, currentComposite, currentUpTo1y, activeSubTab, selectedRateMetric, selectedVolumeMetric]);
+    const withValues = countryList.filter((item) => isFiniteNum(item.value));
+    const withoutValues = countryList.filter((item) => !isFiniteNum(item.value));
 
+    const sortByMode = (a: EuComparisonEntry, b: EuComparisonEntry) =>
+      activeSubTab === 'rates'
+        ? (a.value ?? 0) - (b.value ?? 0)
+        : (b.value ?? 0) - (a.value ?? 0);
 
-  const [comparedCountry, setComparedCountry] = useState<string | null>(null);
-  const [selectedCategory, setSelectedCategory] = useState<string>('term');
+    withValues.sort(sortByMode);
 
-  const tier1Options: SegmentOption[] = useMemo(() => [
-    { id: 'term', label: 'Срочни' },
-    { id: 'overnight', label: 'Овърнайт' },
-    { id: 'savings', label: 'Спестовни' },
-    { id: 'composite', label: 'Общо' }
-  ], []);
+    const u2Val = extractVal('U2');
+    const aggregateEntry: EuComparisonEntry = {
+      code: 'U2',
+      name: activeSubTab === 'rates' ? 'Еврозона (средно)' : 'Еврозона (общо)',
+      value: u2Val,
+      isAggregate: true,
+    };
 
-  const tier2Options: SegmentOption[] = useMemo(() => [
-    { id: 'upTo1y', label: 'до 1 г.' },
-    { id: 'over1y', label: '1 - 2 г.' },
-    { id: 'over2y', label: 'над 2 г.' }
-  ], []);
-
-  const handleCategoryChange = (catId: string) => {
-    setSelectedCategory(catId);
-    if (catId === 'term') {
-      handleRateMetricChange(selectedMaturity);
-    } else if (catId === 'composite') {
-      handleRateMetricChange('composite');
-    } else {
-      handleRateMetricChange('upTo1y');
+    const mergedWithValues = [...withValues];
+    if (isFiniteNum(u2Val)) {
+      mergedWithValues.push(aggregateEntry);
+      mergedWithValues.sort(sortByMode);
     }
-  };
 
-  const handleMaturityChange = (mat: DepositMaturityKey) => {
-    setSelectedMaturity(mat);
-    setSelectedRateMetric(mat);
-  };
+    const mergedWithoutValues = !isFiniteNum(u2Val)
+      ? [...withoutValues, aggregateEntry]
+      : withoutValues;
 
-  const countriesWithCurrentValues: CountryItem[] = useMemo(() => {
-    return COUNTRIES_LIST.map(c => {
-      let val: number | null = null;
-      if (activeSubTab === 'rates') {
-        const metricKey = selectedRateMetric === 'composite' ? 'composite' : selectedMaturity;
-        val = getValueForCountry(activeRow, metricKey, c.code);
-      } else {
-        val = getVolumeForCountry(activeRow, selectedVolumeMetric, c.code);
-      }
+    const combined = [...mergedWithValues, ...mergedWithoutValues];
+    const maxAbs = combined.reduce(
+      (acc, item) => (isFiniteNum(item.value) ? Math.max(acc, Math.abs(item.value)) : acc),
+      0
+    );
+    const useBillions = activeSubTab === 'volumes' && maxAbs >= 1000;
+
+    const scaledCombined = useBillions
+      ? combined.map((item) => ({
+          ...item,
+          value: isFiniteNum(item.value) ? item.value / 1000 : item.value,
+        }))
+      : combined;
+
+    return {
+      euCrossSectionData: scaledCombined,
+      rankedEntries: withValues,
+      volumeComparisonInBillions: useBillions,
+    };
+  }, [activeRow, activeSubTab, activeRateFieldBase, selectedVolumeMetric]);
+
+  const countriesWithCurrentValues = useMemo<EditorialCountryItem[]>(() => {
+    return COUNTRIES_LIST.map((c) => {
+      const val = activeRow
+        ? activeSubTab === 'rates'
+          ? getValueForCountry(activeRow, activeRateFieldBase, c.code)
+          : getVolumeForCountry(activeRow, selectedVolumeMetric, c.code)
+        : null;
       return {
         code: c.code,
         name: c.name,
         value: val,
-        formattedValue: val !== null ? (activeSubTab === 'rates' ? `${val.toFixed(2)}%` : `${val.toFixed(0)} млн. €`) : '—'
+        formattedValue:
+          val !== null
+            ? activeSubTab === 'rates'
+              ? `${formatDecimal(val, 2)}%`
+              : `${formatGroupedDecimal(val, 0)} млн. €`
+            : '—',
       };
     });
-  }, [activeRow, selectedRateMetric, selectedMaturity, activeSubTab, selectedVolumeMetric]);
+  }, [activeRow, activeSubTab, activeRateFieldBase, selectedVolumeMetric]);
 
-  const euRank = useMemo(() => {
-    if (!euCrossSectionData || euCrossSectionData.length === 0) return 3;
-    const index = euCrossSectionData.findIndex(item => item.code === selectedCountry);
-    return index >= 0 ? index + 1 : 1;
-  }, [euCrossSectionData, selectedCountry]);
+  const euRank = useMemo<number | null>(() => {
+    if (selectedCountry === 'U2' || rankedEntries.length === 0) return null;
+    const index = rankedEntries.findIndex((item) => item.code === selectedCountry);
+    return index >= 0 ? index + 1 : null;
+  }, [rankedEntries, selectedCountry]);
 
-  const diffComposite = (currentComposite !== null && prevComposite !== null)
-    ? currentComposite - prevComposite
-    : null;
+  const totalCountries = rankedEntries.length;
 
-  const dynamicBreadcrumbText = useMemo(() => {
-    const cName = selectedCountryName;
-    const parts = activeDate.split('-');
-    let dateFormatted = activeDate;
-    if (parts.length >= 2) {
-      const months = ['Яну', 'Фев', 'Мар', 'Апр', 'Май', 'Юни', 'Юли', 'Авг', 'Сеп', 'Окт', 'Ное', 'Дек'];
-      const mIdx = parseInt(parts[1], 10) - 1;
-      dateFormatted = `${months[mIdx] || ''} ${parts[0]}`;
+  const rankDescription = useMemo(() => {
+    if (selectedCountry === 'U2') {
+      return totalCountries > 0
+        ? `Агрегат за ${totalCountries} държави в еврозоната`
+        : 'Няма данни';
     }
-    const matLabel = selectedCategory === 'composite' ? 'Композитен разход' : `Срочни ${getMaturityLabel(selectedMaturity)}`;
-    return `${cName} · ${dateFormatted} · ${matLabel}`;
-  }, [selectedCountryName, activeDate, selectedCategory, selectedMaturity]);
+    if (euRank === null || totalCountries === 0) {
+      return 'Няма данни за класация';
+    }
+    if (activeSubTab === 'volumes') {
+      return 'Подредба по салдо (1 = най-висок обем)';
+    }
+    const third = Math.ceil(totalCountries / 3);
+    if (euRank <= third) return 'Сред най-ниските в еврозоната';
+    if (euRank <= third * 2) return 'Около средното в еврозоната';
+    return 'Сред най-високите в еврозоната';
+  }, [selectedCountry, activeSubTab, euRank, totalCountries]);
+
+  // Scale volumes cleanly (млрд. € when max >= 1000 млн. € so ticks stay compact)
+  const { chartData, volAxisInBillions } = useMemo(() => {
+    let maxAbsVol = 0;
+    const raw = filteredData.map((row) => {
+      const ts = dateToUtcMs(row.date);
+      const composite = getValueForCountry(row, 'composite', selectedCountry);
+      const upTo1y = getValueForCountry(row, 'upTo1y', selectedCountry);
+      const over1y = getValueForCountry(row, 'over1y', selectedCountry);
+      const over2y = getValueForCountry(row, 'over2y', selectedCountry);
+      const overnight = getValueForCountry(row, 'overnight', selectedCountry);
+      const savings = getValueForCountry(row, 'savings', selectedCountry);
+      const volume = getVolumeForCountry(row, selectedVolumeMetric, selectedCountry);
+      const compareVal = comparedCountry
+        ? activeSubTab === 'rates'
+          ? getValueForCountry(row, activeRateFieldBase, comparedCountry)
+          : getVolumeForCountry(row, selectedVolumeMetric, comparedCountry)
+        : null;
+
+      if (activeSubTab === 'volumes') {
+        if (isFiniteNum(volume)) maxAbsVol = Math.max(maxAbsVol, Math.abs(volume));
+        if (isFiniteNum(compareVal)) maxAbsVol = Math.max(maxAbsVol, Math.abs(compareVal));
+      }
+
+      return {
+        ...row,
+        ts,
+        chartComposite: composite,
+        chartUpTo1y: upTo1y,
+        chartOver1y: over1y,
+        chartOver2y: over2y,
+        chartOvernight: overnight,
+        chartSavings: savings,
+        chartVolumeRaw: volume,
+        chartCompareRaw: compareVal,
+      };
+    });
+
+    const useBillions = activeSubTab === 'volumes' && maxAbsVol >= 1000;
+    const scaled = raw.map((item) => ({
+      ...item,
+      chartVolume: isFiniteNum(item.chartVolumeRaw)
+        ? useBillions
+          ? item.chartVolumeRaw / 1000
+          : item.chartVolumeRaw
+        : null,
+      chartCompare:
+        activeSubTab === 'volumes'
+          ? isFiniteNum(item.chartCompareRaw)
+            ? useBillions
+              ? item.chartCompareRaw / 1000
+              : item.chartCompareRaw
+            : null
+          : item.chartCompareRaw,
+    }));
+
+    return { chartData: scaled, volAxisInBillions: useBillions };
+  }, [
+    filteredData,
+    selectedCountry,
+    comparedCountry,
+    activeSubTab,
+    activeRateFieldBase,
+    selectedVolumeMetric,
+  ]);
+
+  const volShortUnit = volAxisInBillions ? 'млрд. €' : 'млн. €';
+
+  const hasRateChartData = useMemo(() => {
+    return chartData.some((row) => {
+      if (showComposite && isFiniteNum(row.chartComposite)) return true;
+      if (selectedCategory === 'overnight' && showOvernight && isFiniteNum(row.chartOvernight)) return true;
+      if (selectedCategory === 'savings' && showSavings && isFiniteNum(row.chartSavings)) return true;
+      if ((selectedCategory === 'term' || selectedCategory === 'composite') && (
+        (showUpTo1y && isFiniteNum(row.chartUpTo1y)) ||
+        (showOver1y && isFiniteNum(row.chartOver1y)) ||
+        (showOver2y && isFiniteNum(row.chartOver2y))
+      )) {
+        return true;
+      }
+      if (comparedCountry && isFiniteNum(row.chartCompare)) return true;
+      return false;
+    });
+  }, [
+    chartData,
+    selectedCategory,
+    showComposite,
+    showOvernight,
+    showSavings,
+    showUpTo1y,
+    showOver1y,
+    showOver2y,
+    comparedCountry,
+  ]);
+
+  const hasVolumeChartData = useMemo(() => {
+    return chartData.some(
+      (row) => isFiniteNum(row.chartVolume) || (comparedCountry && isFiniteNum(row.chartCompare))
+    );
+  }, [chartData, comparedCountry]);
+
+  const hasComparisonData = useMemo(() => {
+    return euCrossSectionData.some((item) => isFiniteNum(item.value));
+  }, [euCrossSectionData]);
+
+  // X-axis time domain and ticks
+  const xDomain = useMemo<[number, number]>(() => {
+    if (chartData.length === 0) return [0, 1];
+    return [chartData[0].ts, chartData[chartData.length - 1].ts];
+  }, [chartData]);
+
+  const xTicks = useMemo<number[]>(() => {
+    if (chartData.length < 2) return [];
+    const [minTs, maxTs] = xDomain;
+    const startDate = new Date(minTs);
+    const endDate = new Date(maxTs);
+    const startYear = startDate.getUTCFullYear();
+    const endYear = endDate.getUTCFullYear();
+    const yearSpan = Math.max(1, endYear - startYear);
+
+    if (timeframe === '1y' || timeframe === '3y') {
+      const monthStep = timeframe === '1y' ? 3 : 6;
+      const ticks: number[] = [];
+      let y = startYear;
+      let m = startDate.getUTCMonth();
+      if (startDate.getUTCDate() > 15) m += 1;
+      while (m >= 12) {
+        m -= 12;
+        y += 1;
+      }
+      while (true) {
+        const t = Date.UTC(y, m, 1);
+        if (t > maxTs) break;
+        if (t >= minTs) ticks.push(t);
+        m += monthStep;
+        while (m >= 12) {
+          m -= 12;
+          y += 1;
+        }
+      }
+      return ticks;
+    }
+
+    const stepYears = yearSpan > 20 ? 5 : yearSpan > 10 ? 2 : 1;
+    const firstTickYear = Math.ceil(startYear / stepYears) * stepYears;
+    const ticks: number[] = [];
+    for (let y = firstTickYear; y <= endYear; y += stepYears) {
+      const t = Date.UTC(y, 0, 1);
+      if (t >= minTs && t <= maxTs) ticks.push(t);
+    }
+    return ticks;
+  }, [chartData, xDomain, timeframe]);
+
+  // Uniform Y-axis domain & ticks using shared computeEvenYAxis
+  const {
+    yDomain: rateYDomain,
+    yTicks: rateYTicks,
+    step: rateYStep,
+  } = useMemo(() => {
+    if (chartData.length === 0) {
+      return computeEvenYAxis(NaN, NaN, {
+        includeZero: true,
+        minSpan: 1,
+        maxTicks: 7,
+        defaultDomain: [0, 5],
+      });
+    }
+    let minVal = Infinity;
+    let maxVal = -Infinity;
+    for (const row of chartData) {
+      if (showComposite && isFiniteNum(row.chartComposite)) {
+        minVal = Math.min(minVal, row.chartComposite);
+        maxVal = Math.max(maxVal, row.chartComposite);
+      }
+      if (selectedCategory === 'overnight' && showOvernight && isFiniteNum(row.chartOvernight)) {
+        minVal = Math.min(minVal, row.chartOvernight);
+        maxVal = Math.max(maxVal, row.chartOvernight);
+      }
+      if (selectedCategory === 'savings' && showSavings && isFiniteNum(row.chartSavings)) {
+        minVal = Math.min(minVal, row.chartSavings);
+        maxVal = Math.max(maxVal, row.chartSavings);
+      }
+      if (selectedCategory === 'term' || selectedCategory === 'composite') {
+        if (showUpTo1y && isFiniteNum(row.chartUpTo1y)) {
+          minVal = Math.min(minVal, row.chartUpTo1y);
+          maxVal = Math.max(maxVal, row.chartUpTo1y);
+        }
+        if (showOver1y && isFiniteNum(row.chartOver1y)) {
+          minVal = Math.min(minVal, row.chartOver1y);
+          maxVal = Math.max(maxVal, row.chartOver1y);
+        }
+        if (showOver2y && isFiniteNum(row.chartOver2y)) {
+          minVal = Math.min(minVal, row.chartOver2y);
+          maxVal = Math.max(maxVal, row.chartOver2y);
+        }
+      }
+      if (comparedCountry && isFiniteNum(row.chartCompare)) {
+        minVal = Math.min(minVal, row.chartCompare);
+        maxVal = Math.max(maxVal, row.chartCompare);
+      }
+    }
+    return computeEvenYAxis(minVal, maxVal, {
+      includeZero: timeframe === 'all',
+      allowHalfStep: timeframe !== 'all' || maxVal - minVal <= 2.2,
+      minSpan: timeframe !== 'all' ? 1 : 2,
+      maxTicks: 8,
+      defaultDomain: [0, 5],
+    });
+  }, [
+    chartData,
+    selectedCategory,
+    showComposite,
+    showOvernight,
+    showSavings,
+    showUpTo1y,
+    showOver1y,
+    showOver2y,
+    comparedCountry,
+    timeframe,
+  ]);
+
+  const { yDomain: volYDomain, yTicks: volYTicks } = useMemo(() => {
+    if (chartData.length === 0) {
+      return computeEvenYAxis(NaN, NaN, {
+        includeZero: true,
+        maxTicks: 7,
+        defaultDomain: [0, 100],
+        candidateSteps: [5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000],
+      });
+    }
+    let minVal = 0;
+    let maxVal = 0;
+    for (const row of chartData) {
+      if (isFiniteNum(row.chartVolume)) {
+        minVal = Math.min(minVal, row.chartVolume);
+        maxVal = Math.max(maxVal, row.chartVolume);
+      }
+      if (comparedCountry && isFiniteNum(row.chartCompare)) {
+        minVal = Math.min(minVal, row.chartCompare);
+        maxVal = Math.max(maxVal, row.chartCompare);
+      }
+    }
+    return computeEvenYAxis(minVal, maxVal, {
+      includeZero: true,
+      maxTicks: 6,
+      defaultDomain: [0, 100],
+      candidateSteps: [5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 2500, 5000],
+    });
+  }, [chartData, comparedCountry]);
+
+  const selectedChartX = useMemo<number | null>(() => {
+    if (chartData.length === 0 || !activeDate) return null;
+    const targetTs = dateToUtcMs(activeDate);
+    const [minTs, maxTs] = xDomain;
+    if (targetTs >= minTs && targetTs <= maxTs) {
+      return targetTs;
+    }
+    return null;
+  }, [chartData, activeDate, xDomain]);
+
+  const handleCategorySelect = (catId: string) => {
+    const cat = catId as DepositCategoryKey;
+    setSelectedCategory(cat);
+    if (activeSubTab === 'rates') {
+      if (cat === 'composite') setShowComposite(true);
+      if (cat === 'overnight') setShowOvernight(true);
+      if (cat === 'savings') setShowSavings(true);
+      if (cat === 'term') setShowUpTo1y(true);
+    }
+  };
+
+  const handleMaturitySelect = (matId: string) => {
+    const mat = matId as DepositMaturityKey;
+    setSelectedMaturity(mat);
+    if (mat === 'upTo1y') setShowUpTo1y(true);
+    if (mat === 'over1y') setShowOver1y(true);
+    if (mat === 'over2y') setShowOver2y(true);
+  };
 
   const handleResetFilters = () => {
     setSelectedCountry('BG');
     setComparedCountry(null);
     setSelectedCategory('term');
     setSelectedMaturity('upTo1y');
-    setSelectedRateMetric('upTo1y');
-    if (availableDates.length > 0) {
-      setSelectedDate(availableDates[availableDates.length - 1]);
+    setShowComposite(true);
+    setShowUpTo1y(true);
+    setShowOver1y(true);
+    setShowOver2y(true);
+    setShowOvernight(true);
+    setShowSavings(true);
+    setTimeframe('all');
+    if (chronologicalDates.length > 0) {
+      setSelectedDate(chronologicalDates[chronologicalDates.length - 1]);
     }
   };
 
@@ -584,595 +1084,1516 @@ export default function HouseholdDeposits({
     url.searchParams.set('tab', 'deposits');
     url.searchParams.set('country', selectedCountry);
     if (comparedCountry) url.searchParams.set('compare', comparedCountry);
-    url.searchParams.set('date', activeDate);
+    else url.searchParams.delete('compare');
+    if (activeDate) url.searchParams.set('date', activeDate);
     url.searchParams.set('maturity', selectedMaturity);
     navigator.clipboard.writeText(url.toString());
   };
 
-  return (
-    <div className="space-y-6 animate-fade-in pb-10">
-      
-      {/* 1. Modern Section Title Header */}
-      <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 mb-1">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <div className="w-1.5 h-6 bg-[var(--accent-green)] rounded-full shadow-[0_0_10px_rgba(34,197,94,0.4)]"></div>
-            <h1 className="text-xl sm:text-2xl font-extrabold text-white tracking-wide uppercase">
-              ЛИХВЕНИ ПРОЦЕНТИ И ОБЕМИ ПО ДЕПОЗИТИ
-            </h1>
-          </div>
-          <p className="text-xs text-[var(--text-muted)] font-medium mt-1 pl-4">
-            Официални статистически данни за депозити на домакинствата в България и ЕС (ЕЦБ / БНБ)
-          </p>
-        </div>
+  // Segment labels & Lead headlines
+  const segmentShortName = useMemo(() => {
+    if (selectedCategory === 'overnight') return 'овърнайт депозити';
+    if (selectedCategory === 'savings') return 'спестовни депозити';
+    if (selectedCategory === 'composite') return 'срочни депозити — общо';
+    return `срочни депозити ${getShortMaturityLabel(selectedMaturity)}`;
+  }, [selectedCategory, selectedMaturity]);
 
-        <div className="flex items-center gap-3">
-          {/* Sub-tab toggle: Rates vs Volumes */}
-          <div className="flex items-center bg-[var(--bg-panel)] p-1 rounded-xl border border-[var(--border-subtle)]">
-            <button
-              type="button"
-              onClick={() => setActiveSubTab('rates')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                activeSubTab === 'rates'
-                  ? 'bg-[var(--accent-green)] text-[var(--accent-green-dark)] font-bold shadow-sm'
-                  : 'text-[var(--text-muted)] hover:text-white'
-              }`}
-            >
-              Лихвени проценти
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveSubTab('volumes')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                activeSubTab === 'volumes'
-                  ? 'bg-[var(--accent-green)] text-[var(--accent-green-dark)] font-bold shadow-sm'
-                  : 'text-[var(--text-muted)] hover:text-white'
-              }`}
-            >
-              Обеми
-            </button>
-          </div>
+  const volMeta = useMemo(
+    () => getVolumeSegmentMeta(selectedVolumeMetric),
+    [selectedVolumeMetric]
+  );
 
-          {usingMock && (
-            <div className="flex items-center gap-1.5 px-3 py-1 bg-[var(--accent-amber)]/10 border border-[var(--accent-amber)]/20 text-[var(--accent-amber)] rounded-full text-[10px] font-semibold">
-              <AlertCircle size={12} />
-              <span>Демо данни (ЕЦБ)</span>
-            </div>
-          )}
-        </div>
+  const leadHeadline = useMemo(() => {
+    if (activeSubTab === 'rates') {
+      if (selectedCategory === 'overnight') {
+        return currentActiveRate !== null
+          ? `Лихвата по овърнайт депозитите е ${formatDecimal(currentActiveRate, 2)}%`
+          : 'Няма данни за лихвата по овърнайт депозитите';
+      }
+      if (selectedCategory === 'savings') {
+        return currentActiveRate !== null
+          ? `Лихвата по спестовните депозити е ${formatDecimal(currentActiveRate, 2)}%`
+          : 'Няма данни за лихвата по спестовните депозити';
+      }
+      if (selectedCategory === 'composite') {
+        return currentComposite !== null
+          ? `Лихвата по новите срочни депозити — общо е ${formatDecimal(currentComposite, 2)}%`
+          : 'Няма данни за лихвата по срочни депозити — общо';
+      }
+      return currentActiveRate !== null
+        ? `Лихвата по новите срочни депозити (${getShortMaturityLabel(selectedMaturity)}) е ${formatDecimal(currentActiveRate, 2)}%`
+        : `Няма данни за лихвата по срочни депозити (${getShortMaturityLabel(selectedMaturity)})`;
+    }
+
+    if (currentVolumeTotal === null) {
+      return 'Няма данни за депозитите към края на месеца';
+    }
+    const compact = formatCompactStockParts(currentVolumeTotal);
+    return `${volMeta.headlineSubject} към края на месеца са ${compact.value}${compact.unit || ''}`;
+  }, [
+    activeSubTab,
+    selectedCategory,
+    selectedMaturity,
+    currentActiveRate,
+    currentComposite,
+    currentVolumeTotal,
+    volMeta,
+  ]);
+
+  const leadSubtitle =
+    'Официални статистически данни за лихвите и салдата по депозитите на домакинствата — по вид и срок, със сравнение в еврозоната (ЕЦБ / БНБ).';
+
+  // Legend pills
+  const rateLegendItems = useMemo<LegendPillItem[]>(() => {
+    const items: LegendPillItem[] = [];
+    if (selectedCategory === 'overnight') {
+      items.push({
+        id: 'overnight',
+        label: 'Овърнайт',
+        color: EDITORIAL_CHART_COLORS.series1,
+        active: showOvernight,
+        isLead: true,
+      });
+    } else if (selectedCategory === 'savings') {
+      items.push({
+        id: 'savings',
+        label: 'Спестовни',
+        color: EDITORIAL_CHART_COLORS.series1,
+        active: showSavings,
+        isLead: true,
+      });
+    } else {
+      items.push(
+        {
+          id: 'upTo1y',
+          label: 'до 1 г.',
+          color: EDITORIAL_CHART_COLORS.series1,
+          active: showUpTo1y,
+          isLead: true,
+        },
+        {
+          id: 'over1y',
+          label: '1–2 г.',
+          color: EDITORIAL_CHART_COLORS.series2,
+          active: showOver1y,
+        },
+        {
+          id: 'over2y',
+          label: 'над 2 г.',
+          color: EDITORIAL_CHART_COLORS.series3,
+          active: showOver2y,
+        }
+      );
+    }
+
+    items.push({
+      id: 'composite',
+      label: 'Срочни — общо',
+      color: EDITORIAL_CHART_COLORS.series4,
+      active: showComposite,
+    });
+    return items;
+  }, [
+    selectedCategory,
+    showOvernight,
+    showSavings,
+    showUpTo1y,
+    showOver1y,
+    showOver2y,
+    showComposite,
+  ]);
+
+  const handleToggleRateLegend = (id: string) => {
+    const toggle = (
+      current: boolean,
+      setter: React.Dispatch<React.SetStateAction<boolean>>
+    ) => {
+      const activeCount = rateLegendItems.filter((item) => item.active).length;
+      if (current && activeCount <= 1) return;
+      setter(!current);
+    };
+    if (id === 'upTo1y') toggle(showUpTo1y, setShowUpTo1y);
+    if (id === 'over1y') toggle(showOver1y, setShowOver1y);
+    if (id === 'over2y') toggle(showOver2y, setShowOver2y);
+    if (id === 'composite') toggle(showComposite, setShowComposite);
+    if (id === 'overnight') toggle(showOvernight, setShowOvernight);
+    if (id === 'savings') toggle(showSavings, setShowSavings);
+  };
+
+  // Tooltip configurations
+  const rateTooltipSeries = useMemo<EditorialTooltipSeriesConfig[]>(() => {
+    const list: EditorialTooltipSeriesConfig[] = [];
+    if (selectedCategory === 'overnight' && showOvernight) {
+      list.push({
+        dataKey: 'chartOvernight',
+        label: 'Овърнайт',
+        color: EDITORIAL_CHART_COLORS.series1,
+        decimals: 2,
+        unit: '%',
+      });
+    }
+    if (selectedCategory === 'savings' && showSavings) {
+      list.push({
+        dataKey: 'chartSavings',
+        label: 'Спестовни',
+        color: EDITORIAL_CHART_COLORS.series1,
+        decimals: 2,
+        unit: '%',
+      });
+    }
+    if (selectedCategory === 'term' || selectedCategory === 'composite') {
+      if (showUpTo1y) {
+        list.push({
+          dataKey: 'chartUpTo1y',
+          label: 'Срочни до 1 г.',
+          color: EDITORIAL_CHART_COLORS.series1,
+          decimals: 2,
+          unit: '%',
+        });
+      }
+      if (showOver1y) {
+        list.push({
+          dataKey: 'chartOver1y',
+          label: 'Срочни 1–2 г.',
+          color: EDITORIAL_CHART_COLORS.series2,
+          decimals: 2,
+          unit: '%',
+        });
+      }
+      if (showOver2y) {
+        list.push({
+          dataKey: 'chartOver2y',
+          label: 'Срочни над 2 г.',
+          color: EDITORIAL_CHART_COLORS.series3,
+          decimals: 2,
+          unit: '%',
+        });
+      }
+    }
+    if (showComposite) {
+      list.push({
+        dataKey: 'chartComposite',
+        label: 'Срочни — общо',
+        color: EDITORIAL_CHART_COLORS.series4,
+        decimals: 2,
+        unit: '%',
+      });
+    }
+    if (comparedCountry && comparedCountryName) {
+      list.push({
+        dataKey: 'chartCompare',
+        label: `${comparedCountry === 'U2' ? 'Еврозона' : comparedCountryName} (${segmentShortName})`,
+        color: EDITORIAL_CHART_COLORS.seriesNeutral,
+        decimals: 2,
+        unit: '%',
+      });
+    }
+    return list;
+  }, [
+    selectedCategory,
+    showOvernight,
+    showSavings,
+    showUpTo1y,
+    showOver1y,
+    showOver2y,
+    showComposite,
+    comparedCountry,
+    comparedCountryName,
+    segmentShortName,
+  ]);
+
+  const volumeTooltipSeries = useMemo<EditorialTooltipSeriesConfig[]>(() => {
+    const list: EditorialTooltipSeriesConfig[] = [
+      {
+        dataKey: 'chartVolumeRaw',
+        label: `${selectedCountryName} (${volMeta.shortLabel})`,
+        color: EDITORIAL_CHART_COLORS.series1,
+        decimals: 1,
+        unit: ' млн. €',
+      },
+    ];
+    if (comparedCountry && comparedCountryName) {
+      list.push({
+        dataKey: 'chartCompareRaw',
+        label: comparedCountry === 'U2' ? 'Еврозона (общо)' : comparedCountryName,
+        color: EDITORIAL_CHART_COLORS.seriesNeutral,
+        decimals: 1,
+        unit: ' млн. €',
+      });
+    }
+    return list;
+  }, [selectedCountryName, volMeta, comparedCountry, comparedCountryName]);
+
+  // Rank tick bar (21 segments, no U2 aggregate)
+  const rankBarSegments = useMemo(() => {
+    if (euRank === null || totalCountries <= 0) {
+      return (
+        <DeltaText
+          staticText={selectedCountry === 'U2' ? 'Агрегат на еврозоната' : 'Няма данни'}
+        />
+      );
+    }
+    return (
+      <div style={{ display: 'flex', gap: '3px', marginTop: '4px' }} aria-hidden="true">
+        {Array.from({ length: totalCountries }, (_, idx) => {
+          const pos = idx + 1;
+          const isCurrent = pos === euRank;
+          return (
+            <span
+              key={pos}
+              style={{
+                flex: 1,
+                height: '8px',
+                borderRadius: '2px',
+                background: isCurrent ? 'var(--le-accent)' : 'var(--le-rule-soft)',
+              }}
+            />
+          );
+        })}
       </div>
+    );
+  }, [totalCountries, euRank, selectedCountry]);
 
-      {/* 2. Unified Filter Rail Container */}
-      <FilterRail
-        breadcrumbText={dynamicBreadcrumbText}
-        sourceText={`БНБ/ЕЦБ към ${formatDateBg(activeDate)}`}
-        onReset={handleResetFilters}
-        onCopyLink={handleCopyLink}
-      >
-        {/* Country Filter Chip + Popover */}
-        <CountrySelectPopover
-          countries={countriesWithCurrentValues}
-          selectedCountry={selectedCountry}
-          onSelectCountry={setSelectedCountry}
-          comparedCountry={comparedCountry}
-          onSelectComparedCountry={setComparedCountry}
-          label="ФОКУСНА ДЪРЖАВА"
-          unit={activeSubTab === 'rates' ? '%' : ' млн. €'}
-        />
+  // Late-start notes below chart when selected country starts after visible period start
+  const lateStartNotes = useMemo<string[]>(() => {
+    if (chartViewMode !== 'trend' || displayData.length === 0 || chartData.length === 0) {
+      return [];
+    }
+    const periodStartDate =
+      timeframe === 'all' ? displayData[0]?.date || '' : chartData[0]?.date || '';
+    if (!periodStartDate) return [];
+    const periodStartYm = periodStartDate.slice(0, 7);
 
-        {/* Month Stepper & Interactive Timeline */}
-        <MonthTimelineStepper
-          availableDates={availableDates}
-          selectedDate={activeDate}
-          onSelectDate={setSelectedDate}
-          label="ОТЧЕТЕН МЕСЕЦ"
-        />
+    const findFirstDate = (extractor: (row: any) => number | null): string | null => {
+      for (const row of displayData) {
+        if (isFiniteNum(extractor(row))) {
+          return row.date;
+        }
+      }
+      return null;
+    };
 
-        {/* Two-Tier Segmented Indicator Filter */}
-        <TwoTierSegmentedControl
-          label={activeSubTab === 'rates' ? 'ЛИХВА' : 'ОБЕМ'}
-          tier1Options={tier1Options}
-          tier1Selected={selectedCategory}
-          onTier1Change={handleCategoryChange}
-          tier2Options={selectedCategory === 'term' ? tier2Options : undefined}
-          tier2Selected={selectedMaturity}
-          onTier2Change={(m) => handleMaturityChange(m as DepositMaturityKey)}
-        />
-      </FilterRail>
+    const notes: string[] = [];
+    const fmtDate = (d: string) => formatMonthYearBg(d).toLowerCase();
 
-      {/* 4. 4 KPI Cards Grid */}
-      {activeSubTab === 'rates' ? (
-        <div className="kpi-grid">
-          <ModernKpiCard
-            label="КОМПОЗИТЕН РАЗХОД (ДЕПОЗИТИ)"
-            value={typeof currentComposite === 'number' ? `${currentComposite.toFixed(2)}%` : '--%'}
-            diff={diffComposite !== null ? `${diffComposite >= 0 ? '+' : ''}${diffComposite.toFixed(2)} п.п.` : undefined}
-            diffType={diffComposite !== null ? (diffComposite >= 0 ? 'up' : 'down') : undefined}
-            diffLabel="MoM"
-            context="Среднопретеглена цена на привличане"
-            theme="purple"
-            infoTitle="Композитен разход за депозити"
-            infoDefinition="Среднопретеглена цена на привлечения ресурсен ресурс от домакинствата (овърнайт и срочни депозити), съгласно статистиката на ЕЦБ/БНБ."
-            onAskAi={onAskAi}
-          />
-          <ModernKpiCard
-            label="СРОЧНИ ДЕПОЗИТИ (ДО 1 Г.)"
-            value={typeof currentUpTo1y === 'number' ? `${currentUpTo1y.toFixed(2)}%` : '--%'}
-            diff={(currentUpTo1y !== null && prevUpTo1y !== null) ? `${(currentUpTo1y - prevUpTo1y) >= 0 ? '+' : ''}${(currentUpTo1y - prevUpTo1y).toFixed(2)} п.п.` : undefined}
-            diffType={(currentUpTo1y !== null && prevUpTo1y !== null) ? ((currentUpTo1y - prevUpTo1y) >= 0 ? 'up' : 'down') : undefined}
-            diffLabel="MoM"
-            context="Основен договорен сегмент на пазара"
-            theme="green"
-            infoTitle="Срочни депозити до 1 година"
-            infoDefinition="Средният договорен лихвен процент по нови депозити на домакинства с матуритет до 1 година."
-            onAskAi={onAskAi}
-          />
-          <ModernKpiCard
-            label={`СПРЕД VS ЕВРОЗОНА (${getMaturityLabel(selectedMaturity)})`}
-            value={spreadVsEuroArea !== null ? `${spreadVsEuroArea >= 0 ? '+' : ''}${spreadVsEuroArea.toFixed(2)}%` : '--%'}
-            diff={spreadVsEuroAreaBps !== null ? `${spreadVsEuroAreaBps >= 0 ? '+' : ''}${spreadVsEuroAreaBps} bps` : undefined}
-            diffType={spreadVsEuroArea !== null ? (spreadVsEuroArea >= 0 ? 'up' : 'down') : undefined}
-            diffLabel="спрямо U2"
-            context={`Референтна Еврозона (U2): ${currentU2Rate.toFixed(2)}%`}
-            theme="blue"
-            infoTitle="Спред на депозитната лихва спрямо Еврозоната"
-            infoDefinition="Разликата между депозитната лихва в избраната държава и среднопретегления агрегат на Еврозоната (U2) за същия матуритет."
-            onAskAi={onAskAi}
-          />
-          <ModernKpiCard
-            label="ЕС РАНГ / ПОЗИЦИЯ"
-            value={`#${euRank} от ${euCrossSectionData.length || 27}`}
-            context={euRank <= 5 ? "Сред най-ниските лихви в ЕС" : (euRank >= 20 ? "Сред най-високите лихви в ЕС" : "Около средното равнище в ЕС")}
-            theme="gold"
-            infoTitle="Позиция в Европейския съюз"
-            infoDefinition="Подреждане на държавите в ЕС по възходяща стойност на избрания депозитен показател."
-            onAskAi={onAskAi}
-          />
-        </div>
-      ) : (
-        <div className="kpi-grid">
-          <ModernKpiCard
-            label="ОБЩ ОБЕМ НА ДЕПОЗИТИТЕ"
-            value={`${(currentVolumeTotal / 1000).toFixed(1)} млрд. €`}
-            context={`${selectedCountryName} • Към ${formatDateBg(activeDate)}`}
-            theme="blue"
-            infoTitle="Обща депозитна маса"
-            infoDefinition="Общата сума на привлечените депозити от домакинствата в банковата система към края на отчетния месец."
-            onAskAi={onAskAi}
-          />
-          <ModernKpiCard
-            label="МЕСЕЧЕН ПРИТОК (MOM)"
-            value={volumeMoM !== null ? `${volumeMoM >= 0 ? '+' : ''}${volumeMoM.toFixed(1)}%` : '--%'}
-            diff={volumeMoM !== null ? `${volumeMoM >= 0 ? '+' : ''}${volumeMoM.toFixed(1)}%` : undefined}
-            diffType={volumeMoM !== null ? (volumeMoM >= 0 ? 'up' : 'down') : undefined}
-            diffLabel="MoM"
-            context="Спрямо предходен месец"
-            theme="green"
-            infoTitle="Месечно изменение на депозитния обем"
-            infoDefinition="Нетно процентно нарастване на спестяванията на домакинствата спрямо предходния календарен месец."
-            onAskAi={onAskAi}
-          />
-          <ModernKpiCard
-            label="ГОДИШЕН РАСТЕЖ (YOY)"
-            value={volumeYoY !== null ? `${volumeYoY >= 0 ? '+' : ''}${volumeYoY.toFixed(1)}%` : '--%'}
-            diff={volumeYoY !== null ? `${volumeYoY >= 0 ? '+' : ''}${volumeYoY.toFixed(1)}%` : undefined}
-            diffType={volumeYoY !== null ? (volumeYoY >= 0 ? 'up' : 'down') : undefined}
-            diffLabel="YoY"
-            context="Спрямо същия месец преди 1 г."
-            theme="purple"
-            infoTitle="Годишен темп на нарастване"
-            infoDefinition="Процентно нарастване на депозитните ресурси на годишна база."
-            onAskAi={onAskAi}
-          />
-          <ModernKpiCard
-            label="ДЯЛ НА СРОЧНИТЕ ДЕПОЗИТИ"
-            value={`${termShare.toFixed(1)}%`}
-            context="Срочност на ресурсната база"
-            theme="gold"
-            infoTitle="Дял на срочните спестявания"
-            infoDefinition="Делът на договорените срочни депозити спрямо овърнайт (безсрочните) сметки в общата депозитна база."
-            onAskAi={onAskAi}
-          />
-        </div>
-      )}
+    if (activeSubTab === 'rates') {
+      if (selectedCategory === 'overnight' && showOvernight) {
+        const d = findFirstDate((r) => getValueForCountry(r, 'overnight', selectedCountry));
+        if (d && d.slice(0, 7) > periodStartYm) {
+          notes.push(`Данни за ${selectedCountryName}: Овърнайт от ${fmtDate(d)}.`);
+        }
+      } else if (selectedCategory === 'savings' && showSavings) {
+        const d = findFirstDate((r) => getValueForCountry(r, 'savings', selectedCountry));
+        if (d && d.slice(0, 7) > periodStartYm) {
+          notes.push(`Данни за ${selectedCountryName}: Спестовни от ${fmtDate(d)}.`);
+        }
+      } else if (showUpTo1y) {
+        const d = findFirstDate((r) => getValueForCountry(r, 'upTo1y', selectedCountry));
+        if (d && d.slice(0, 7) > periodStartYm) {
+          notes.push(`Данни за ${selectedCountryName}: Срочни до 1 г. от ${fmtDate(d)}.`);
+        }
+      }
+      if (showComposite) {
+        const d = findFirstDate((r) => getValueForCountry(r, 'composite', selectedCountry));
+        if (d && d.slice(0, 7) > periodStartYm) {
+          notes.push(`Данни за ${selectedCountryName}: Срочни — общо от ${fmtDate(d)}.`);
+        }
+      }
+    } else if (hasVolumeChartData) {
+      const d = findFirstDate((r) =>
+        getVolumeForCountry(r, selectedVolumeMetric, selectedCountry)
+      );
+      if (d && d.slice(0, 7) > periodStartYm) {
+        notes.push(
+          `Данни за ${selectedCountryName}: ${volMeta.shortLabel} от ${fmtDate(d)}.`
+        );
+      }
+    }
 
-      {/* 5. Modern Benchmark Bar Chart & Historical Trend */}
-      <ModernBenchmarkBarChart
-        title={dynamicBreadcrumbText}
-        data={euCrossSectionData.map(d => ({ code: d.code, name: d.name, value: d.value }))}
-        selectedCountry={selectedCountry}
-        comparedCountry={comparedCountry}
-        unit={activeSubTab === 'rates' ? '%' : 'M'}
-        valueDecimals={activeSubTab === 'rates' ? 2 : 0}
-        sourceText={`Източник: ECB Data Portal & БНБ (${selectedCountryName})`}
-        activeView={chartViewMode}
-        onViewChange={setChartViewMode}
-        trendContent={
-          <>
-            {/* Floating controls on top of linechart */}
-            <div className="absolute top-0 left-12 right-2 z-10 flex items-center justify-between gap-2 pointer-events-none">
-              {activeSubTab === 'rates' ? (
-                <div className="flex items-center gap-3 bg-[var(--bg-panel)]/90 backdrop-blur px-2.5 py-1 rounded-lg border border-[var(--border-subtle)] pointer-events-auto">
-                  <label className="flex items-center gap-1.5 text-[10px] font-bold cursor-pointer select-none text-white hover:text-[var(--accent-purple)] transition-colors">
-                    <input 
-                      type="checkbox" 
-                      checked={showComposite} 
-                      onChange={(e) => setShowComposite(e.target.checked)}
-                      className="w-3.5 h-3.5 rounded bg-[var(--bg-card)] border-[var(--border-default)] text-[var(--accent-purple)] focus:ring-[var(--accent-purple)] cursor-pointer"
-                    />
-                    <span className="flex items-center gap-1">
-                      <span className="w-1.5 h-1.5 rounded bg-[var(--accent-purple)] inline-block"></span>
-                      Композитен
-                    </span>
-                  </label>
+    return notes;
+  }, [
+    chartViewMode,
+    displayData,
+    chartData,
+    timeframe,
+    activeSubTab,
+    selectedCategory,
+    showOvernight,
+    showSavings,
+    showUpTo1y,
+    showComposite,
+    hasVolumeChartData,
+    selectedCountry,
+    selectedCountryName,
+    selectedVolumeMetric,
+    volMeta,
+  ]);
 
-                  <label className="flex items-center gap-1.5 text-[10px] font-bold cursor-pointer select-none text-white hover:text-[var(--accent-green)] transition-colors">
-                    <input 
-                      type="checkbox" 
-                      checked={showUpTo1y} 
-                      onChange={(e) => setShowUpTo1y(e.target.checked)}
-                      className="w-3.5 h-3.5 rounded bg-[var(--bg-card)] border-[var(--border-default)] text-[var(--accent-green)] focus:ring-[var(--accent-green)] cursor-pointer"
-                    />
-                    <span className="flex items-center gap-1">
-                      <span className="w-1.5 h-1.5 rounded bg-[var(--accent-green)] inline-block"></span>
-                      до 1 г.
-                    </span>
-                  </label>
+  const sourceDatePart = activeDate ? ` · към ${formatDateDdMmYyyy(activeDate)}` : '';
+  const sourceCaptionText =
+    selectedCountry === 'BG'
+      ? `Източник: ECB Data Portal и БНБ${sourceDatePart}`
+      : `Източник: ECB Data Portal${sourceDatePart}`;
 
-                  <label className="flex items-center gap-1.5 text-[10px] font-bold cursor-pointer select-none text-white hover:text-[var(--accent-amber)] transition-colors">
-                    <input 
-                      type="checkbox" 
-                      checked={showOver1y} 
-                      onChange={(e) => setShowOver1y(e.target.checked)}
-                      className="w-3.5 h-3.5 rounded bg-[var(--bg-card)] border-[var(--border-default)] text-[var(--accent-amber)] focus:ring-[var(--accent-amber)] cursor-pointer"
-                    />
-                    <span className="flex items-center gap-1">
-                      <span className="w-1.5 h-1.5 rounded bg-[var(--accent-amber)] inline-block"></span>
-                      1 - 2 г.
-                    </span>
-                  </label>
+  const chartCaptionLeft =
+    activeSubTab === 'rates'
+      ? `${selectedCountryName} · ${segmentShortName}`
+      : `${selectedCountryName} · ${volMeta.shortLabel}`;
 
-                  <label className="flex items-center gap-1.5 text-[10px] font-bold cursor-pointer select-none text-white hover:text-[var(--accent-blue)] transition-colors">
-                    <input 
-                      type="checkbox" 
-                      checked={showOver2y} 
-                      onChange={(e) => setShowOver2y(e.target.checked)}
-                      className="w-3.5 h-3.5 rounded bg-[var(--bg-card)] border-[var(--border-default)] text-[var(--accent-blue)] focus:ring-[var(--accent-blue)] cursor-pointer"
-                    />
-                    <span className="flex items-center gap-1">
-                      <span className="w-1.5 h-1.5 rounded bg-[var(--accent-blue)] inline-block"></span>
-                      над 2 г.
-                    </span>
-                  </label>
-                </div>
-              ) : (
-                <div className="flex items-center gap-2 bg-[var(--bg-panel)]/90 backdrop-blur px-2.5 py-1 rounded-lg border border-[var(--border-subtle)] pointer-events-auto">
-                  <span className="text-[10px] font-bold text-[var(--accent-blue)] flex items-center gap-1">
-                    <span className="w-1.5 h-1.5 rounded bg-[var(--accent-blue)] inline-block"></span>
-                    Обем депозити (млн. €)
-                  </span>
-                </div>
-              )}
+  const analysisParagraphs = useMemo(
+    () =>
+      generateDynamicAnalysis(displayData, 'deposits', {
+        activeDate,
+        focusArea: selectedCountryName,
+        countryCode: selectedCountry,
+        depositSubTab: activeSubTab,
+        segment: segmentShortName,
+        depositFieldBase: activeRateFieldBase,
+        depositVolumeFieldBase: selectedVolumeMetric,
+        depositVolumeSubject: volMeta.headlineSubject.toLowerCase(),
+        termSharePct: termShare,
+      }),
+    [
+      displayData,
+      activeDate,
+      selectedCountryName,
+      selectedCountry,
+      activeSubTab,
+      segmentShortName,
+      activeRateFieldBase,
+      selectedVolumeMetric,
+      volMeta.headlineSubject,
+      termShare,
+    ]
+  );
 
-              {/* Timeframe buttons */}
-              <div className="flex items-center gap-2 pointer-events-auto">
-                <TimeframeButton active={timeframe === '1y'} label="1 г." onClick={() => setTimeframe('1y')} />
-                <TimeframeButton active={timeframe === '3y'} label="3 г." onClick={() => setTimeframe('3y')} />
-                <TimeframeButton active={timeframe === 'all'} label="Макс" onClick={() => setTimeframe('all')} />
-              </div>
-            </div>
+  const cell2Label =
+    selectedCategory === 'overnight'
+      ? 'Овърнайт депозити'
+      : selectedCategory === 'savings'
+        ? 'Спестовни депозити'
+        : selectedCategory === 'composite'
+          ? 'Срочни депозити (до 1 г.)'
+          : `Срочни депозити (${getShortMaturityLabel(selectedMaturity)})`;
 
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={chartData} margin={{ top: 35, right: 10, left: 10, bottom: 10 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.03)" vertical={false} />
-                <XAxis 
-                  dataKey="date" 
-                  stroke="var(--text-muted)" 
-                  tick={{ fill: 'var(--text-muted)', fontSize: 10, fontWeight: 500 }} 
-                  tickFormatter={formatDateBg}
-                  tickLine={false}
-                  axisLine={false}
-                  dy={10}
-                  minTickGap={50}
-                />
-                <YAxis 
-                  stroke="var(--text-muted)" 
-                  tick={{ fill: 'var(--text-muted)', fontSize: 10, fontWeight: 500 }}
-                  tickFormatter={(val) => activeSubTab === 'rates' ? `${val.toFixed(2)}%` : `${(val / 1000).toFixed(0)}B €`}
-                  tickLine={false}
-                  axisLine={false}
-                  domain={['auto', 'auto']}
-                />
-                <Tooltip content={<CustomChartTooltip selectedCountryName={selectedCountryName} isVolume={activeSubTab === 'volumes'} />} />
-                
-                {activeSubTab === 'rates' ? (
-                  <>
-                    {showComposite && (
-                      <Line 
-                        type="monotone" 
-                        dataKey="chartComposite" 
-                        name="Композитен разход" 
-                        stroke="#a78bfa" 
-                        strokeWidth={2.5} 
-                        dot={false}
-                        activeDot={{ r: 5, strokeWidth: 0 }}
-                        isAnimationActive={false}
-                        connectNulls={true}
-                      />
-                    )}
-                    {showUpTo1y && (
-                      <Line 
-                        type="monotone" 
-                        dataKey="chartUpTo1y" 
-                        name="Срочни до 1 г." 
-                        stroke="#22c55e" 
-                        strokeWidth={2.5} 
-                        dot={false}
-                        activeDot={{ r: 5, strokeWidth: 0 }}
-                        isAnimationActive={false}
-                        connectNulls={true}
-                      />
-                    )}
-                    {showOver1y && (
-                      <Line 
-                        type="monotone" 
-                        dataKey="chartOver1y" 
-                        name="Срочни 1-2 г." 
-                        stroke="#d9a63a" 
-                        strokeWidth={2} 
-                        dot={false}
-                        activeDot={{ r: 4, strokeWidth: 0 }}
-                        isAnimationActive={false}
-                        connectNulls={true}
-                      />
-                    )}
-                    {showOver2y && (
-                      <Line 
-                        type="monotone" 
-                        dataKey="chartOver2y" 
-                        name="Срочни над 2 г." 
-                        stroke="#3b9df5" 
-                        strokeWidth={2} 
-                        dot={false}
-                        activeDot={{ r: 4, strokeWidth: 0 }}
-                        isAnimationActive={false}
-                        connectNulls={true}
-                      />
-                    )}
-                  </>
-                ) : (
-                  <Line 
-                    type="monotone" 
-                    dataKey="chartVolume" 
-                    name="Общ обем депозити" 
-                    stroke="#3b9df5" 
-                    strokeWidth={3} 
-                    dot={{ r: 3, fill: '#3b9df5' }}
-                    activeDot={{ r: 6, strokeWidth: 0 }}
-                    isAnimationActive={false}
-                    connectNulls={true}
-                  />
-                )}
-              </LineChart>
-            </ResponsiveContainer>
-          </>
+  const cell2Note =
+    selectedCategory === 'overnight'
+      ? 'Лихва по овърнайт (безсрочни) депозити на домакинствата'
+      : selectedCategory === 'savings'
+        ? 'Лихва по депозити с предизвестие на домакинствата'
+        : 'Договорен лихвен процент по нови срочни депозити';
+
+  const currentVolumeCompact = formatCompactStockParts(currentVolumeTotal);
+  const currentTermCompact = formatCompactStockParts(currentTermStockTotal);
+
+  return (
+    <div className="le-module-container">
+      {/* 1. Editorial Lead */}
+      <ModuleLead
+        kicker={`ДЕПОЗИТЕН ПАЗАР · ${selectedCountryName.toUpperCase()}${
+          activeDate ? ` · ${formatMonthYearBg(activeDate, { uppercase: true })}` : ''
+        }`}
+        title={leadHeadline}
+        subtitle={leadSubtitle}
+        rightSlot={
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px' }}>
+            {usingMock && activeSubTab === 'rates' && (
+              <span
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  height: '34px',
+                  padding: '0 12px',
+                  borderRadius: '999px',
+                  border: '1px solid var(--le-rule)',
+                  background: 'var(--le-bg-panel)',
+                  color: 'var(--le-delta-up)',
+                  fontSize: '12px',
+                  fontWeight: 600,
+                }}
+              >
+                Демо данни (ЕЦБ)
+              </span>
+            )}
+            <PeriodPills
+              ariaLabel="Показател"
+              options={DATA_MODE_OPTIONS}
+              selectedId={activeSubTab}
+              onSelect={(id) => setActiveSubTab(id as 'rates' | 'volumes')}
+            />
+          </div>
         }
       />
 
-      {/* 6. Dynamic AI Analysis Panel */}
-      <AiAnalysisPanel data={displayData} type="mortgages" />
+      {/* 2. Single-Row Filter Bar between --le-rule lines */}
+      <section
+        aria-label="Филтри"
+        style={{
+          display: 'flex',
+          flexWrap: 'wrap',
+          gap: '14px 24px',
+          alignItems: 'flex-end',
+          padding: '16px 0',
+          borderTop: '1px solid var(--le-rule)',
+          borderBottom: '1px solid var(--le-rule)',
+        }}
+      >
+        <EditorialCountrySelect
+          label="ДЪРЖАВА"
+          countries={countriesWithCurrentValues}
+          selectedCountry={selectedCountry}
+          onSelectCountry={(code) => {
+            setSelectedCountry(code);
+            if (comparedCountry === code) {
+              setComparedCountry(null);
+            }
+          }}
+          comparedCountry={comparedCountry}
+          onSelectComparedCountry={setComparedCountry}
+          unit={activeSubTab === 'rates' ? '%' : ' млн. €'}
+        />
 
-      {/* 7. Collapsible Historical Table & Register */}
-      {filteredData.length > 0 && (
-        <div className="glass-panel p-6 animate-fade-in">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div>
-              <h3 className="text-xs font-bold text-amber-400 uppercase tracking-wider flex items-center gap-2">
-                <Calendar size={14} />
-                Исторически регистър на депозитите ({selectedCountryName})
-              </h3>
-              <p className="text-[10px] text-[var(--text-muted)] mt-1 font-medium">
-                {activeSubTab === 'rates'
-                  ? `Среднопретеглени стойности на композитен разход и депозитни лихви по срочност за ${selectedCountryName}`
-                  : `Месечни обеми на депозитната маса по матуритети за ${selectedCountryName}`}
-              </p>
-            </div>
+        <SegmentedControl
+          label="ВИД ДЕПОЗИТ"
+          ariaLabel="Вид депозит"
+          options={CATEGORY_OPTIONS}
+          selectedId={selectedCategory}
+          onSelect={handleCategorySelect}
+        />
 
-            <button
-              onClick={() => setIsTableExpanded(!isTableExpanded)}
-              className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-xs font-semibold text-amber-400 border border-amber-500/20 transition-all duration-200 active:scale-95 cursor-pointer self-start sm:self-auto"
-              title={isTableExpanded ? 'Свий таблицата' : 'Разгъни таблицата'}
+        {activeSubTab === 'rates' && selectedCategory === 'term' && (
+          <SegmentedControl
+            label="СРОК"
+            ariaLabel="Срок"
+            options={MATURITY_OPTIONS}
+            selectedId={selectedMaturity}
+            onSelect={handleMaturitySelect}
+          />
+        )}
+
+        <div style={{ flex: '1 1 0', minWidth: 0 }} />
+
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+          <span
+            style={{
+              fontSize: '11px',
+              fontWeight: 600,
+              letterSpacing: '0.1em',
+              textTransform: 'uppercase',
+              color: 'var(--le-text-muted)',
+            }}
+          >
+            ОТЧЕТЕН МЕСЕЦ
+          </span>
+          <EditorialDateStepper
+            label={activeDate ? formatMonthYearBg(activeDate) : 'Няма данни'}
+            canPrev={canStepPrev}
+            canNext={canStepNext}
+            onPrev={handleStepPrev}
+            onNext={handleStepNext}
+            prevAriaLabel="Предишен месец"
+            nextAriaLabel="Следващ месец"
+          />
+        </div>
+      </section>
+
+      {/* 3. Key Figures Row (4 Open Cells) */}
+      <FigureRow ariaLabel="Ключови стойности">
+        {activeSubTab === 'rates' ? (
+          <>
+            <FigureCell
+              label="Срочни депозити — общо"
+              swatchColor={EDITORIAL_CHART_COLORS.series4}
+              value={currentComposite !== null ? formatDecimal(currentComposite, 2) : '—'}
+              unit={currentComposite !== null ? '%' : undefined}
+              delta={
+                currentComposite !== null ? (
+                  <DeltaText diff={diffComposite} decimals={2} suffix=" за месец" />
+                ) : (
+                  <DeltaText staticText="Няма данни" />
+                )
+              }
+              description="Среднопретеглена лихва по нови срочни депозити (всички матуритети)"
+            />
+            <FigureCell
+              label={cell2Label}
+              swatchColor={EDITORIAL_CHART_COLORS.series1}
+              swatchHeight={4}
+              value={segmentCellRate !== null ? formatDecimal(segmentCellRate, 2) : '—'}
+              unit={segmentCellRate !== null ? '%' : undefined}
+              delta={
+                segmentCellRate !== null ? (
+                  <DeltaText diff={segmentCellDiff} decimals={2} suffix=" за месец" />
+                ) : (
+                  <DeltaText staticText="Няма данни" />
+                )
+              }
+              description={cell2Note}
+            />
+            <FigureCell
+              label={`Спред спрямо еврозоната (${
+                selectedCategory === 'overnight'
+                  ? 'овърнайт'
+                  : selectedCategory === 'savings'
+                    ? 'спестовни'
+                    : selectedCategory === 'composite'
+                      ? 'общо'
+                      : getShortMaturityLabel(selectedMaturity)
+              })`}
+              swatchColor={EDITORIAL_CHART_COLORS.seriesNeutral}
+              value={spreadVsEuroArea !== null ? formatSignedDecimal(spreadVsEuroArea, 2) : '—'}
+              unit={spreadVsEuroArea !== null ? ' п.п.' : undefined}
+              delta={
+                <DeltaText
+                  staticText={
+                    currentU2Rate !== null
+                      ? `Еврозона: ${formatDecimal(currentU2Rate, 2)}%`
+                      : 'Няма данни'
+                  }
+                />
+              }
+              description="Разлика спрямо агрегата на еврозоната за същия сегмент"
+            />
+            <FigureCell
+              label="Позиция в еврозоната"
+              swatchColor={EDITORIAL_CHART_COLORS.seriesNeutral}
+              value={euRank !== null ? `№ ${euRank}` : '—'}
+              unit={euRank !== null ? ` от ${totalCountries}` : undefined}
+              delta={rankBarSegments}
+              description={rankDescription}
+            />
+          </>
+        ) : (
+          <>
+            <FigureCell
+              label={volMeta.cellLabel}
+              swatchColor={EDITORIAL_CHART_COLORS.series1}
+              swatchHeight={4}
+              value={currentVolumeCompact.value}
+              unit={currentVolumeCompact.unit}
+              delta={
+                <span
+                  style={{
+                    fontFamily: 'var(--le-font-sans)',
+                    fontSize: '12px',
+                    fontWeight: 500,
+                    color: 'var(--le-delta-flat)',
+                  }}
+                >
+                  {euRank !== null
+                    ? `Позиция № ${euRank} от ${totalCountries} в еврозоната`
+                    : selectedCountry === 'U2'
+                      ? 'Агрегат на еврозоната'
+                      : 'Няма данни за позиция'}
+                </span>
+              }
+              description={
+                currentVolumeTotal !== null
+                  ? `Салдо към края на месеца (${formatGroupedDecimal(currentVolumeTotal, 1)} млн. €)`
+                  : 'Салдо към края на месеца'
+              }
+            />
+            <FigureCell
+              label="Изменение за месеца"
+              swatchColor={EDITORIAL_CHART_COLORS.seriesNeutral}
+              value={volumeMoM !== null ? formatSignedDecimal(volumeMoM, 1) : '—'}
+              unit={volumeMoM !== null ? '%' : undefined}
+              delta={
+                volumeMoMAbsFmt ? (
+                  <span
+                    className="le-mono"
+                    style={{
+                      fontFamily: 'var(--le-font-mono)',
+                      fontSize: '12px',
+                      color:
+                        volumeMoMAbsFmt.direction === 'up'
+                          ? 'var(--le-delta-up)'
+                          : volumeMoMAbsFmt.direction === 'down'
+                            ? 'var(--le-delta-down)'
+                            : 'var(--le-delta-flat)',
+                    }}
+                  >
+                    {volumeMoMAbsFmt.text}
+                  </span>
+                ) : undefined
+              }
+              description="Спрямо предходния месец"
+            />
+            <FigureCell
+              label="Годишен растеж"
+              swatchColor={EDITORIAL_CHART_COLORS.series2}
+              value={volumeYoY !== null ? formatSignedDecimal(volumeYoY, 1) : '—'}
+              unit={volumeYoY !== null ? '%' : undefined}
+              delta={
+                volumeYoYAbsFmt ? (
+                  <span
+                    className="le-mono"
+                    style={{
+                      fontFamily: 'var(--le-font-mono)',
+                      fontSize: '12px',
+                      color:
+                        volumeYoYAbsFmt.direction === 'up'
+                          ? 'var(--le-delta-up)'
+                          : volumeYoYAbsFmt.direction === 'down'
+                            ? 'var(--le-delta-down)'
+                            : 'var(--le-delta-flat)',
+                    }}
+                  >
+                    {volumeYoYAbsFmt.text}
+                  </span>
+                ) : undefined
+              }
+              description="Спрямо същия месец преди 1 г."
+            />
+            <FigureCell
+              label="Дял на срочните депозити"
+              swatchColor={EDITORIAL_CHART_COLORS.seriesNeutral}
+              value={termShare !== null ? formatDecimal(termShare, 1) : '—'}
+              unit={termShare !== null ? '%' : undefined}
+              delta={
+                <DeltaText
+                  staticText={
+                    currentTermStockTotal !== null
+                      ? `Срочни: ${currentTermCompact.value}${currentTermCompact.unit || ''}`
+                      : 'Няма данни'
+                  }
+                />
+              }
+              description="Срочни депозити спрямо общата депозитна база"
+            />
+          </>
+        )}
+      </FigureRow>
+
+      {/* 4. Full-Width Chart Panel (Trend vs EU Comparison) */}
+      <ChartPanel
+        ariaLabel={
+          chartViewMode === 'trend'
+            ? 'Историческа графика'
+            : 'Сравнение между държавите в еврозоната'
+        }
+        title={
+          chartViewMode === 'trend'
+            ? activeSubTab === 'rates'
+              ? 'Лихви по депозити във времето'
+              : 'Обем на депозитите във времето'
+            : 'Сравнение в еврозоната'
+        }
+        legendSlot={
+          <SegmentedControl
+            ariaLabel="Изглед на графиката"
+            options={CHART_VIEW_OPTIONS}
+            selectedId={chartViewMode}
+            onSelect={(id) => setChartViewMode(id as 'trend' | 'eu_comparison')}
+          />
+        }
+        periodSlot={
+          chartViewMode === 'trend' ? (
+            <PeriodPills
+              ariaLabel="Период"
+              options={PERIOD_OPTIONS}
+              selectedId={timeframe}
+              onSelect={setTimeframe}
+            />
+          ) : undefined
+        }
+        onReset={handleResetFilters}
+        onCopyLink={handleCopyLink}
+        aboveChartSlot={
+          chartViewMode === 'trend' ? (
+            activeSubTab === 'rates' ? (
+              <LegendPills items={rateLegendItems} onToggle={handleToggleRateLegend} />
+            ) : (
+              <LegendPills
+                items={[
+                  {
+                    id: 'volume_series',
+                    label: `${volMeta.shortLabel.charAt(0).toUpperCase() + volMeta.shortLabel.slice(1)}, ${volShortUnit}`,
+                    color: EDITORIAL_CHART_COLORS.series1,
+                    active: true,
+                    isLead: true,
+                  },
+                ]}
+                onToggle={() => {}}
+              />
+            )
+          ) : undefined
+        }
+        captionLeft={
+          lateStartNotes.length > 0 ? (
+            <span style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+              <span>{chartCaptionLeft}</span>
+              {lateStartNotes.map((note, idx) => (
+                <span key={idx}>{note}</span>
+              ))}
+            </span>
+          ) : (
+            chartCaptionLeft
+          )
+        }
+        sourceRight={sourceCaptionText}
+      >
+        {chartViewMode === 'eu_comparison' ? (
+          hasComparisonData ? (
+            <EuComparisonBarList
+              data={euCrossSectionData}
+              selectedCountry={selectedCountry}
+              comparedCountry={comparedCountry}
+              onSelectCountry={(code) => {
+                setSelectedCountry(code);
+                if (comparedCountry === code) {
+                  setComparedCountry(null);
+                }
+              }}
+              unit={
+                activeSubTab === 'rates'
+                  ? '%'
+                  : volumeComparisonInBillions
+                    ? ' млрд. €'
+                    : ' млн. €'
+              }
+              decimals={activeSubTab === 'rates' ? 2 : 1}
+              ariaLabel="Сравнение между държавите в еврозоната"
+              otherLegendLabel="Останали държави в еврозоната"
+              aggregateLegendLabel={
+                activeSubTab === 'rates' ? 'Еврозона (средно)' : 'Еврозона (общо)'
+              }
+            />
+          ) : (
+            <div
+              style={{
+                minHeight: '280px',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '8px',
+                padding: '32px',
+                textAlign: 'center',
+              }}
             >
-              <span>{isTableExpanded ? 'Свий таблицата' : `Покажи таблицата (${filteredData.length} записа)`}</span>
-              {isTableExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+              <div style={{ fontSize: '16px', fontWeight: 600, color: 'var(--le-ink)' }}>
+                {activeSubTab === 'volumes'
+                  ? 'Няма данни за депозитните салда за сравнение'
+                  : 'Няма данни за сравнение'}
+              </div>
+              <div style={{ fontSize: '13px', color: 'var(--le-text-muted)', maxWidth: '460px' }}>
+                В текущо заредените данни липсват налични наблюдения за избрания показател и месец.
+              </div>
+            </div>
+          )
+        ) : activeSubTab === 'rates' ? (
+          hasRateChartData ? (
+            <EditorialChartBox height={360}>
+              {(chartWidth, chartHeight) => (
+                <ComposedChart
+                  width={chartWidth}
+                  height={chartHeight}
+                  data={chartData}
+                  margin={{ top: 14, right: 14, left: 0, bottom: 4 }}
+                >
+                  <CartesianGrid {...EDITORIAL_GRID_PROPS} />
+
+                  <XAxis
+                    dataKey="ts"
+                    type="number"
+                    scale="time"
+                    domain={xDomain}
+                    ticks={xTicks}
+                    tickFormatter={(ts) => formatAxisDateTick(Number(ts), timeframe)}
+                    tick={EDITORIAL_AXIS_TICK_STYLE}
+                    axisLine={{ stroke: EDITORIAL_CHART_COLORS.grid }}
+                    tickLine={false}
+                    minTickGap={24}
+                  />
+
+                  <YAxis
+                    domain={rateYDomain}
+                    ticks={rateYTicks}
+                    tickFormatter={(v) => formatAxisPercent(v, rateYStep < 1 ? 1 : 2)}
+                    tick={EDITORIAL_AXIS_TICK_STYLE}
+                    axisLine={false}
+                    tickLine={false}
+                    width={54}
+                  />
+
+                  {rateYDomain[0] <= 0 && rateYDomain[1] >= 0 && (
+                    <ReferenceLine
+                      y={0}
+                      stroke={EDITORIAL_CHART_COLORS.zeroLine}
+                      strokeWidth={1}
+                    />
+                  )}
+
+                  {selectedChartX !== null && (
+                    <ReferenceLine
+                      x={selectedChartX}
+                      stroke={EDITORIAL_CHART_COLORS.selectedMarker}
+                      strokeDasharray="4 4"
+                      strokeWidth={1}
+                    />
+                  )}
+
+                  <Tooltip content={<EditorialChartTooltip seriesConfig={rateTooltipSeries} />} />
+
+                  {showComposite && (
+                    <Line
+                      type="linear"
+                      dataKey="chartComposite"
+                      name="Срочни — общо"
+                      stroke={EDITORIAL_CHART_COLORS.series4}
+                      strokeWidth={EDITORIAL_STROKE.secondary}
+                      dot={false}
+                      connectNulls={false}
+                      activeDot={{ r: 4, strokeWidth: 0 }}
+                      isAnimationActive={false}
+                    />
+                  )}
+
+                  {selectedCategory === 'overnight' && showOvernight && (
+                    <Line
+                      type="linear"
+                      dataKey="chartOvernight"
+                      name="Овърнайт"
+                      stroke={EDITORIAL_CHART_COLORS.series1}
+                      strokeWidth={EDITORIAL_STROKE.lead}
+                      dot={false}
+                      connectNulls={false}
+                      activeDot={{ r: 4, strokeWidth: 0 }}
+                      isAnimationActive={false}
+                    />
+                  )}
+
+                  {selectedCategory === 'savings' && showSavings && (
+                    <Line
+                      type="linear"
+                      dataKey="chartSavings"
+                      name="Спестовни"
+                      stroke={EDITORIAL_CHART_COLORS.series1}
+                      strokeWidth={EDITORIAL_STROKE.lead}
+                      dot={false}
+                      connectNulls={false}
+                      activeDot={{ r: 4, strokeWidth: 0 }}
+                      isAnimationActive={false}
+                    />
+                  )}
+
+                  {(selectedCategory === 'term' || selectedCategory === 'composite') && (
+                    <>
+                      {showOver1y && (
+                        <Line
+                          type="linear"
+                          dataKey="chartOver1y"
+                          name="Срочни 1–2 г."
+                          stroke={EDITORIAL_CHART_COLORS.series2}
+                          strokeWidth={EDITORIAL_STROKE.secondary}
+                          dot={false}
+                          connectNulls={false}
+                          activeDot={{ r: 4, strokeWidth: 0 }}
+                          isAnimationActive={false}
+                        />
+                      )}
+                      {showOver2y && (
+                        <Line
+                          type="linear"
+                          dataKey="chartOver2y"
+                          name="Срочни над 2 г."
+                          stroke={EDITORIAL_CHART_COLORS.series3}
+                          strokeWidth={EDITORIAL_STROKE.secondary}
+                          dot={false}
+                          connectNulls={false}
+                          activeDot={{ r: 4, strokeWidth: 0 }}
+                          isAnimationActive={false}
+                        />
+                      )}
+                      {showUpTo1y && (
+                        <Line
+                          type="linear"
+                          dataKey="chartUpTo1y"
+                          name="Срочни до 1 г."
+                          stroke={EDITORIAL_CHART_COLORS.series1}
+                          strokeWidth={EDITORIAL_STROKE.lead}
+                          dot={false}
+                          connectNulls={false}
+                          activeDot={{ r: 4, strokeWidth: 0 }}
+                          isAnimationActive={false}
+                        />
+                      )}
+                    </>
+                  )}
+
+                  {comparedCountry && comparedCountryName && (
+                    <Line
+                      type="linear"
+                      dataKey="chartCompare"
+                      name={comparedCountry === 'U2' ? 'Еврозона' : comparedCountryName}
+                      stroke={EDITORIAL_CHART_COLORS.seriesNeutral}
+                      strokeWidth={EDITORIAL_STROKE.secondary}
+                      strokeDasharray="5 4"
+                      dot={false}
+                      connectNulls={false}
+                      activeDot={{ r: 4, strokeWidth: 0 }}
+                      isAnimationActive={false}
+                    />
+                  )}
+                </ComposedChart>
+              )}
+            </EditorialChartBox>
+          ) : (
+            <div
+              style={{
+                minHeight: '360px',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '8px',
+                padding: '32px',
+                textAlign: 'center',
+              }}
+            >
+              <div style={{ fontSize: '16px', fontWeight: 600, color: 'var(--le-ink)' }}>
+                {`Няма данни за лихвените проценти за ${selectedCountryName}`}
+              </div>
+              <div style={{ fontSize: '13px', color: 'var(--le-text-muted)', maxWidth: '460px' }}>
+                В текущо заредените данни липсват серии за избрания сегмент.
+              </div>
+            </div>
+          )
+        ) : hasVolumeChartData ? (
+          <EditorialChartBox height={360}>
+            {(chartWidth, chartHeight) => (
+              <ComposedChart
+                width={chartWidth}
+                height={chartHeight}
+                data={chartData}
+                margin={{ top: 14, right: 14, left: 4, bottom: 4 }}
+              >
+                <CartesianGrid {...EDITORIAL_GRID_PROPS} />
+
+                <XAxis
+                  dataKey="ts"
+                  type="number"
+                  scale="time"
+                  domain={xDomain}
+                  ticks={xTicks}
+                  tickFormatter={(ts) => formatAxisDateTick(Number(ts), timeframe)}
+                  tick={EDITORIAL_AXIS_TICK_STYLE}
+                  axisLine={{ stroke: EDITORIAL_CHART_COLORS.grid }}
+                  tickLine={false}
+                  minTickGap={24}
+                />
+
+                <YAxis
+                  domain={volYDomain}
+                  ticks={volYTicks}
+                  tickFormatter={(v) => formatGroupedDecimal(v, 0)}
+                  tick={EDITORIAL_AXIS_TICK_STYLE}
+                  axisLine={false}
+                  tickLine={false}
+                  width={68}
+                />
+
+                {selectedChartX !== null && (
+                  <ReferenceLine
+                    x={selectedChartX}
+                    stroke={EDITORIAL_CHART_COLORS.selectedMarker}
+                    strokeDasharray="4 4"
+                    strokeWidth={1}
+                  />
+                )}
+
+                <Tooltip content={<EditorialChartTooltip seriesConfig={volumeTooltipSeries} />} />
+
+                <Line
+                  type="linear"
+                  dataKey="chartVolume"
+                  name={selectedCountryName}
+                  stroke={EDITORIAL_CHART_COLORS.series1}
+                  strokeWidth={EDITORIAL_STROKE.lead}
+                  dot={false}
+                  connectNulls={false}
+                  activeDot={{ r: 4, strokeWidth: 0 }}
+                  isAnimationActive={false}
+                />
+
+                {comparedCountry && comparedCountryName && (
+                  <Line
+                    type="linear"
+                    dataKey="chartCompare"
+                    name={comparedCountry === 'U2' ? 'Еврозона (общо)' : comparedCountryName}
+                    stroke={EDITORIAL_CHART_COLORS.seriesNeutral}
+                    strokeWidth={EDITORIAL_STROKE.secondary}
+                    strokeDasharray="5 4"
+                    dot={false}
+                    connectNulls={false}
+                    activeDot={{ r: 4, strokeWidth: 0 }}
+                    isAnimationActive={false}
+                  />
+                )}
+              </ComposedChart>
+            )}
+          </EditorialChartBox>
+        ) : (
+          <div
+            style={{
+              minHeight: '360px',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '8px',
+              padding: '32px',
+              textAlign: 'center',
+            }}
+          >
+            <div style={{ fontSize: '16px', fontWeight: 600, color: 'var(--le-ink)' }}>
+              {`Няма данни за обемите по депозити за ${selectedCountryName}`}
+            </div>
+            <div style={{ fontSize: '13px', color: 'var(--le-text-muted)', maxWidth: '460px' }}>
+              В текущо заредените данни липсват серии за салдата по депозити.
+            </div>
+          </div>
+        )}
+      </ChartPanel>
+
+      {/* 5. Analysis Block (preserving current narrative generator) */}
+      {analysisParagraphs.length > 0 && (
+        <AnalysisBlock paragraphs={analysisParagraphs} />
+      )}
+
+      {/* 6. Collapsible Historical Register (collapsed by default) */}
+      {filteredData.length > 0 && (
+        <section
+          aria-label="Исторически регистър"
+          style={{
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '12px',
+          }}
+        >
+          <div
+            style={{
+              display: 'flex',
+              flexWrap: 'wrap',
+              alignItems: 'baseline',
+              gap: '8px 16px',
+            }}
+          >
+            <h2 className="le-h2">Исторически регистър</h2>
+            <span style={{ fontSize: '13px', color: 'var(--le-text-muted)' }}>
+              {activeSubTab === 'rates'
+                ? `Месечни стойности за ${selectedCountryName}, %`
+                : `Салда към края на месеца за ${selectedCountryName}, млн. €`}
+            </span>
+            <div style={{ flex: '1 1 auto' }} />
+            <button
+              type="button"
+              onClick={() => setIsTableExpanded((prev) => !prev)}
+              aria-expanded={isTableExpanded}
+              style={{
+                height: '36px',
+                padding: '0 4px',
+                border: 0,
+                background: 'transparent',
+                color: 'var(--le-accent)',
+                fontSize: '13px',
+                fontWeight: 600,
+                textDecoration: 'underline',
+                textUnderlineOffset: '3px',
+                cursor: 'pointer',
+              }}
+            >
+              {isTableExpanded
+                ? 'Скрий таблицата'
+                : `Покажи таблицата (${filteredData.length} записа)`}
             </button>
           </div>
 
-          {/* Collapsible Content */}
           {isTableExpanded && (
-            <div className="mt-4 pt-4 border-t border-[var(--border-color)] overflow-x-auto rounded-lg animate-fade-in">
-              <table className="w-full text-left text-xs text-[var(--text-main)] border-collapse">
-                <thead className="bg-white/5 border-b border-[var(--border-color)] text-amber-400 font-semibold uppercase tracking-wider text-[9px]">
+            <div style={{ overflowX: 'auto', borderTop: '2px solid var(--le-rule-strong)' }}>
+              <table
+                style={{
+                  width: '100%',
+                  borderCollapse: 'collapse',
+                  fontSize: '13px',
+                  minWidth: '640px',
+                }}
+              >
+                <thead>
                   {activeSubTab === 'rates' ? (
                     <tr>
-                      <th className="px-4 py-3 font-semibold">Период</th>
-                      <th className="px-4 py-3 font-semibold text-center">Композитен разход</th>
-                      <th className="px-4 py-3 font-semibold text-center">до 1 година</th>
-                      <th className="px-4 py-3 font-semibold text-center">1 - 2 години</th>
-                      <th className="px-4 py-3 font-semibold text-center">над 2 години</th>
-                      <th className="px-4 py-3 font-semibold text-center">Спред vs Еврозона</th>
+                      <th
+                        scope="col"
+                        style={{
+                          textAlign: 'left',
+                          padding: '12px 8px',
+                          fontSize: '11px',
+                          fontWeight: 600,
+                          letterSpacing: '0.08em',
+                          color: 'var(--le-text-muted)',
+                          borderBottom: '1px solid var(--le-rule)',
+                        }}
+                      >
+                        ПЕРИОД
+                      </th>
+                      <th
+                        scope="col"
+                        style={{
+                          textAlign: 'right',
+                          padding: '12px 8px',
+                          fontSize: '11px',
+                          fontWeight: 600,
+                          letterSpacing: '0.08em',
+                          color: 'var(--le-text-muted)',
+                          borderBottom: '1px solid var(--le-rule)',
+                        }}
+                      >
+                        СРОЧНИ — ОБЩО
+                      </th>
+                      <th
+                        scope="col"
+                        style={{
+                          textAlign: 'right',
+                          padding: '12px 8px',
+                          fontSize: '11px',
+                          fontWeight: 600,
+                          letterSpacing: '0.08em',
+                          color: 'var(--le-text-muted)',
+                          borderBottom: '1px solid var(--le-rule)',
+                        }}
+                      >
+                        ДО 1 Г.
+                      </th>
+                      <th
+                        scope="col"
+                        style={{
+                          textAlign: 'right',
+                          padding: '12px 8px',
+                          fontSize: '11px',
+                          fontWeight: 600,
+                          letterSpacing: '0.08em',
+                          color: 'var(--le-text-muted)',
+                          borderBottom: '1px solid var(--le-rule)',
+                        }}
+                      >
+                        1–2 Г.
+                      </th>
+                      <th
+                        scope="col"
+                        style={{
+                          textAlign: 'right',
+                          padding: '12px 8px',
+                          fontSize: '11px',
+                          fontWeight: 600,
+                          letterSpacing: '0.08em',
+                          color: 'var(--le-text-muted)',
+                          borderBottom: '1px solid var(--le-rule)',
+                        }}
+                      >
+                        НАД 2 Г.
+                      </th>
+                      <th
+                        scope="col"
+                        style={{
+                          textAlign: 'right',
+                          padding: '12px 8px',
+                          fontSize: '11px',
+                          fontWeight: 600,
+                          letterSpacing: '0.08em',
+                          color: 'var(--le-text-muted)',
+                          borderBottom: '1px solid var(--le-rule)',
+                        }}
+                      >
+                        СПРЯМО ЕВРОЗОНАТА
+                      </th>
                     </tr>
                   ) : (
                     <tr>
-                      <th className="px-4 py-3 font-semibold">Период</th>
-                      <th className="px-4 py-3 font-semibold text-center">Общ обем депозити</th>
-                      <th className="px-4 py-3 font-semibold text-center">до 1 година</th>
-                      <th className="px-4 py-3 font-semibold text-center">1 - 2 години</th>
-                      <th className="px-4 py-3 font-semibold text-center">над 2 години</th>
-                      <th className="px-4 py-3 font-semibold text-center">Месечно изменение</th>
+                      <th
+                        scope="col"
+                        style={{
+                          textAlign: 'left',
+                          padding: '12px 8px',
+                          fontSize: '11px',
+                          fontWeight: 600,
+                          letterSpacing: '0.08em',
+                          color: 'var(--le-text-muted)',
+                          borderBottom: '1px solid var(--le-rule)',
+                        }}
+                      >
+                        ПЕРИОД
+                      </th>
+                      <th
+                        scope="col"
+                        style={{
+                          textAlign: 'right',
+                          padding: '12px 8px',
+                          fontSize: '11px',
+                          fontWeight: 600,
+                          letterSpacing: '0.08em',
+                          color: 'var(--le-text-muted)',
+                          borderBottom: '1px solid var(--le-rule)',
+                        }}
+                      >
+                        ОБЩО
+                      </th>
+                      <th
+                        scope="col"
+                        style={{
+                          textAlign: 'right',
+                          padding: '12px 8px',
+                          fontSize: '11px',
+                          fontWeight: 600,
+                          letterSpacing: '0.08em',
+                          color: 'var(--le-text-muted)',
+                          borderBottom: '1px solid var(--le-rule)',
+                        }}
+                      >
+                        ДО 1 Г.
+                      </th>
+                      <th
+                        scope="col"
+                        style={{
+                          textAlign: 'right',
+                          padding: '12px 8px',
+                          fontSize: '11px',
+                          fontWeight: 600,
+                          letterSpacing: '0.08em',
+                          color: 'var(--le-text-muted)',
+                          borderBottom: '1px solid var(--le-rule)',
+                        }}
+                      >
+                        1–2 Г.
+                      </th>
+                      <th
+                        scope="col"
+                        style={{
+                          textAlign: 'right',
+                          padding: '12px 8px',
+                          fontSize: '11px',
+                          fontWeight: 600,
+                          letterSpacing: '0.08em',
+                          color: 'var(--le-text-muted)',
+                          borderBottom: '1px solid var(--le-rule)',
+                        }}
+                      >
+                        НАД 2 Г.
+                      </th>
+                      <th
+                        scope="col"
+                        style={{
+                          textAlign: 'right',
+                          padding: '12px 8px',
+                          fontSize: '11px',
+                          fontWeight: 600,
+                          letterSpacing: '0.08em',
+                          color: 'var(--le-text-muted)',
+                          borderBottom: '1px solid var(--le-rule)',
+                        }}
+                      >
+                        ЗА МЕСЕЦ, %
+                      </th>
                     </tr>
                   )}
                 </thead>
-                <tbody className="divide-y divide-[var(--border-color)] text-[11px] text-[var(--text-muted)]">
-                  {filteredData.slice().reverse().map((row, index, arr) => {
-                    const compVal = getValueForCountry(row, 'composite', selectedCountry);
-                    const upTo1Val = getValueForCountry(row, 'upTo1y', selectedCountry);
-                    const over1Val = getValueForCountry(row, 'over1y', selectedCountry);
-                    const over2Val = getValueForCountry(row, 'over2y', selectedCountry);
-                    const u2Val = getValueForCountry(row, 'upTo1y', 'U2') ?? 2.85;
-                    const spreadVal = typeof upTo1Val === 'number' ? upTo1Val - u2Val : null;
+                <tbody>
+                  {filteredData
+                    .slice()
+                    .reverse()
+                    .map((row, index, arr) => {
+                      const compVal = getValueForCountry(row, 'composite', selectedCountry);
+                      const upTo1Val = getValueForCountry(row, 'upTo1y', selectedCountry);
+                      const over1Val = getValueForCountry(row, 'over1y', selectedCountry);
+                      const over2Val = getValueForCountry(row, 'over2y', selectedCountry);
+                      const countrySpreadVal = getValueForCountry(
+                        row,
+                        activeRateFieldBase,
+                        selectedCountry
+                      );
+                      const u2Val = getValueForCountry(row, activeRateFieldBase, 'U2');
+                      const spreadVal =
+                        countrySpreadVal !== null && u2Val !== null
+                          ? countrySpreadVal - u2Val
+                          : null;
 
-                    const volTotal = getVolumeForCountry(row, 'volume_total', selectedCountry);
-                    const volUpTo1 = getVolumeForCountry(row, 'volume_upTo1y', selectedCountry);
-                    const volOver1 = getVolumeForCountry(row, 'volume_over1y', selectedCountry);
-                    const volOver2 = getVolumeForCountry(row, 'volume_over2y', selectedCountry);
+                      const volTotal = getVolumeForCountry(row, 'volume_total', selectedCountry);
+                      const volUpTo1 = getVolumeForCountry(row, 'volume_upTo1y', selectedCountry);
+                      const volOver1 = getVolumeForCountry(row, 'volume_over1y', selectedCountry);
+                      const volOver2 = getVolumeForCountry(row, 'volume_over2y', selectedCountry);
 
-                    const prevR = index < arr.length - 1 ? arr[index + 1] : null;
-                    const prevVol = prevR ? getVolumeForCountry(prevR, 'volume_total', selectedCountry) : 0;
-                    const volDiff = prevVol > 0 ? ((volTotal - prevVol) / prevVol) * 100 : null;
-                    
-                    return (
-                      <tr key={index} className="hover:bg-white/2 transition-colors">
-                        <td className="px-4 py-3 font-bold text-[var(--text-main)] whitespace-nowrap">
-                          {formatDateBg(row.date)}
-                        </td>
-                        {activeSubTab === 'rates' ? (
-                          <>
-                            <td className="px-4 py-3 text-center">
-                              <span className="font-semibold text-purple-400">
-                                {typeof compVal === 'number' ? `${compVal.toFixed(2)}%` : '--'}
-                              </span>
-                            </td>
-                            <td className="px-4 py-3 text-center">
-                              <span className="font-semibold text-[var(--primary)]">
-                                {typeof upTo1Val === 'number' ? `${upTo1Val.toFixed(2)}%` : '--'}
-                              </span>
-                            </td>
-                            <td className="px-4 py-3 text-center">
-                              <span className="font-semibold text-amber-400">
-                                {typeof over1Val === 'number' ? `${over1Val.toFixed(2)}%` : '--'}
-                              </span>
-                            </td>
-                            <td className="px-4 py-3 text-center">
-                              <span className="font-semibold text-sky-400">
-                                {typeof over2Val === 'number' ? `${over2Val.toFixed(2)}%` : '--'}
-                              </span>
-                            </td>
-                            <td className="px-4 py-3 text-center">
-                              <span className={`font-bold ${spreadVal !== null && spreadVal >= 0 ? 'text-[var(--primary)]' : 'text-sky-400'}`}>
-                                {spreadVal !== null ? `${spreadVal >= 0 ? '+' : ''}${spreadVal.toFixed(2)}%` : '--'}
-                              </span>
-                            </td>
-                          </>
-                        ) : (
-                          <>
-                            <td className="px-4 py-3 text-center">
-                              <span className="font-semibold text-sky-400">
-                                {(volTotal / 1000).toFixed(1)} млрд. €
-                              </span>
-                            </td>
-                            <td className="px-4 py-3 text-center">
-                              <span className="font-semibold text-white">
-                                {(volUpTo1 / 1000).toFixed(1)} млрд. €
-                              </span>
-                            </td>
-                            <td className="px-4 py-3 text-center">
-                              <span className="font-semibold text-gray-300">
-                                {(volOver1 / 1000).toFixed(1)} млрд. €
-                              </span>
-                            </td>
-                            <td className="px-4 py-3 text-center">
-                              <span className="font-semibold text-gray-300">
-                                {(volOver2 / 1000).toFixed(1)} млрд. €
-                              </span>
-                            </td>
-                            <td className="px-4 py-3 text-center">
-                              {volDiff !== null ? (
-                                Math.abs(volDiff) < 0.05 ? (
-                                  <span className="text-gray-500 font-medium">—</span>
-                                ) : volDiff > 0 ? (
-                                  <span className="inline-flex items-center gap-0.5 text-[var(--primary)] font-bold">
-                                    <TrendingUp size={10} /> +{volDiff.toFixed(1)}%
-                                  </span>
-                                ) : (
-                                  <span className="inline-flex items-center gap-0.5 text-amber-500 font-bold">
-                                    <TrendingDown size={10} /> {volDiff.toFixed(1)}%
-                                  </span>
-                                )
-                              ) : (
-                                <span className="text-gray-500 font-medium">—</span>
-                              )}
-                            </td>
-                          </>
-                        )}
-                      </tr>
-                    );
-                  })}
+                      const prevR = index < arr.length - 1 ? arr[index + 1] : null;
+                      const prevVol = prevR
+                        ? getVolumeForCountry(prevR, 'volume_total', selectedCountry)
+                        : null;
+                      const volDiff =
+                        volTotal !== null && prevVol !== null && prevVol > 0
+                          ? ((volTotal - prevVol) / prevVol) * 100
+                          : null;
+
+                      return (
+                        <tr key={row.date || index}>
+                          <td
+                            style={{
+                              padding: '11px 8px',
+                              borderBottom: '1px solid var(--le-rule-soft)',
+                              color: 'var(--le-ink)',
+                              fontWeight: 500,
+                              whiteSpace: 'nowrap',
+                            }}
+                          >
+                            {formatMonthYearBg(row.date)}
+                          </td>
+                          {activeSubTab === 'rates' ? (
+                            <>
+                              <td
+                                className="le-mono"
+                                style={{
+                                  padding: '11px 8px',
+                                  borderBottom: '1px solid var(--le-rule-soft)',
+                                  textAlign: 'right',
+                                  fontFamily: 'var(--le-font-mono)',
+                                  color: 'var(--le-ink)',
+                                }}
+                              >
+                                {compVal !== null ? `${formatDecimal(compVal, 2)}%` : '—'}
+                              </td>
+                              <td
+                                className="le-mono"
+                                style={{
+                                  padding: '11px 8px',
+                                  borderBottom: '1px solid var(--le-rule-soft)',
+                                  textAlign: 'right',
+                                  fontFamily: 'var(--le-font-mono)',
+                                  color: 'var(--le-ink)',
+                                  fontWeight: 500,
+                                }}
+                              >
+                                {upTo1Val !== null ? `${formatDecimal(upTo1Val, 2)}%` : '—'}
+                              </td>
+                              <td
+                                className="le-mono"
+                                style={{
+                                  padding: '11px 8px',
+                                  borderBottom: '1px solid var(--le-rule-soft)',
+                                  textAlign: 'right',
+                                  fontFamily: 'var(--le-font-mono)',
+                                  color: 'var(--le-ink)',
+                                }}
+                              >
+                                {over1Val !== null ? `${formatDecimal(over1Val, 2)}%` : '—'}
+                              </td>
+                              <td
+                                className="le-mono"
+                                style={{
+                                  padding: '11px 8px',
+                                  borderBottom: '1px solid var(--le-rule-soft)',
+                                  textAlign: 'right',
+                                  fontFamily: 'var(--le-font-mono)',
+                                  color: 'var(--le-ink)',
+                                }}
+                              >
+                                {over2Val !== null ? `${formatDecimal(over2Val, 2)}%` : '—'}
+                              </td>
+                              <td
+                                className="le-mono"
+                                style={{
+                                  padding: '11px 8px',
+                                  borderBottom: '1px solid var(--le-rule-soft)',
+                                  textAlign: 'right',
+                                  fontFamily: 'var(--le-font-mono)',
+                                  color:
+                                    spreadVal === null || Math.abs(spreadVal) < 0.005
+                                      ? 'var(--le-delta-flat)'
+                                      : spreadVal > 0
+                                        ? 'var(--le-delta-up)'
+                                        : 'var(--le-delta-down)',
+                                }}
+                              >
+                                {spreadVal !== null
+                                  ? `${formatSignedDecimal(spreadVal, 2)} п.п.`
+                                  : '—'}
+                              </td>
+                            </>
+                          ) : (
+                            <>
+                              <td
+                                className="le-mono"
+                                style={{
+                                  padding: '11px 8px',
+                                  borderBottom: '1px solid var(--le-rule-soft)',
+                                  textAlign: 'right',
+                                  fontFamily: 'var(--le-font-mono)',
+                                  color: 'var(--le-ink)',
+                                  fontWeight: 500,
+                                }}
+                              >
+                                {formatGroupedDecimal(volTotal, 1)}
+                              </td>
+                              <td
+                                className="le-mono"
+                                style={{
+                                  padding: '11px 8px',
+                                  borderBottom: '1px solid var(--le-rule-soft)',
+                                  textAlign: 'right',
+                                  fontFamily: 'var(--le-font-mono)',
+                                  color: 'var(--le-ink)',
+                                }}
+                              >
+                                {formatGroupedDecimal(volUpTo1, 1)}
+                              </td>
+                              <td
+                                className="le-mono"
+                                style={{
+                                  padding: '11px 8px',
+                                  borderBottom: '1px solid var(--le-rule-soft)',
+                                  textAlign: 'right',
+                                  fontFamily: 'var(--le-font-mono)',
+                                  color: 'var(--le-ink)',
+                                }}
+                              >
+                                {formatGroupedDecimal(volOver1, 1)}
+                              </td>
+                              <td
+                                className="le-mono"
+                                style={{
+                                  padding: '11px 8px',
+                                  borderBottom: '1px solid var(--le-rule-soft)',
+                                  textAlign: 'right',
+                                  fontFamily: 'var(--le-font-mono)',
+                                  color: 'var(--le-ink)',
+                                }}
+                              >
+                                {formatGroupedDecimal(volOver2, 1)}
+                              </td>
+                              <td
+                                className="le-mono"
+                                style={{
+                                  padding: '11px 8px',
+                                  borderBottom: '1px solid var(--le-rule-soft)',
+                                  textAlign: 'right',
+                                  fontFamily: 'var(--le-font-mono)',
+                                  color:
+                                    volDiff === null || Math.abs(volDiff) < 0.05
+                                      ? 'var(--le-delta-flat)'
+                                      : volDiff > 0
+                                        ? 'var(--le-delta-up)'
+                                        : 'var(--le-delta-down)',
+                                }}
+                              >
+                                {volDiff !== null ? `${formatSignedDecimal(volDiff, 1)}%` : '—'}
+                              </td>
+                            </>
+                          )}
+                        </tr>
+                      );
+                    })}
                 </tbody>
               </table>
             </div>
           )}
-        </div>
+        </section>
       )}
-
     </div>
   );
 }
-
-// Sub-component: Timeframe Select Button
-function TimeframeButton({ active, label, onClick }: { active: boolean, label: string, onClick: () => void }) {
-  return (
-    <button
-      onClick={onClick}
-      className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all duration-200 border ${
-        active 
-          ? 'bg-amber-500 text-[#081d3f] border-amber-500 shadow-[0_0_12px_rgba(245,158,11,0.35)] scale-105' 
-          : 'bg-[#0d131f]/80 text-[#94a3b8] border-white/10 hover:text-white hover:border-white/20 hover:bg-[#131e33]'
-      } cursor-pointer`}
-    >
-      {label}
-    </button>
-  );
-}
-
-// Sub-component: Custom tooltip for Recharts LineChart
-const CustomChartTooltip = ({ active, payload, selectedCountryName, isVolume }: any) => {
-  if (active && payload && payload.length) {
-    const data = payload[0].payload;
-    const parts = data.date.split('-');
-    const bgDateStr = parts.length === 3 ? `${parts[2]}.${parts[1]}.${parts[0]}` : data.date;
-
-    return (
-      <div className="bg-[rgba(10,14,23,0.95)] text-white border border-[var(--border-color)] p-3 rounded-lg shadow-xl text-xs backdrop-blur-md space-y-2">
-        <div className="border-b border-white/10 pb-1.5 mb-1.5 flex items-center justify-between gap-4">
-          <p className="font-bold flex items-center gap-1">
-            <Calendar size={12} className="text-amber-400" />
-            {bgDateStr}
-          </p>
-          {selectedCountryName && (
-            <span className="text-[10px] font-extrabold text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/20">
-              {selectedCountryName}
-            </span>
-          )}
-        </div>
-        <div className="space-y-1 font-semibold">
-          {payload.map((entry: any, i: number) => {
-            if (typeof entry.value !== 'number') return null;
-            return (
-              <div key={i} className="flex items-center justify-between gap-6">
-                <span className="flex items-center gap-1.5 text-[var(--text-muted)]">
-                  <span className="w-2 h-2 rounded-full" style={{ backgroundColor: entry.stroke }}></span>
-                  {entry.name}:
-                </span>
-                <span style={{ color: entry.stroke }} className="font-extrabold">
-                  {isVolume ? `${(entry.value / 1000).toFixed(1)} млрд. €` : `${entry.value.toFixed(2)}%`}
-                </span>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-    );
-  }
-  return null;
-};

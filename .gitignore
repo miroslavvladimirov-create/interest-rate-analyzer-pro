@@ -25,3 +25,15 @@ dist-ssr
 .firebase/
 scratch_*.cjs
 scratch*.cjs
+
+# Environment & secrets
+.env
+.env.*
+*serviceAccount*.json
+*credentials*.json
+*.pem
+*.key
+
+# Local scratch & browser test profiles
+scratch/
+scripts/chrome_test_profile*/
