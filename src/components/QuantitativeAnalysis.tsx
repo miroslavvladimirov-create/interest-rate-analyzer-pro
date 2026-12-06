@@ -1,6 +1,7 @@
 import { useState, useMemo, useEffect } from 'react';
 import { ChevronDown, ChevronUp, ArrowUpDown, ArrowUp, ArrowDown, Download, Activity, TrendingUp } from 'lucide-react';
-import ModuleLead from './editorial/ModuleLead';
+import ModuleLead, { EditorialDateStepper } from './editorial/ModuleLead';
+import SegmentedControl from './editorial/SegmentedControl';
 import { formatMonthYearBg as formatEditorialMonthYearBg } from '../utils/formatDisplay';
 import { LineChart, Line, BarChart, Bar, Cell, ReferenceLine, LabelList, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from 'recharts';
 import { 
@@ -98,6 +99,7 @@ export default function QuantitativeAnalysis({
 
   // State for reference date
   const [selectedDate, setSelectedDate] = useState<string>('');
+  const [copiedLink, setCopiedLink] = useState<boolean>(false);
 
   const getMaturityLabelUpper = (maturity: string, mode: ViewMode) => {
     if (mode === 'premiums') return 'МАТУРИТЕТНИ СПРЕДОВЕ';
@@ -138,9 +140,9 @@ export default function QuantitativeAnalysis({
     url.searchParams.set('sub', activeSubTab);
     url.searchParams.set('date', selectedDate);
     navigator.clipboard.writeText(url.toString());
+    setCopiedLink(true);
+    window.setTimeout(() => setCopiedLink(false), 2000);
   };
-  void handleResetQuant;
-  void handleCopyLinkQuant;
 
   const renderTopControls = () => {
     const monthUpper = formatEditorialMonthYearBg(selectedDate, { uppercase: true });
@@ -717,6 +719,173 @@ export default function QuantitativeAnalysis({
     );
   };
 
+  const renderDataGridFilters = () => {
+    const activeMetricList = processedGrid
+      ? (viewMode === 'absolute' ? processedGrid.metrics : processedGrid.premiumMetrics)
+      : [];
+    const currentDateIdx = sortedDates.indexOf(selectedDate);
+    const canPrevMonth = currentDateIdx >= 0 && currentDateIdx < sortedDates.length - 1;
+    const canNextMonth = currentDateIdx > 0;
+
+    const maturityOptions =
+      activeSubTab === 'mortgages'
+        ? [
+            { id: 'upTo1y', label: 'до 1 г.' },
+            { id: '1to5y', label: '1–5 г.' },
+            { id: '5to10y', label: '5–10 г.' },
+            { id: 'over10y', label: 'над 10 г.' },
+          ]
+        : [
+            { id: 'upTo1y', label: 'до 1 г.' },
+            { id: 'over1y', label: '1–2 г.' },
+            { id: 'over2y', label: 'над 2 г.' },
+          ];
+
+    return (
+      <section
+        aria-label="Филтри"
+        style={{
+          display: 'flex',
+          flexWrap: 'wrap',
+          gap: '16px 24px',
+          alignItems: 'flex-end',
+          marginTop: '-16px',
+          paddingBottom: '18px',
+          borderBottom: '1px solid var(--le-rule)',
+        }}
+      >
+        <SegmentedControl
+          label="ИЗГЛЕД"
+          ariaLabel="Изглед"
+          options={[
+            { id: 'absolute', label: 'Спредове' },
+            { id: 'premiums', label: 'Матуритетни спредове' },
+          ]}
+          selectedId={viewMode}
+          onSelect={(id) => setViewMode(id as ViewMode)}
+        />
+
+        {viewMode === 'absolute' && (
+          <SegmentedControl
+            label="СРОК"
+            ariaLabel="Срок"
+            options={maturityOptions}
+            selectedId={selectedMaturity}
+            onSelect={setSelectedMaturity}
+          />
+        )}
+
+        {activeMetricList.length > 0 && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', minWidth: 0, maxWidth: '100%' }}>
+            <label
+              htmlFor="quant-ranking-metric"
+              style={{
+                fontSize: '11px',
+                fontWeight: 600,
+                letterSpacing: '0.1em',
+                textTransform: 'uppercase',
+                color: 'var(--le-text-muted)',
+              }}
+            >
+              ПОКАЗАТЕЛ ЗА КЛАСАЦИЯТА
+            </label>
+            <select
+              id="quant-ranking-metric"
+              value={selectedGridMetric}
+              onChange={(e) => setSelectedGridMetric(e.target.value)}
+              style={{
+                height: '40px',
+                padding: '0 12px',
+                borderRadius: '8px',
+                border: '1px solid var(--le-control-border)',
+                background: 'var(--le-bg-panel)',
+                color: 'var(--le-ink)',
+                fontSize: '14px',
+                fontWeight: 600,
+                minWidth: '240px',
+                maxWidth: '100%',
+              }}
+            >
+              {activeMetricList.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.label.replace(/пр\.п\./g, 'п.п.')}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+
+        <div style={{ flex: '1 1 auto' }} />
+
+        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-end', gap: '12px 16px' }}>
+          {sortedDates.length > 0 && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              <span
+                style={{
+                  fontSize: '11px',
+                  fontWeight: 600,
+                  letterSpacing: '0.1em',
+                  textTransform: 'uppercase',
+                  color: 'var(--le-text-muted)',
+                }}
+              >
+                ОТЧЕТЕН МЕСЕЦ
+              </span>
+              <EditorialDateStepper
+                label={formatEditorialMonthYearBg(selectedDate)}
+                canPrev={canPrevMonth}
+                canNext={canNextMonth}
+                onPrev={() => canPrevMonth && setSelectedDate(sortedDates[currentDateIdx + 1])}
+                onNext={() => canNextMonth && setSelectedDate(sortedDates[currentDateIdx - 1])}
+                prevAriaLabel="Предишен месец"
+                nextAriaLabel="Следващ месец"
+              />
+            </div>
+          )}
+
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', paddingBottom: '2px' }}>
+            <button
+              type="button"
+              onClick={handleResetQuant}
+              style={{
+                minHeight: '40px',
+                padding: '0 8px',
+                border: 0,
+                background: 'transparent',
+                color: 'var(--le-text-muted)',
+                fontSize: '12px',
+                fontWeight: 500,
+                cursor: 'pointer',
+                textDecoration: 'underline',
+                textUnderlineOffset: '3px',
+              }}
+            >
+              Нулирай
+            </button>
+            <button
+              type="button"
+              onClick={handleCopyLinkQuant}
+              style={{
+                minHeight: '40px',
+                padding: '0 8px',
+                border: 0,
+                background: 'transparent',
+                color: copiedLink ? 'var(--le-accent)' : 'var(--le-text-muted)',
+                fontSize: '12px',
+                fontWeight: copiedLink ? 600 : 500,
+                cursor: 'pointer',
+                textDecoration: 'underline',
+                textUnderlineOffset: '3px',
+              }}
+            >
+              {copiedLink ? 'Линкът е копиран' : 'Копирай линк'}
+            </button>
+          </div>
+        </div>
+      </section>
+    );
+  };
+
   const renderDataGrid = () => {
     if (!processedGrid) {
       return (
@@ -763,72 +932,7 @@ export default function QuantitativeAnalysis({
     const sortedBarChartData = [...barChartData].sort((a, b) => b.value - a.value);
 
     return (
-      <div className="glass-panel p-4 md:p-6 flex flex-col w-full overflow-hidden">
-        <div className="flex flex-col md:flex-row justify-between items-start md:items-center pb-4 mb-6 border-b border-[#13b15b]/20 gap-4">
-          <div className="flex gap-4 items-center flex-wrap">
-            <h2 className="text-lg font-bold uppercase tracking-wider flex items-center gap-2" style={{ color: '#ffffff' }}>
-              <span className="w-2 h-4 bg-[var(--primary)] rounded-full"></span>
-              {viewMode === 'absolute' ? 'Спредове' : 'Матуритетни спредове'} {activeSubTab === 'deposits' ? 'по депозити' : 'по кредити'}
-            </h2>
-            {viewMode === 'absolute' && (
-              <select 
-                value={selectedMaturity}
-                onChange={(e) => setSelectedMaturity(e.target.value)}
-                className="bg-[rgba(255,255,255,0.05)] border border-[rgba(255,255,255,0.1)] text-white text-sm rounded-lg px-3 py-1.5 focus:outline-none focus:border-[var(--primary)] font-semibold"
-              >
-                <option value="upTo1y">До 1 година</option>
-                <option value="over1y">Над 1 година</option>
-                <option value="over2y">Над 2 години</option>
-                {activeSubTab === 'deposits' && (
-                  <>
-                    <option value="composite">Композитен индекс</option>
-                    <option value="growth">Годишен ръст</option>
-                  </>
-                )}
-              </select>
-            )}
-
-            {/* Metric Dropdown Selector */}
-            <div className="flex items-center gap-1">
-              <select 
-                value={selectedGridMetric}
-                onChange={(e) => setSelectedGridMetric(e.target.value)}
-                className="bg-[rgba(255,255,255,0.05)] border border-[rgba(255,255,255,0.1)] text-white text-sm rounded-lg px-3 py-1.5 focus:outline-none focus:border-[var(--primary)] font-semibold max-w-[220px] sm:max-w-xs"
-              >
-                {activeMetricList.map(m => (
-                  <option key={m.id} value={m.id} className="bg-[#0d131f] text-white">
-                    {m.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-          <div className="flex gap-3">
-            <button 
-              onClick={() => setViewMode('absolute')}
-              className={`px-4 py-2 text-xs font-bold uppercase tracking-wider rounded-lg transition-all border cursor-pointer ${
-                viewMode === 'absolute' 
-                  ? 'bg-[var(--primary)] text-[#0a0e17] border-[var(--primary)] shadow-[0_0_15px_rgba(19,177,91,0.3)]' 
-                  : 'bg-white/5 text-gray-300 border-white/10 hover:bg-white/10 hover:text-white'
-              }`}
-              style={{ transition: 'var(--transition-normal)' }}
-            >
-              Спредове
-            </button>
-            <button 
-              onClick={() => setViewMode('premiums')}
-              className={`px-4 py-2 text-xs font-bold uppercase tracking-wider rounded-lg transition-all border cursor-pointer ${
-                viewMode === 'premiums' 
-                  ? 'bg-[var(--primary)] text-[#0a0e17] border-[var(--primary)] shadow-[0_0_15px_rgba(19,177,91,0.3)]' 
-                  : 'bg-white/5 text-gray-300 border-white/10 hover:bg-white/10 hover:text-white'
-              }`}
-              style={{ transition: 'var(--transition-normal)' }}
-            >
-              Матуритетни спредове
-            </button>
-          </div>
-        </div>
-
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '32px', width: '100%' }}>
         {/* 📊 Bar Chart representing selected metric for alignment */}
         <div className="bg-[#0d131f]/60 border border-white/5 rounded-xl p-4 md:p-6 mb-6">
           <div className="flex justify-between items-center mb-4">
@@ -3457,7 +3561,12 @@ export default function QuantitativeAnalysis({
              <h3 className="text-xl font-bold text-white">Няма налични данни.</h3>
            </div>
         ) : activeSubTab === 'convergence' ? renderConvergenceMonitor() :
-         activeSubTab === 'deposits' || activeSubTab === 'mortgages' ? renderDataGrid() : (
+         activeSubTab === 'deposits' || activeSubTab === 'mortgages' ? (
+           <>
+             {renderDataGridFilters()}
+             {renderDataGrid()}
+           </>
+         ) : (
            <div className="glass-panel min-h-[400px] flex items-center justify-center flex-col gap-4 text-center">
              <div className="p-4 bg-white/5 rounded-full mb-2">
                <Activity size={48} className="text-gray-400 animate-pulse" />
