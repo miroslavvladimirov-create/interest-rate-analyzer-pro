@@ -981,29 +981,28 @@ export default function QuantitativeAnalysis({
   const renderDataGrid = () => {
     if (!processedGrid) {
       return (
-        <div className="glass-panel p-10 flex flex-col items-center justify-center text-center">
-          <Activity size={48} className="text-gray-500 mb-4 opacity-50" />
-          <h3 className="text-xl font-bold text-white mb-2">Няма достатъчно данни за този матуритет</h3>
-          <p className="text-[var(--text-muted)] max-w-md mb-4">
-            В базата данни няма държави със селектирания матуритет ({selectedMaturity}).
+        <section
+          aria-label="Липсващи данни"
+          style={{
+            background: 'var(--le-bg-panel)',
+            border: '1px solid var(--le-rule-soft)',
+            borderRadius: '4px',
+            padding: '44px 32px',
+            maxWidth: '680px',
+          }}
+        >
+          <h2 className="le-h2">Няма достатъчно данни за този срок</h2>
+          <p
+            style={{
+              margin: '10px 0 0',
+              fontSize: '15px',
+              lineHeight: 1.6,
+              color: 'var(--le-text-secondary)',
+            }}
+          >
+            В заредения набор няма държави със серии за избрания матуритет ({selectedMaturity}).
           </p>
-          <div className="text-left text-xs text-gray-500 bg-black/20 p-4 rounded w-full overflow-auto max-h-40">
-            <strong>Debug Info:</strong><br/>
-            Заредени записи: {activeDataset?.length || 0}<br/>
-            Примерни ключове от първия запис: {activeDataset?.[0] ? Object.keys(activeDataset[0]).join(', ') : 'Няма'}
-          </div>
-          <select 
-              value={selectedMaturity}
-              onChange={(e) => setSelectedMaturity(e.target.value)}
-              className="mt-4 bg-[rgba(255,255,255,0.05)] border border-[rgba(255,255,255,0.1)] text-white text-sm rounded-lg px-3 py-1.5"
-            >
-              <option value="upTo1y">До 1 година</option>
-              <option value="over1y">Над 1 година</option>
-              <option value="over2y">Над 2 години</option>
-              <option value="composite">Композитен индекс</option>
-              <option value="growth">Годишен ръст</option>
-            </select>
-        </div>
+        </section>
       );
     }
 
@@ -3819,29 +3818,59 @@ export default function QuantitativeAnalysis({
       </nav>
 
       <div className="flex flex-col w-full gap-8">
-        {activeDataset.length === 0 ? (
-           <div className="glass-panel min-h-[400px] flex items-center justify-center flex-col gap-4 text-center">
-             <div className="p-4 bg-white/5 rounded-full mb-2">
-               <Activity size={48} className="text-gray-500 mb-4 opacity-50" />
-             </div>
-             <h3 className="text-xl font-bold text-white">Няма налични данни.</h3>
-           </div>
-        ) : activeSubTab === 'convergence' ? renderConvergenceMonitor() :
-         activeSubTab === 'deposits' || activeSubTab === 'mortgages' ? (
-           <>
-             {renderDataGridFilters()}
-             {renderDataGrid()}
-           </>
-         ) : (
-           <div className="glass-panel min-h-[400px] flex items-center justify-center flex-col gap-4 text-center">
-             <div className="p-4 bg-white/5 rounded-full mb-2">
-               <Activity size={48} className="text-gray-400 animate-pulse" />
-             </div>
-             <h3 className="text-xl font-medium text-white">В процес на разработка</h3>
-             <p className="text-[var(--text-muted)] max-w-md text-sm">
-               Този модул ще бъде активиран в следващата фаза на проекта.
-             </p>
-           </div>
+        {activeSubTab === 'consumer' || activeSubTab === 'econometrics' ? (
+          <section
+            aria-label="В процес на разработка"
+            style={{
+              background: 'var(--le-bg-panel)',
+              border: '1px solid var(--le-rule-soft)',
+              borderRadius: '4px',
+              padding: '44px 32px',
+              maxWidth: '680px',
+            }}
+          >
+            <h2 className="le-h2">В процес на разработка</h2>
+            <p
+              style={{
+                margin: '10px 0 0',
+                fontSize: '15px',
+                lineHeight: 1.6,
+                color: 'var(--le-text-secondary)',
+              }}
+            >
+              Този модул ще бъде активиран в следващата фаза на проекта.
+            </p>
+          </section>
+        ) : activeDataset.length === 0 ? (
+          <section
+            aria-label="Липсващи данни"
+            style={{
+              background: 'var(--le-bg-panel)',
+              border: '1px solid var(--le-rule-soft)',
+              borderRadius: '4px',
+              padding: '44px 32px',
+              maxWidth: '680px',
+            }}
+          >
+            <h2 className="le-h2">Няма налични данни</h2>
+            <p
+              style={{
+                margin: '10px 0 0',
+                fontSize: '15px',
+                lineHeight: 1.6,
+                color: 'var(--le-text-secondary)',
+              }}
+            >
+              Няма заредени редове за избрания подмодул.
+            </p>
+          </section>
+        ) : activeSubTab === 'convergence' ? (
+          renderConvergenceMonitor()
+        ) : (
+          <>
+            {renderDataGridFilters()}
+            {renderDataGrid()}
+          </>
         )}
       </div>
     </div>
