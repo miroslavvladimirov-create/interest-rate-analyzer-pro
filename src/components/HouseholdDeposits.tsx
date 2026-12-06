@@ -814,7 +814,6 @@ export default function HouseholdDeposits({
     selectedVolumeMetric,
   ]);
 
-  const volUnitLabel = volAxisInBillions ? ' млрд. €' : ' млн. €';
   const volShortUnit = volAxisInBillions ? 'млрд. €' : 'млн. €';
 
   const hasRateChartData = useMemo(() => {
@@ -954,7 +953,7 @@ export default function HouseholdDeposits({
       includeZero: timeframe === 'all',
       allowHalfStep: timeframe !== 'all' || maxVal - minVal <= 2.2,
       minSpan: timeframe !== 'all' ? 1 : 2,
-      maxTicks: 7,
+      maxTicks: 8,
       defaultDomain: [0, 5],
     });
   }, [
@@ -2013,11 +2012,11 @@ export default function HouseholdDeposits({
                 <YAxis
                   domain={volYDomain}
                   ticks={volYTicks}
-                  tickFormatter={(v) => `${formatGroupedDecimal(v, 0)}${volUnitLabel}`}
+                  tickFormatter={(v) => formatGroupedDecimal(v, 0)}
                   tick={EDITORIAL_AXIS_TICK_STYLE}
                   axisLine={false}
                   tickLine={false}
-                  width={84}
+                  width={68}
                 />
 
                 {selectedChartX !== null && (
