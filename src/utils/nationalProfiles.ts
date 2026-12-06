@@ -386,3 +386,99 @@ export function buildNationalProfileBase(params: {
     zScoredCount: 0,
   };
 }
+
+export function computeIndicatorStats(
+  valuesByCountry: Record<string, number | null>,
+  selectedCode: string
+): {
+  validCount: number;
+  rank: number | null;
+  zScore: number | null;
+} {
+  const entries = PROFILE_COUNTRIES.map((c) => ({
+    code: c.code,
+    value: valuesByCountry[c.code],
+  })).filter(
+    (entry): entry is { code: string; value: number } =>
+      entry.value !== null && entry.value !== undefined && Number.isFinite(entry.value)
+  );
+
+  const validCount = entries.length;
+  const selectedVal = valuesByCountry[selectedCode];
+  if (selectedVal === null || selectedVal === undefined || !Number.isFinite(selectedVal)) {
+    return { validCount, rank: null, zScore: null };
+  }
+
+  // Descending rank: 1 = highest value across countries with valid data (U2 excluded)
+  const higherCount = entries.filter((e) => e.value > selectedVal + 1e-9).length;
+  const rank = 1 + higherCount;
+
+  // Leave-one-out Z-score with sample standard deviation (n - 1); requires at least 10 countries
+  let zScore: number | null = null;
+  if (validCount >= 10) {
+    const others = entries.filter((e) => e.code !== selectedCode).map((e) => e.value);
+    const m = others.length;
+    if (m >= 2) {
+      const mean = others.reduce((sum, v) => sum + v, 0) / m;
+      const variance = others.reduce((sum, v) => sum + (v - mean) ** 2, 0) / (m - 1);
+      const sigma = Math.sqrt(variance);
+      if (sigma > 0) {
+        zScore = (selectedVal - mean) / sigma;
+      }
+    }
+  }
+
+  return { validCount, rank, zScore };
+}
+
+export function buildNationalProfile(params: {
+  depositRatesData: any[];
+  mortgageRatesData: any[];
+  selectedCountry: string;
+  comparedCountry?: string | null;
+  selectedMonth?: string;
+}): NationalProfileResult {
+  const base = buildNationalProfileBase(params);
+  const scoredRows: ProfileIndicatorRow[] = base.allRows.map((row) => {
+    const { validCount, rank, zScore } = computeIndicatorStats(
+      row.valuesByCountry,
+      params.selectedCountry
+    );
+    return {
+      ...row,
+      validCount,
+      rank,
+      zScore,
+    };
+  });
+
+  const zRows = scoredRows.filter(
+    (r) => r.zScore !== null && Number.isFinite(r.zScore)
+  );
+  const distinctiveRows = [...zRows]
+    .sort((a, b) => Math.abs(b.zScore!) - Math.abs(a.zScore!))
+    .slice(0, 3);
+  const withinOneSdCount = zRows.filter((r) => Math.abs(r.zScore!) <= 1).length;
+
+  const groups: NationalProfileGroup[] = [
+    {
+      id: 'deposit_structure',
+      title: 'Структура на депозитите',
+      rows: scoredRows.filter((r) => r.def.group === 'deposit_structure'),
+    },
+    {
+      id: 'pricing',
+      title: 'Ценообразуване',
+      rows: scoredRows.filter((r) => r.def.group === 'pricing'),
+    },
+  ];
+
+  return {
+    ...base,
+    groups,
+    allRows: scoredRows,
+    distinctiveRows,
+    withinOneSdCount,
+    zScoredCount: zRows.length,
+  };
+}
