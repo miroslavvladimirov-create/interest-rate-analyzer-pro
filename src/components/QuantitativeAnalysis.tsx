@@ -1,9 +1,13 @@
-import { useState, useMemo, useEffect } from 'react';
+import { Fragment, useState, useMemo, useEffect } from 'react';
 import { ChevronDown, ChevronUp, ArrowUpDown, ArrowUp, ArrowDown, Download, Activity, TrendingUp } from 'lucide-react';
 import ModuleLead, { EditorialDateStepper } from './editorial/ModuleLead';
 import SegmentedControl from './editorial/SegmentedControl';
 import RankList from './editorial/RankList';
-import { formatMonthYearBg as formatEditorialMonthYearBg } from '../utils/formatDisplay';
+import {
+  formatDecimal,
+  formatSignedDecimal,
+  formatMonthYearBg as formatEditorialMonthYearBg,
+} from '../utils/formatDisplay';
 import { LineChart, Line, BarChart, Bar, Cell, ReferenceLine, LabelList, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from 'recharts';
 import { 
   change, movingAverage, movingStdDev, zScore, calcSpreadSeries
@@ -330,23 +334,23 @@ export default function QuantitativeAnalysis({
         calc: (c: string) => movingAverage(seriesByCountry[c], 24)
       },
       {
-        id: 'std24', label: 'Историческа волатилност 24М (пр.п.)', isPoints: false,
+        id: 'std24', label: 'Историческа волатилност 24М (п.п.)', isPoints: false,
         calc: (c: string) => movingStdDev(seriesByCountry[c], 24)
       },
       {
-        id: 'chg1', label: 'Промяна 1 месец (пр.п.)', isPoints: true,
+        id: 'chg1', label: 'Промяна 1 месец (п.п.)', isPoints: true,
         calc: (c: string) => change(seriesByCountry[c], 1)
       },
       {
-        id: 'chg3', label: 'Промяна 3 месеца (пр.п.)', isPoints: true,
+        id: 'chg3', label: 'Промяна 3 месеца (п.п.)', isPoints: true,
         calc: (c: string) => change(seriesByCountry[c], 3)
       },
       {
-        id: 'chg6', label: 'Промяна 6 месеца (пр.п.)', isPoints: true,
+        id: 'chg6', label: 'Промяна 6 месеца (п.п.)', isPoints: true,
         calc: (c: string) => change(seriesByCountry[c], 6)
       },
       {
-        id: 'chg12', label: 'Промяна 12 месеца (пр.п.)', isPoints: true,
+        id: 'chg12', label: 'Промяна 12 месеца (п.п.)', isPoints: true,
         calc: (c: string) => change(seriesByCountry[c], 12)
       },
       {
@@ -354,14 +358,14 @@ export default function QuantitativeAnalysis({
         calc: (c: string) => zScore(seriesByCountry[c], 24)
       },
       {
-        id: 'spread', label: 'Текущ спред спрямо Еврозоната (пр.п.)', isPoints: true,
+        id: 'spread', label: 'Текущ спред спрямо Еврозоната (п.п.)', isPoints: true,
         calc: (c: string) => {
           if (!u2Series.length || c === u2Code) return 0;
           return seriesByCountry[c][seriesByCountry[c].length - 1] - u2Series[u2Series.length - 1];
         }
       },
       {
-        id: 'spread_avg3', label: 'Среден спред за 3 месеца (пр.п.)', isPoints: true,
+        id: 'spread_avg3', label: 'Среден спред за 3 месеца (п.п.)', isPoints: true,
         calc: (c: string) => {
           if (!u2Series.length || c === u2Code) return 0;
           const spreadSeries = calcSpreadSeries(seriesByCountry[c], u2Series);
@@ -369,7 +373,7 @@ export default function QuantitativeAnalysis({
         }
       },
       {
-        id: 'spread_avg12', label: 'Среден спред за 12 месеца (пр.п.)', isPoints: true,
+        id: 'spread_avg12', label: 'Среден спред за 12 месеца (п.п.)', isPoints: true,
         calc: (c: string) => {
           if (!u2Series.length || c === u2Code) return 0;
           const spreadSeries = calcSpreadSeries(seriesByCountry[c], u2Series);
@@ -377,7 +381,7 @@ export default function QuantitativeAnalysis({
         }
       },
       {
-        id: 'spread_chg3', label: 'Промяна на спреда за 3 месеца (пр.п.)', isPoints: true,
+        id: 'spread_chg3', label: 'Промяна на спреда за 3 месеца (п.п.)', isPoints: true,
         calc: (c: string) => {
           if (!u2Series.length || c === u2Code) return 0;
           const spreadSeries = calcSpreadSeries(seriesByCountry[c], u2Series);
@@ -385,7 +389,7 @@ export default function QuantitativeAnalysis({
         }
       },
       {
-        id: 'spread_chg12', label: 'Промяна на спреда за 12 месеца (пр.п.)', isPoints: true,
+        id: 'spread_chg12', label: 'Промяна на спреда за 12 месеца (п.п.)', isPoints: true,
         calc: (c: string) => {
           if (!u2Series.length || c === u2Code) return 0;
           const spreadSeries = calcSpreadSeries(seriesByCountry[c], u2Series);
@@ -397,7 +401,7 @@ export default function QuantitativeAnalysis({
     // 5. Define term premium metrics (rows)
     const premiumMetrics = [
       {
-        id: 'tp_1y_vs_upTo1y_curr', label: 'Текущ матуритетен спред: Над 1г спрямо До 1г (пр.п.)', isPoints: true,
+        id: 'tp_1y_vs_upTo1y_curr', label: 'Текущ матуритетен спред: Над 1г спрямо До 1г (п.п.)', isPoints: true,
         calc: (c: string) => {
           const s1 = over1ySeriesByCountry[c];
           const s2 = upTo1ySeriesByCountry[c];
@@ -406,7 +410,7 @@ export default function QuantitativeAnalysis({
         }
       },
       {
-        id: 'tp_2y_vs_upTo1y_curr', label: 'Текущ матуритетен спред: Над 2г спрямо До 1г (пр.п.)', isPoints: true,
+        id: 'tp_2y_vs_upTo1y_curr', label: 'Текущ матуритетен спред: Над 2г спрямо До 1г (п.п.)', isPoints: true,
         calc: (c: string) => {
           const s1 = over2ySeriesByCountry[c];
           const s2 = upTo1ySeriesByCountry[c];
@@ -415,7 +419,7 @@ export default function QuantitativeAnalysis({
         }
       },
       {
-        id: 'tp_2y_vs_over1y_curr', label: 'Текущ матуритетен спред: Над 2г спрямо Над 1г (пр.п.)', isPoints: true,
+        id: 'tp_2y_vs_over1y_curr', label: 'Текущ матуритетен спред: Над 2г спрямо Над 1г (п.п.)', isPoints: true,
         calc: (c: string) => {
           const s1 = over2ySeriesByCountry[c];
           const s2 = over1ySeriesByCountry[c];
@@ -530,7 +534,7 @@ export default function QuantitativeAnalysis({
         const rowData: any = { държава: c };
         currentMetrics.forEach(m => {
           const val = m.calc(c);
-          rowData[m.label] = typeof val === 'number' ? `${val.toFixed(2)}${m.isPoints ? ' пр.п.' : '%'}` : val;
+          rowData[m.label] = typeof val === 'number' ? `${val.toFixed(2)}${m.isPoints ? ' п.п.' : '%'}` : val;
         });
         return rowData;
       });
@@ -916,7 +920,7 @@ export default function QuantitativeAnalysis({
       );
     }
 
-    const { allCountries, metrics, premiumMetrics, format } = processedGrid;
+    const { allCountries, metrics, premiumMetrics } = processedGrid;
 
     const activeMetricList = viewMode === 'absolute' ? metrics : premiumMetrics;
     const currentMetric = activeMetricList.find(m => m.id === selectedGridMetric) || activeMetricList[0];
@@ -947,6 +951,101 @@ export default function QuantitativeAnalysis({
       isAggregate: entry.code === 'U2' || entry.code === 'Еврозона',
     }));
 
+    type MatrixRowKind = 'lvl' | 'delta' | 'z' | 'spread';
+    const metricLookup = new Map(activeMetricList.map((m) => [m.id, m]));
+    const matrixGroups: Array<{
+      title: string;
+      rows: Array<{ id: string; label: string; kind: MatrixRowKind }>;
+    }> =
+      viewMode === 'absolute'
+        ? [
+            {
+              title: 'НИВО',
+              rows: [
+                { id: 'current', label: 'Текуща лихва (%)', kind: 'lvl' },
+                { id: 'avg24', label: 'Средна за 24 м. (%)', kind: 'lvl' },
+                { id: 'std24', label: 'Волатилност за 24 м. (п.п.)', kind: 'lvl' },
+              ],
+            },
+            {
+              title: 'ИЗМЕНЕНИЕ (П.П.)',
+              rows: [
+                { id: 'chg1', label: 'За 1 месец', kind: 'delta' },
+                { id: 'chg3', label: 'За 3 месеца', kind: 'delta' },
+                { id: 'chg6', label: 'За 6 месеца', kind: 'delta' },
+                { id: 'chg12', label: 'За 12 месеца', kind: 'delta' },
+              ],
+            },
+            {
+              title: 'ПОЛОЖЕНИЕ СПРЯМО СОБСТВЕНАТА ИСТОРИЯ',
+              rows: [
+                { id: 'zscore24', label: 'Z-score спрямо последните 24 м.', kind: 'z' },
+              ],
+            },
+            {
+              title: 'СПРЕД СПРЯМО ЕВРОЗОНАТА (П.П.)',
+              rows: [
+                { id: 'spread', label: 'Текущ', kind: 'spread' },
+                { id: 'spread_avg3', label: 'Среден за 3 месеца', kind: 'spread' },
+                { id: 'spread_avg12', label: 'Среден за 12 месеца', kind: 'spread' },
+                { id: 'spread_chg3', label: 'Изменение за 3 месеца', kind: 'spread' },
+                { id: 'spread_chg12', label: 'Изменение за 12 месеца', kind: 'spread' },
+              ],
+            },
+          ]
+        : [
+            {
+              title: 'ТЕКУЩ МАТУРИТЕТЕН СПРЕД (П.П.)',
+              rows: [
+                { id: 'tp_1y_vs_upTo1y_curr', label: 'Над 1 г. спрямо до 1 г.', kind: 'delta' },
+                { id: 'tp_2y_vs_upTo1y_curr', label: 'Над 2 г. спрямо до 1 г.', kind: 'delta' },
+                { id: 'tp_2y_vs_over1y_curr', label: 'Над 2 г. спрямо над 1 г.', kind: 'delta' },
+              ],
+            },
+            {
+              title: 'ИСТОРИЧЕСКА СРЕДНА 24 М. (П.П.)',
+              rows: [
+                { id: 'tp_1y_vs_upTo1y_avg24', label: 'Над 1 г. спрямо до 1 г.', kind: 'delta' },
+                { id: 'tp_2y_vs_upTo1y_avg24', label: 'Над 2 г. спрямо до 1 г.', kind: 'delta' },
+                { id: 'tp_2y_vs_over1y_avg24', label: 'Над 2 г. спрямо над 1 г.', kind: 'delta' },
+              ],
+            },
+            {
+              title: 'ИЗМЕНЕНИЕ ЗА 3 МЕСЕЦА (П.П.)',
+              rows: [
+                { id: 'tp_1y_vs_upTo1y_chg3', label: 'Над 1 г. спрямо до 1 г.', kind: 'delta' },
+                { id: 'tp_2y_vs_upTo1y_chg3', label: 'Над 2 г. спрямо до 1 г.', kind: 'delta' },
+                { id: 'tp_2y_vs_over1y_chg3', label: 'Над 2 г. спрямо над 1 г.', kind: 'delta' },
+              ],
+            },
+            {
+              title: 'ИЗМЕНЕНИЕ ЗА 12 МЕСЕЦА (П.П.)',
+              rows: [
+                { id: 'tp_1y_vs_upTo1y_chg12', label: 'Над 1 г. спрямо до 1 г.', kind: 'delta' },
+                { id: 'tp_2y_vs_upTo1y_chg12', label: 'Над 2 г. спрямо до 1 г.', kind: 'delta' },
+                { id: 'tp_2y_vs_over1y_chg12', label: 'Над 2 г. спрямо над 1 г.', kind: 'delta' },
+              ],
+            },
+          ];
+
+    const productContextText = `${
+      activeSubTab === 'deposits' ? 'Депозити' : 'Ипотеки'
+    } ${
+      viewMode === 'premiums'
+        ? 'матуритетни спредове'
+        : selectedMaturity === 'upTo1y'
+          ? 'до 1 г.'
+          : selectedMaturity === 'over1y'
+            ? '1–2 г.'
+            : selectedMaturity === 'over2y'
+              ? 'над 2 г.'
+              : selectedMaturity === '1to5y'
+                ? '1–5 г.'
+                : selectedMaturity === '5to10y'
+                  ? '5–10 г.'
+                  : 'над 10 г.'
+    }, ${formatEditorialMonthYearBg(selectedDate).toLowerCase()}`;
+
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: '32px', width: '100%' }}>
         <RankList
@@ -957,118 +1056,239 @@ export default function QuantitativeAnalysis({
           decimals={2}
         />
 
-        {viewMode === 'absolute' && (
-          <div className="overflow-x-auto custom-scrollbar w-full min-w-0 max-w-full border border-white/10 rounded-lg shadow-lg">
-            <table className="w-full text-left text-xs md:text-sm whitespace-nowrap min-w-full bg-[#0d131f]">
-              <thead className="bg-[#081d3f]">
+        <section aria-label="Матрица на показателите" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: '8px 16px' }}>
+            <h2 className="le-h2">Показатели по държави</h2>
+            <span style={{ fontSize: '13px', color: 'var(--le-text-muted)' }}>
+              {productContextText} · превърти надясно за всички държави
+            </span>
+          </div>
+
+          <div
+            style={{
+              overflowX: 'auto',
+              borderTop: '2px solid var(--le-rule-strong)',
+              width: '100%',
+            }}
+          >
+            <table
+              aria-label="Показатели по държави"
+              style={{
+                width: '100%',
+                minWidth: '1180px',
+                borderCollapse: 'separate',
+                borderSpacing: 0,
+                fontSize: '13px',
+              }}
+            >
+              <thead>
                 <tr>
-                  <th className="p-3 font-semibold text-white sticky left-0 z-20 bg-[#081d3f] border-b border-r border-white/10 w-64 shadow-[2px_0_10px_rgba(0,0,0,0.5)]">
-                    Метрика \ Държава
+                  <th
+                    scope="col"
+                    style={{
+                      position: 'sticky',
+                      left: 0,
+                      zIndex: 2,
+                      background: 'var(--le-bg-paper)',
+                      textAlign: 'left',
+                      padding: '12px 14px 12px 0',
+                      fontSize: '11px',
+                      fontWeight: 600,
+                      letterSpacing: '0.08em',
+                      color: 'var(--le-text-muted)',
+                      borderBottom: '1px solid var(--le-rule)',
+                      minWidth: '220px',
+                      maxWidth: '240px',
+                    }}
+                  >
+                    ПОКАЗАТЕЛ
                   </th>
-                  {allCountries.map(c => (
-                    <th key={c} className="p-3 font-bold text-center text-white border-b border-white/10 min-w-[80px]">
-                      {getCountryNameBg(c)}
-                    </th>
-                  ))}
+                  {allCountries.map((c) => {
+                    const isFocus = c === 'BG' || c === 'България';
+                    const isU2 = c === 'U2' || c === 'Еврозона';
+                    return (
+                      <th
+                        key={c}
+                        scope="col"
+                        style={{
+                          textAlign: 'right',
+                          padding: '12px 10px',
+                          fontSize: '12px',
+                          fontWeight: isFocus ? 700 : 600,
+                          color: isFocus
+                            ? 'var(--le-accent)'
+                            : isU2
+                              ? 'var(--le-text-secondary)'
+                              : 'var(--le-ink)',
+                          background: isFocus ? 'var(--le-bg-selected)' : 'transparent',
+                          borderBottom: '1px solid var(--le-rule)',
+                          whiteSpace: 'nowrap',
+                          minWidth: '82px',
+                        }}
+                      >
+                        {getCountryNameBg(c)}
+                      </th>
+                    );
+                  })}
                 </tr>
               </thead>
-              <tbody className="bg-[#0d131f]">
-                {metrics.map((m, idx) => {
-                  const isEven = idx % 2 === 0;
-                  const rowBg = isEven ? 'bg-[#0d131f]' : 'bg-[#0a0e17]';
-                  return (
-                    <tr key={m.id} className={`border-b border-white/5 hover:bg-[#13b15b]/10 ${rowBg} transition-colors`}>
-                      <td className={`p-3 font-medium text-white sticky left-0 z-10 border-r border-white/5 shadow-[2px_0_10px_rgba(0,0,0,0.3)] whitespace-normal min-w-[250px] ${rowBg}`}>
-                        {m.label}
-                      </td>
-                      {allCountries.map(c => {
-                        const val = m.calc(c);
-                        const formatted = format(val, m.isPoints);
-                        
-                        // Default text color is green for numerical interest rates
-                        let colorClass = "text-[#13b15b] font-semibold";
-                        
-                        // For changes / points / Z-scores, customize color
-                        if (m.isPoints && val !== null) {
-                          if (val > 0.005) colorClass = "text-[#13b15b] font-bold";
-                          else if (val < -0.005) colorClass = "text-rose-400 font-bold";
-                          else colorClass = "text-gray-400";
-                        }
-                        
-                        // Highlight Z-score differently
-                        if (m.id === 'zscore24' && val !== null) {
-                          if (val > 1) colorClass = "bg-rose-950/40 text-rose-300 font-bold px-2 py-0.5 rounded border border-rose-800/30";
-                          else if (val < -1) colorClass = "bg-sky-950/40 text-sky-300 font-bold px-2 py-0.5 rounded border border-sky-800/30";
-                          else colorClass = "text-gray-400";
-                        }
-
-                        // Highlight U2
-                        const isU2 = c === 'U2' || c === 'Еврозона';
-                        
-                        return (
-                          <td key={c} className={`p-3 text-center border-r border-white/5 ${isU2 ? 'bg-[#13b15b]/10' : ''}`}>
-                            <span className={colorClass}>{formatted}</span>
-                          </td>
-                        );
-                      })}
+              <tbody>
+                {matrixGroups.map((group) => (
+                  <Fragment key={group.title}>
+                    <tr>
+                      <th
+                        scope="row"
+                        style={{
+                          position: 'sticky',
+                          left: 0,
+                          zIndex: 1,
+                          background: 'var(--le-bg-paper)',
+                          textAlign: 'left',
+                          padding: '18px 12px 8px 0',
+                          fontSize: '11px',
+                          fontWeight: 700,
+                          letterSpacing: '0.12em',
+                          color: 'var(--le-accent)',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        {group.title}
+                      </th>
+                      <td colSpan={allCountries.length} style={{ padding: '18px 0 8px' }} />
                     </tr>
-                  );
-                })}
+                    {group.rows.map((rowMeta) => {
+                      const metricDef = metricLookup.get(rowMeta.id);
+                      if (!metricDef) return null;
+                      return (
+                        <tr key={rowMeta.id}>
+                          <th
+                            scope="row"
+                            style={{
+                              position: 'sticky',
+                              left: 0,
+                              zIndex: 1,
+                              background: 'var(--le-bg-paper)',
+                              textAlign: 'left',
+                              padding: '10px 14px 10px 0',
+                              fontWeight: 500,
+                              color: 'var(--le-ink)',
+                              borderBottom: '1px solid var(--le-rule-soft)',
+                              minWidth: '220px',
+                              maxWidth: '240px',
+                            }}
+                          >
+                            {rowMeta.label}
+                          </th>
+                          {allCountries.map((c) => {
+                            const isFocus = c === 'BG' || c === 'България';
+                            const isU2 = c === 'U2' || c === 'Еврозона';
+                            const val = metricDef.calc(c);
+
+                            const showDash =
+                              val === null ||
+                              Number.isNaN(val) ||
+                              (rowMeta.kind === 'spread' && isU2);
+
+                            const formatted = showDash
+                              ? '—'
+                              : rowMeta.kind === 'lvl'
+                                ? formatDecimal(val, 2)
+                                : Math.abs(val) < 0.005
+                                  ? '0,00'
+                                  : formatSignedDecimal(val, 2);
+
+                            let textColor = 'var(--le-ink)';
+                            if (showDash) {
+                              textColor = 'var(--le-text-muted)';
+                            } else if (rowMeta.kind !== 'lvl') {
+                              if (val > 0.005) textColor = 'var(--le-delta-up)';
+                              else if (val < -0.005) textColor = 'var(--le-delta-down)';
+                              else textColor = 'var(--le-text-muted)';
+                            }
+
+                            const isExtremeZ =
+                              rowMeta.kind === 'z' &&
+                              val !== null &&
+                              !Number.isNaN(val) &&
+                              Math.abs(val) >= 1.5;
+
+                            const cellBg = isExtremeZ
+                              ? 'color-mix(in srgb, var(--le-delta-up) 12%, var(--le-bg-paper))'
+                              : isFocus
+                                ? 'var(--le-bg-selected)'
+                                : 'transparent';
+
+                            return (
+                              <td
+                                key={c}
+                                className="le-mono"
+                                style={{
+                                  fontFamily: 'var(--le-font-mono)',
+                                  textAlign: 'right',
+                                  padding: '10px',
+                                  color: textColor,
+                                  background: cellBg,
+                                  fontWeight: isFocus ? 600 : 400,
+                                  borderBottom: '1px solid var(--le-rule-soft)',
+                                  whiteSpace: 'nowrap',
+                                }}
+                              >
+                                {formatted}
+                              </td>
+                            );
+                          })}
+                        </tr>
+                      );
+                    })}
+                  </Fragment>
+                ))}
               </tbody>
             </table>
           </div>
-        )}
 
-        {viewMode === 'premiums' && (
-          <div className="overflow-x-auto custom-scrollbar w-full min-w-0 max-w-full border border-white/10 rounded-lg shadow-lg">
-            <table className="w-full text-left text-xs md:text-sm whitespace-nowrap min-w-full bg-[#0d131f]">
-              <thead className="bg-[#081d3f]">
-                <tr>
-                  <th className="p-3 font-semibold text-white sticky left-0 z-20 bg-[#081d3f] border-b border-r border-white/10 w-64 shadow-[2px_0_10px_rgba(0,0,0,0.5)]">
-                    Метрика \ Държава
-                  </th>
-                  {allCountries.map(c => (
-                    <th key={c} className="p-3 font-bold text-center text-white border-b border-white/10 min-w-[80px]">
-                      {getCountryNameBg(c)}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="bg-[#0d131f]">
-                {premiumMetrics.map((m, idx) => {
-                  const isEven = idx % 2 === 0;
-                  const rowBg = isEven ? 'bg-[#0d131f]' : 'bg-[#0a0e17]';
-                  return (
-                    <tr key={m.id} className={`border-b border-white/5 hover:bg-[#13b15b]/10 ${rowBg} transition-colors`}>
-                      <td className={`p-3 font-medium text-white sticky left-0 z-10 border-r border-white/5 shadow-[2px_0_10px_rgba(0,0,0,0.3)] whitespace-normal min-w-[250px] ${rowBg}`}>
-                        {m.label}
-                      </td>
-                      {allCountries.map(c => {
-                        const val = m.calc(c);
-                        const formatted = format(val, m.isPoints);
-                        
-                        let colorClass = "text-[#13b15b] font-semibold";
-                        if (m.isPoints && val !== null) {
-                          if (val > 0.005) colorClass = "text-[#13b15b] font-bold";
-                          else if (val < -0.005) colorClass = "text-rose-400 font-bold";
-                          else colorClass = "text-gray-400";
-                        }
-                        
-                        const isU2 = c === 'U2' || c === 'Еврозона';
-                        
-                        return (
-                          <td key={c} className={`p-3 text-center border-r border-white/5 ${isU2 ? 'bg-[#13b15b]/10' : ''}`}>
-                            <span className={colorClass}>{formatted}</span>
-                          </td>
-                        );
-                      })}
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+          <div
+            style={{
+              display: 'flex',
+              flexWrap: 'wrap',
+              gap: '8px 20px',
+              fontSize: '12px',
+              color: 'var(--le-text-muted)',
+              alignItems: 'center',
+            }}
+          >
+            <span>
+              <span
+                className="le-mono"
+                style={{ fontFamily: 'var(--le-font-mono)', color: 'var(--le-delta-up)' }}
+              >
+                +0,12
+              </span>{' '}
+              повишение ·{' '}
+              <span
+                className="le-mono"
+                style={{ fontFamily: 'var(--le-font-mono)', color: 'var(--le-delta-down)' }}
+              >
+                −0,12
+              </span>{' '}
+              понижение
+            </span>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+              <span
+                aria-hidden="true"
+                style={{
+                  width: '14px',
+                  height: '14px',
+                  background: 'color-mix(in srgb, var(--le-delta-up) 12%, var(--le-bg-paper))',
+                  display: 'inline-block',
+                }}
+              />
+              <span>|Z| ≥ 1,5 (необичайно спрямо собствената история за 24 м.)</span>
+            </span>
+            <span>
+              Еврозоната е отправна точка — спредовете ѝ спрямо самата нея не се показват.
+            </span>
           </div>
-        )}
+        </section>
         
         {renderAiAnalysisSection()}
       </div>
