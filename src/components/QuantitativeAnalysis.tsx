@@ -3,6 +3,8 @@ import { ChevronDown, ChevronUp, ArrowUpDown, ArrowUp, ArrowDown, Download, Acti
 import ModuleLead, { EditorialDateStepper } from './editorial/ModuleLead';
 import SegmentedControl from './editorial/SegmentedControl';
 import RankList from './editorial/RankList';
+import EditorialCountrySelect, { type EditorialCountryItem } from './editorial/EditorialCountrySelect';
+import PeriodPills from './editorial/PeriodPills';
 import {
   formatDecimal,
   formatSignedDecimal,
@@ -2162,110 +2164,166 @@ export default function QuantitativeAnalysis({
       document.body.removeChild(link);
     };
 
+    const convCountryOptions: EditorialCountryItem[] = availableCountries
+      .filter((c) => c !== 'U2' && c !== 'Еврозона')
+      .map((c) => {
+        const val = getCountryValue(currentPeriodRow, c);
+        return {
+          code: c,
+          name: getCountryNameBg(c),
+          value: val,
+          formattedValue:
+            val !== null
+              ? viewMode === 'absolute'
+                ? `${formatDecimal(val, 2)}%`
+                : `${formatSignedDecimal(val, 2)} п.п.`
+              : '—',
+        };
+      });
+
+    const convDateIdx = sortedDates.indexOf(selectedDate);
+    const canPrevConvMonth = convDateIdx >= 0 && convDateIdx < sortedDates.length - 1;
+    const canNextConvMonth = convDateIdx > 0;
+
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: '32px', width: '100%' }}>
-        {/* Unified Controls Panel */}
-        <div className="glass-panel p-4 md:p-6 space-y-4">
-          {/* Bottom Row: Filters & Mode Switcher */}
-          <div className="flex flex-row flex-wrap justify-between items-center gap-4 pt-2 w-full">
-            {/* Left: Dropdown Filters */}
-            <div className="flex flex-wrap gap-4 items-center">
-              <div className="flex items-center gap-2">
-                <span className="text-xs text-gray-400 font-semibold">Вид анализ:</span>
-                <select 
-                  value={convergenceDatasetType}
-                  onChange={(e) => {
-                    const val = e.target.value as any;
-                    setConvergenceDatasetType(val);
-                    if (val === 'mortgages' && (convergenceMaturity === 'composite' || convergenceMaturity === 'growth')) {
-                      setConvergenceMaturity('upTo1y');
-                    }
-                  }}
-                  className="bg-[rgba(255,255,255,0.05)] border border-[rgba(255,255,255,0.1)] text-white text-xs rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-[var(--primary)] font-semibold"
-                >
-                  <option value="deposits" className="bg-[#0d131f]">Анализ на депозити</option>
-                  <option value="mortgages" className="bg-[#0d131f]">Анализ на кредити</option>
-                </select>
-              </div>
+        <section
+          aria-label="Филтри"
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            gap: '16px 20px',
+            alignItems: 'flex-end',
+            marginTop: '-16px',
+            paddingBottom: '18px',
+            borderBottom: '1px solid var(--le-rule)',
+          }}
+        >
+          {convCountryOptions.length > 0 && (
+            <EditorialCountrySelect
+              label="ДЪРЖАВА"
+              countries={convCountryOptions}
+              selectedCountry={bgCode}
+              onSelectCountry={setConvergenceCountry}
+              unit={viewMode === 'absolute' ? '%' : ' п.п.'}
+            />
+          )}
 
-              <div className="flex items-center gap-2">
-                <span className="text-xs text-gray-400 font-semibold">Държава:</span>
-                <select 
-                  value={convergenceCountry}
-                  onChange={(e) => setConvergenceCountry(e.target.value)}
-                  className="bg-[rgba(255,255,255,0.05)] border border-[rgba(255,255,255,0.1)] text-white text-xs rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-[var(--primary)] font-semibold"
-                >
-                  {availableCountries.filter(c => c !== 'U2' && c !== 'Еврозона').map(c => (
-                    <option key={c} value={c} className="bg-[#0d131f]">
-                      {getCountryNameBg(c)} ({c})
-                    </option>
-                  ))}
-                </select>
-              </div>
+          <SegmentedControl
+            label="ДАННИ"
+            ariaLabel="Данни"
+            options={[
+              { id: 'deposits', label: 'Депозити' },
+              { id: 'mortgages', label: 'Кредити' },
+            ]}
+            selectedId={convergenceDatasetType}
+            onSelect={(val) => {
+              const nextType = val as 'deposits' | 'mortgages';
+              setConvergenceDatasetType(nextType);
+              if (nextType === 'mortgages' && (convergenceMaturity === 'composite' || convergenceMaturity === 'growth')) {
+                setConvergenceMaturity('upTo1y');
+              }
+            }}
+          />
 
-              {viewMode === 'absolute' && (
-                <div className="flex items-center gap-2">
-                  <span className="text-xs text-gray-400 font-semibold">Матуритет:</span>
-                  <select 
-                    value={convergenceMaturity}
-                    onChange={(e) => setConvergenceMaturity(e.target.value)}
-                    className="bg-[rgba(255,255,255,0.05)] border border-[rgba(255,255,255,0.1)] text-white text-xs rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-[var(--primary)] font-semibold"
-                  >
-                    <option value="upTo1y" className="bg-[#0d131f]">До 1 година</option>
-                    <option value="over1y" className="bg-[#0d131f]">Над 1 година</option>
-                    <option value="over2y" className="bg-[#0d131f]">Над 2 години</option>
-                    {convergenceDatasetType === 'deposits' && (
-                      <option value="composite" className="bg-[#0d131f]">Композитен индекс</option>
-                    )}
-                  </select>
-                </div>
-              )}
+          <SegmentedControl
+            label="ИЗГЛЕД"
+            ariaLabel="Изглед"
+            options={[
+              { id: 'absolute', label: 'Спредове' },
+              { id: 'premiums', label: 'Матуритетни спредове' },
+            ]}
+            selectedId={viewMode}
+            onSelect={(id) => setViewMode(id as ViewMode)}
+          />
 
-              {viewMode === 'premiums' && (
-                <div className="flex items-center gap-2">
-                  <span className="text-xs text-gray-400 font-semibold">Матуритетен спред:</span>
-                  <select 
-                    value={selectedMaturitySpread}
-                    onChange={(e) => setSelectedMaturitySpread(e.target.value as any)}
-                    className="bg-[rgba(255,255,255,0.05)] border border-[rgba(255,255,255,0.1)] text-white text-xs rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-[var(--primary)] font-semibold"
-                  >
-                    <option value="2y_vs_upTo1y" className="bg-[#0d131f]">Над 2г. спрямо До 1г.</option>
-                    <option value="1y_vs_upTo1y" className="bg-[#0d131f]">Над 1г. спрямо До 1г.</option>
-                    <option value="2y_vs_over1y" className="bg-[#0d131f]">Над 2г. спрямо Над 1г.</option>
-                  </select>
-                </div>
-              )}
+          {viewMode === 'absolute' && (
+            <SegmentedControl
+              label="СРОК"
+              ariaLabel="Срок"
+              options={
+                convergenceDatasetType === 'deposits'
+                  ? [
+                      { id: 'upTo1y', label: 'до 1 г.' },
+                      { id: 'over1y', label: '1–2 г.' },
+                      { id: 'over2y', label: 'над 2 г.' },
+                      { id: 'composite', label: 'Композитен' },
+                    ]
+                  : [
+                      { id: 'upTo1y', label: 'до 1 г.' },
+                      { id: 'over1y', label: '1–2 г.' },
+                      { id: 'over2y', label: 'над 2 г.' },
+                    ]
+              }
+              selectedId={convergenceMaturity}
+              onSelect={setConvergenceMaturity}
+            />
+          )}
 
-              {/* Period selector removed: top bar is the single source of truth */}
-            </div>
+          {viewMode === 'premiums' && (
+            <SegmentedControl
+              label="МАТУРИТЕТЕН СПРЕД"
+              ariaLabel="Матуритетен спред"
+              options={[
+                { id: '2y_vs_upTo1y', label: 'Над 2 г. − до 1 г.' },
+                { id: '1y_vs_upTo1y', label: 'Над 1 г. − до 1 г.' },
+                { id: '2y_vs_over1y', label: 'Над 2 г. − над 1 г.' },
+              ]}
+              selectedId={selectedMaturitySpread}
+              onSelect={(id) => setSelectedMaturitySpread(id as any)}
+            />
+          )}
 
-            {/* Right: Mode Switcher */}
-            <div className="flex gap-4 items-center">
-              <button 
-                onClick={() => setViewMode('absolute')}
-                className={`px-8 py-1.5 md:px-10 text-xs font-bold uppercase tracking-widest rounded-md transition-all border cursor-pointer ${
-                  viewMode === 'absolute' 
-                    ? 'bg-[var(--primary)] text-[#0a0e17] border-[var(--primary)] shadow-[0_0_15px_rgba(19,177,91,0.3)]' 
-                    : 'bg-white/5 text-gray-300 border-white/10 hover:bg-white/10 hover:text-white'
-                }`}
-                style={{ transition: 'var(--transition-normal)' }}
-              >
-                Спредове
-              </button>
-              <button 
-                onClick={() => setViewMode('premiums')}
-                className={`px-8 py-1.5 md:px-10 text-xs font-bold uppercase tracking-widest rounded-md transition-all border cursor-pointer ${
-                  viewMode === 'premiums' 
-                    ? 'bg-[var(--primary)] text-[#0a0e17] border-[var(--primary)] shadow-[0_0_15px_rgba(19,177,91,0.3)]' 
-                    : 'bg-white/5 text-gray-300 border-white/10 hover:bg-white/10 hover:text-white'
-                }`}
-                style={{ transition: 'var(--transition-normal)' }}
-              >
-                Матуритетни спредове
-              </button>
-            </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+            <span
+              style={{
+                fontSize: '11px',
+                fontWeight: 600,
+                letterSpacing: '0.1em',
+                textTransform: 'uppercase',
+                color: 'var(--le-text-muted)',
+              }}
+            >
+              ПЕРИОД
+            </span>
+            <PeriodPills
+              ariaLabel="Период"
+              options={[
+                { id: '1y', label: '1 г.' },
+                { id: '3y', label: '3 г.' },
+                { id: '5y', label: '5 г.' },
+                { id: 'max', label: 'Всички' },
+              ]}
+              selectedId={convergenceTimeRange}
+              onSelect={(id) => setConvergenceTimeRange(id as any)}
+            />
           </div>
-        </div>
+
+          {sortedDates.length > 0 && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginLeft: 'auto' }}>
+              <span
+                style={{
+                  fontSize: '11px',
+                  fontWeight: 600,
+                  letterSpacing: '0.1em',
+                  textTransform: 'uppercase',
+                  color: 'var(--le-text-muted)',
+                }}
+              >
+                ОТЧЕТЕН МЕСЕЦ
+              </span>
+              <EditorialDateStepper
+                label={formatEditorialMonthYearBg(selectedDate)}
+                canPrev={canPrevConvMonth}
+                canNext={canNextConvMonth}
+                onPrev={() => canPrevConvMonth && setSelectedDate(sortedDates[convDateIdx + 1])}
+                onNext={() => canNextConvMonth && setSelectedDate(sortedDates[convDateIdx - 1])}
+                prevAriaLabel="Предишен месец"
+                nextAriaLabel="Следващ месец"
+              />
+            </div>
+          )}
+        </section>
 
         {/* Stats Grid */}
         {viewMode === 'absolute' ? (
