@@ -1,5 +1,5 @@
 import { Fragment, useState, useMemo, useEffect } from 'react';
-import { ChevronDown, ChevronUp, ArrowUpDown, ArrowUp, ArrowDown, Download, Activity, TrendingUp } from 'lucide-react';
+import { ChevronDown, ChevronUp, ArrowUpDown, ArrowUp, ArrowDown, Download, Activity } from 'lucide-react';
 import ModuleLead, { EditorialDateStepper } from './editorial/ModuleLead';
 import SegmentedControl from './editorial/SegmentedControl';
 import RankList from './editorial/RankList';
@@ -243,7 +243,7 @@ export default function QuantitativeAnalysis({
   const [aiAnalysisResult, setAiAnalysisResult] = useState<string>('');
   const [isAiAnalyzing, setIsAiAnalyzing] = useState<boolean>(false);
   const [aiAnalysisError, setAiAnalysisError] = useState<string | null>(null);
-  const [showKeyInput, setShowKeyInput] = useState<boolean>(!localStorage.getItem('gemini_api_key'));
+  const [showKeyInput, setShowKeyInput] = useState<boolean>(false);
 
   useEffect(() => {
     setAiAnalysisResult('');
@@ -516,6 +516,7 @@ export default function QuantitativeAnalysis({
   const handleRunAiAnalysis = async () => {
     const keyToUse = geminiApiKey || apiKeyInput;
     if (!keyToUse) {
+      setShowKeyInput(true);
       setAiAnalysisError('Моля, въведете валиден API ключ.');
       return;
     }
@@ -617,110 +618,196 @@ export default function QuantitativeAnalysis({
 
   const renderAiAnalysisSection = () => {
     return (
-      <div className="mt-6 border border-[#13b15b]/20 bg-[#0d131f]/40 rounded-xl p-4 md:p-6 backdrop-blur-md">
-        <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 border-b border-white/10 pb-4 mb-4">
-          <div className="flex items-center gap-2">
-            <div className="p-2 bg-[#13b15b]/10 rounded-lg text-[#13b15b]">
-              <TrendingUp size={20} className={isAiAnalyzing ? 'animate-spin' : 'animate-pulse'} />
-            </div>
-            <div>
-              <h3 className="text-sm font-bold uppercase tracking-wider" style={{ color: '#ffffff' }}>🧠 Контекстен AI Анализ (Gemini)</h3>
-              <p className="text-[10px] text-gray-400">Генериране на автоматичен макроикономически коментар на изчисленията в реално време</p>
-            </div>
-          </div>
-          
-          {!showKeyInput && geminiApiKey && (
-            <div className="flex gap-2">
-              <button
-                onClick={handleRunAiAnalysis}
-                disabled={isAiAnalyzing}
-                className="px-4 py-2 text-xs font-bold uppercase tracking-wider rounded-lg bg-[var(--primary)] text-[#0a0e17] shadow-[0_0_12px_rgba(19,177,91,0.3)] disabled:opacity-50 cursor-pointer transition-all"
-              >
-                {isAiAnalyzing ? 'Анализиране...' : '🔄 Обнови Анализа'}
-              </button>
-              <button
-                onClick={() => setShowKeyInput(true)}
-                className="px-3 py-2 text-xs font-bold uppercase tracking-wider rounded-lg border border-white/10 text-gray-300 hover:text-white hover:bg-white/5 transition-all"
-              >
-                Ключ
-              </button>
-            </div>
-          )}
+      <article
+        aria-label="Контекстен AI анализ"
+        style={{
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '14px',
+          maxWidth: '820px',
+          borderTop: '1px solid var(--le-rule)',
+          paddingTop: '28px',
+        }}
+      >
+        <div className="le-kicker">КОНТЕКСТЕН AI АНАЛИЗ</div>
+        <h2 className="le-h2-analysis">Коментар към изчисленията</h2>
+
+        {!aiAnalysisResult && (
+          <p
+            style={{
+              margin: 0,
+              fontSize: '15px',
+              lineHeight: 1.6,
+              color: 'var(--le-text-secondary)',
+            }}
+          >
+            Данните за {viewMode === 'absolute' ? 'спредовете' : 'матуритетните спредове'} са подготвени. Коментарът се генерира при поискване върху показаните стойности.
+          </p>
+        )}
+
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', alignItems: 'center' }}>
+          <button
+            type="button"
+            onClick={handleRunAiAnalysis}
+            disabled={isAiAnalyzing}
+            style={{
+              height: '44px',
+              padding: '0 18px',
+              borderRadius: '8px',
+              border: '1px solid var(--le-accent)',
+              background: 'var(--le-accent)',
+              color: 'var(--le-bg-raised)',
+              fontSize: '14px',
+              fontWeight: 600,
+              cursor: isAiAnalyzing ? 'default' : 'pointer',
+              opacity: isAiAnalyzing ? 0.65 : 1,
+            }}
+          >
+            {isAiAnalyzing
+              ? 'Генериране…'
+              : aiAnalysisResult
+                ? 'Обнови коментара'
+                : 'Изготви коментар'}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setShowKeyInput((prev) => !prev);
+              setAiAnalysisError(null);
+            }}
+            style={{
+              height: '44px',
+              padding: '0 16px',
+              borderRadius: '8px',
+              border: '1px solid var(--le-control-border)',
+              background: showKeyInput ? 'var(--le-bg-panel)' : 'transparent',
+              color: 'var(--le-ink)',
+              fontSize: '14px',
+              fontWeight: 500,
+              cursor: 'pointer',
+            }}
+          >
+            Ключ (API)
+          </button>
         </div>
 
-        {showKeyInput ? (
-          <div className="space-y-4 max-w-xl">
-            <p className="text-xs text-gray-300">
-              За да активирате автоматичния анализ от изкуствен интелект под таблицата, моля въведете вашия **Gemini API Ключ** (пази се сигурно локално във вашия браузър):
+        {showKeyInput && (
+          <div
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '10px',
+              padding: '16px',
+              borderRadius: '4px',
+              border: '1px solid var(--le-rule)',
+              background: 'var(--le-bg-panel)',
+              maxWidth: '580px',
+            }}
+          >
+            <p style={{ margin: 0, fontSize: '13px', lineHeight: 1.5, color: 'var(--le-text-secondary)' }}>
+              Въведете вашия Gemini API ключ (съхранява се локално само в браузъра):
             </p>
-            <div className="flex gap-2">
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
               <input
                 type="password"
                 placeholder="Въведете вашия API ключ..."
                 value={apiKeyInput}
                 onChange={(e) => setApiKeyInput(e.target.value)}
-                className="flex-1 bg-white/5 border border-white/10 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-[#13b15b]"
+                style={{
+                  flex: '1 1 240px',
+                  height: '40px',
+                  padding: '0 12px',
+                  fontSize: '13px',
+                }}
               />
               <button
+                type="button"
                 onClick={handleRunAiAnalysis}
                 disabled={isAiAnalyzing || !apiKeyInput.trim()}
-                className="px-4 py-2 text-xs font-bold uppercase tracking-wider rounded-lg bg-[var(--primary)] text-[#0a0e17] disabled:opacity-50 cursor-pointer"
+                style={{
+                  height: '40px',
+                  padding: '0 16px',
+                  borderRadius: '8px',
+                  border: '1px solid var(--le-accent)',
+                  background: 'var(--le-accent)',
+                  color: 'var(--le-bg-raised)',
+                  fontSize: '13px',
+                  fontWeight: 600,
+                  cursor: isAiAnalyzing || !apiKeyInput.trim() ? 'default' : 'pointer',
+                  opacity: isAiAnalyzing || !apiKeyInput.trim() ? 0.5 : 1,
+                }}
               >
-                {isAiAnalyzing ? 'Проверка...' : 'Активирай'}
+                {isAiAnalyzing ? 'Проверка…' : 'Активирай'}
               </button>
-              {geminiApiKey && (
-                <button
-                  onClick={() => setShowKeyInput(false)}
-                  className="px-3 py-2 text-xs font-bold uppercase tracking-wider rounded-lg border border-white/10 text-gray-300 hover:text-white hover:bg-white/5"
-                >
-                  Отказ
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={() => setShowKeyInput(false)}
+                style={{
+                  height: '40px',
+                  padding: '0 14px',
+                  borderRadius: '8px',
+                  border: '1px solid var(--le-control-border)',
+                  background: 'transparent',
+                  color: 'var(--le-text-secondary)',
+                  fontSize: '13px',
+                  cursor: 'pointer',
+                }}
+              >
+                Отказ
+              </button>
             </div>
-            {aiAnalysisError && <p className="text-xs text-rose-400 font-semibold">{aiAnalysisError}</p>}
-          </div>
-        ) : (
-          <div className="space-y-4">
-            {aiAnalysisError && (
-              <div className="p-3 rounded-lg bg-rose-950/30 border border-rose-800/30 text-rose-400 text-xs font-semibold">
-                {aiAnalysisError}
-              </div>
-            )}
-            
-            {aiAnalysisResult ? (
-              <div className="text-xs text-gray-200 leading-relaxed whitespace-pre-line bg-[#081d3f]/40 p-4 rounded-xl border border-white/5 space-y-4">
-                <div>{aiAnalysisResult}</div>
-                <div className="border-t border-white/10 pt-3 mt-3 text-[11px] text-gray-300">
-                  <span>
-                    Методологията на анализите и изчисленията са разработени от{' '}
-                    <a 
-                      href="https://mvconsult.bg/" 
-                      target="_blank" 
-                      rel="noopener noreferrer" 
-                      className="text-[#13b15b] hover:underline font-extrabold hover:text-[#17d06c] transition-colors"
-                    >
-                      MV Consult Ltd
-                    </a>. Изготвено автоматично с помощта на AI модел Gemini.
-                  </span>
-                </div>
-              </div>
-            ) : (
-              <div className="flex flex-col items-center justify-center p-6 text-center">
-                <p className="text-xs text-gray-400 mb-4">
-                  Всички данни за {viewMode === 'absolute' ? 'спредовете' : 'матуритетните спредове'} са подготвени. Натиснете бутона за стартиране на Gemini анализа:
-                </p>
-                <button
-                  onClick={handleRunAiAnalysis}
-                  className="nav-item active px-6 py-2.5 text-[0.85rem] font-semibold text-white border border-[#13b15b]/40 bg-gradient-to-r from-[#13b15b]/20 to-[#13b15b]/5 shadow-[0_4px_12px_rgba(19,177,91,0.15)] hover:bg-[#13b15b]/30 transition-all duration-300 cursor-pointer flex items-center gap-2"
-                >
-                  <span>🚀</span>
-                  <span>Изготви AI Коментар</span>
-                </button>
-              </div>
-            )}
           </div>
         )}
-      </div>
+
+        {aiAnalysisError && (
+          <div
+            style={{
+              padding: '10px 14px',
+              borderLeft: '3px solid var(--le-delta-up)',
+              background: 'var(--le-bg-panel)',
+              color: 'var(--le-delta-up)',
+              fontSize: '13px',
+              fontWeight: 500,
+            }}
+          >
+            {aiAnalysisError}
+          </div>
+        )}
+
+        {aiAnalysisResult && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', paddingTop: '6px' }}>
+            <div
+              style={{
+                fontFamily: 'var(--le-font-serif)',
+                fontSize: '19px',
+                lineHeight: 1.65,
+                fontWeight: 400,
+                color: 'var(--le-ink-body)',
+                whiteSpace: 'pre-line',
+              }}
+            >
+              {aiAnalysisResult}
+            </div>
+            <div style={{ fontSize: '12px', color: 'var(--le-text-muted)' }}>
+              Методологията на анализите и изчисленията е разработена от{' '}
+              <a
+                href="https://mvconsult.bg/"
+                target="_blank"
+                rel="noopener noreferrer"
+                style={{ fontWeight: 600 }}
+              >
+                MV Consult Ltd
+              </a>
+              . Изготвено с помощта на Gemini.
+            </div>
+          </div>
+        )}
+
+        <p style={{ margin: 0, fontSize: '12px', color: 'var(--le-text-muted)' }}>
+          Описателен анализ на историческите данни; не представлява прогноза или инвестиционен съвет.
+        </p>
+      </article>
     );
   };
 
