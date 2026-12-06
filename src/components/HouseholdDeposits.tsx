@@ -613,10 +613,16 @@ export default function HouseholdDeposits({
     currentVolumeTotal !== null && prevVolumeTotal !== null && prevVolumeTotal > 0
       ? ((currentVolumeTotal - prevVolumeTotal) / prevVolumeTotal) * 100
       : null;
-  const volumeYoY =
+  const calculatedStockYoY =
     currentVolumeTotal !== null && prevYearVolumeTotal !== null && prevYearVolumeTotal > 0
       ? ((currentVolumeTotal - prevYearVolumeTotal) / prevYearVolumeTotal) * 100
       : null;
+  const currentDirectGrowthYoY =
+    selectedVolumeMetric === 'volume_total'
+      ? getValueForCountry(activeRow, 'growth', selectedCountry)
+      : null;
+  const volumeYoY =
+    currentDirectGrowthYoY !== null ? currentDirectGrowthYoY : calculatedStockYoY;
   const volumeMoMAbsFmt = formatSignedStockAbs(
     currentVolumeTotal !== null && prevVolumeTotal !== null
       ? currentVolumeTotal - prevVolumeTotal

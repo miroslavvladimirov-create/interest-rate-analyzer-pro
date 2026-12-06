@@ -863,10 +863,19 @@ export function generateDynamicAnalysis(
           changes.push(`\u2212${formatNum(Math.abs(momRounded), 1)}% спрямо предходния месец`);
         }
       }
-      if (exactPrevYearRow && exactPrevYearRow._activeDepositVal > 0) {
-        const yoyPct =
-          ((activeVal - exactPrevYearRow._activeDepositVal) / exactPrevYearRow._activeDepositVal) *
-          100;
+      const directGrowth =
+        (context.depositVolumeFieldBase || 'volume_total') === 'volume_total'
+          ? extractCountryNumericField(latest, 'growth', countryCode)
+          : null;
+      const yoyPct =
+        directGrowth !== null
+          ? directGrowth
+          : exactPrevYearRow && exactPrevYearRow._activeDepositVal > 0
+            ? ((activeVal - exactPrevYearRow._activeDepositVal) /
+                exactPrevYearRow._activeDepositVal) *
+              100
+            : null;
+      if (yoyPct !== null) {
         const yoyRounded = Math.round(yoyPct * 10) / 10;
         if (yoyRounded === 0) {
           changes.push('без промяна спрямо 12 месеца по-рано');
