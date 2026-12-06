@@ -1405,10 +1405,31 @@ export default function HouseholdDeposits({
       ? `${selectedCountryName} · ${segmentShortName}`
       : `${selectedCountryName} · ${volMeta.shortLabel}`;
 
-  // Preserve exact existing narrative generator per task instructions
   const analysisParagraphs = useMemo(
-    () => generateDynamicAnalysis(displayData, 'mortgages'),
-    [displayData]
+    () =>
+      generateDynamicAnalysis(displayData, 'deposits', {
+        activeDate,
+        focusArea: selectedCountryName,
+        countryCode: selectedCountry,
+        depositSubTab: activeSubTab,
+        segment: segmentShortName,
+        depositFieldBase: activeRateFieldBase,
+        depositVolumeFieldBase: selectedVolumeMetric,
+        depositVolumeSubject: volMeta.headlineSubject.toLowerCase(),
+        termSharePct: termShare,
+      }),
+    [
+      displayData,
+      activeDate,
+      selectedCountryName,
+      selectedCountry,
+      activeSubTab,
+      segmentShortName,
+      activeRateFieldBase,
+      selectedVolumeMetric,
+      volMeta.headlineSubject,
+      termShare,
+    ]
   );
 
   const cell2Label =

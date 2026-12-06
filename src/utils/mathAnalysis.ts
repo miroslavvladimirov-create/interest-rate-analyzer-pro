@@ -17,6 +17,12 @@ export interface AnalysisContext {
   rank?: number | null;
   totalCountries?: number | null;
   eurozoneAverage?: number | null;
+  depositSubTab?: 'rates' | 'volumes';
+  segment?: string;
+  depositFieldBase?: string;
+  depositVolumeFieldBase?: string;
+  depositVolumeSubject?: string;
+  termSharePct?: number | null;
 }
 
 const MONTHS_BG_LOWER = [
@@ -87,6 +93,21 @@ export function formatNum(
 ): string {
   if (val === null || val === undefined || isNaN(val)) return '0,00';
   return val.toFixed(decimals).replace('.', ',');
+}
+
+function formatGroupedNum(
+  val: number | null | undefined,
+  decimals: number = 1
+): string {
+  if (val === null || val === undefined || !Number.isFinite(val)) return '0';
+  const factor = Math.pow(10, decimals);
+  const rounded = Math.round(val * factor) / factor;
+  const fixed = Math.abs(rounded).toFixed(decimals);
+  const [intPart, decPart] = fixed.split('.');
+  const groupedInt = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+  const absFormatted =
+    decimals > 0 && decPart !== undefined ? `${groupedInt},${decPart}` : groupedInt;
+  return rounded < 0 ? `\u2212${absFormatted}` : absFormatted;
 }
 
 function normalizeIsoDate(dateStr: string): string {
@@ -270,6 +291,33 @@ function resolveMortgageMetricValue(
   return extractMortgageCountryRate(row, `interest_${fix}`, country);
 }
 
+function extractCountryNumericField(
+  row: any,
+  fieldBase: string,
+  country: string
+): number | null {
+  if (!row) return null;
+  const specificKey = `${fieldBase}_${country}`;
+  if (row[specificKey] !== undefined && row[specificKey] !== null) {
+    const val = Number(row[specificKey]);
+    if (Number.isFinite(val)) return val;
+  }
+  return null;
+}
+
+function resolveDepositMetricValue(
+  row: any,
+  context?: AnalysisContext
+): number | null {
+  const country = context?.countryCode || 'BG';
+  if (context?.depositSubTab === 'volumes') {
+    const volKey = context?.depositVolumeFieldBase || 'volume_total';
+    return extractCountryNumericField(row, volKey, country);
+  }
+  const rateKey = context?.depositFieldBase || 'upTo1y';
+  return extractCountryNumericField(row, rateKey, country);
+}
+
 function resolveMarketMaturityValue(
   row: any,
   maturity: '1m' | '3m' | '6m' | '12m'
@@ -301,12 +349,13 @@ export function generateDynamicAnalysis(
     | 'ecb'
     | 'market'
     | 'mortgages'
+    | 'deposits'
     | 'dashboard_mortgage'
     | 'dashboard_consumer',
   context?: AnalysisContext
 ): string[] {
   if (!data || data.length === 0) {
-    if (type === 'mortgages') {
+    if (type === 'mortgages' || type === 'deposits') {
       return [];
     }
     return [
@@ -327,7 +376,12 @@ export function generateDynamicAnalysis(
             ...row,
             _activeMortgageVal: resolveMortgageMetricValue(row, context),
           }))
-        : data;
+        : type === 'deposits'
+          ? data.map((row) => ({
+              ...row,
+              _activeDepositVal: resolveDepositMetricValue(row, context),
+            }))
+          : data;
 
   const valueKey =
     type === 'ecb'
@@ -336,14 +390,16 @@ export function generateDynamicAnalysis(
         ? '_activeEuribor'
         : type === 'mortgages'
           ? '_activeMortgageVal'
-          : undefined;
+          : type === 'deposits'
+            ? '_activeDepositVal'
+            : undefined;
   const { latest, prevRecord, prevMonth, prevYear } = getHistoricalPoints(
     sourceData,
     valueKey,
     context?.activeDate
   );
   if (!latest) {
-    if (type === 'mortgages') {
+    if (type === 'mortgages' || type === 'deposits') {
       return [];
     }
     return ['Недостатъчно данни за изчисления.', 'Моля, проверете периода.'].map(
@@ -703,6 +759,186 @@ export function generateDynamicAnalysis(
           context.rank
         )} място от ${context.totalCountries} държави в еврозоната${avgPart}.`
       );
+    }
+
+    return paragraphs.map(cleanDoublePeriods);
+  }
+
+  if (type === 'deposits') {
+    const activeVal = latest._activeDepositVal;
+    if (typeof activeVal !== 'number' || !Number.isFinite(activeVal)) {
+      return [];
+    }
+
+    const latestIso = normalizeIsoDate(latest.date);
+    if (context?.activeDate && latestIso.slice(0, 7) !== normalizeIsoDate(context.activeDate).slice(0, 7)) {
+      return [];
+    }
+
+    const countryCode = context?.countryCode || 'BG';
+    const cleanArea = context?.focusArea?.trim() || '';
+    const areaPhrase =
+      countryCode === 'U2' || cleanArea.toLowerCase() === 'еврозона'
+        ? ' в еврозоната'
+        : cleanArea
+          ? ` ${/^[вфВФ]/.test(cleanArea) ? 'във' : 'в'} ${cleanArea}`
+          : '';
+    const monthYearStr = formatMonthYearLowerBg(latest.date);
+
+    const exactPrevMonthYm = subtractOneCalendarMonth(latestIso).slice(0, 7);
+    const exactPrevYearYm = subtractOneCalendarYear(latestIso).slice(0, 7);
+    const exactPrevMonthRow = sourceData.find(
+      (r) =>
+        r?.date &&
+        normalizeIsoDate(r.date).slice(0, 7) === exactPrevMonthYm &&
+        typeof r._activeDepositVal === 'number' &&
+        Number.isFinite(r._activeDepositVal)
+    );
+    const exactPrevYearRow = sourceData.find(
+      (r) =>
+        r?.date &&
+        normalizeIsoDate(r.date).slice(0, 7) === exactPrevYearYm &&
+        typeof r._activeDepositVal === 'number' &&
+        Number.isFinite(r._activeDepositVal)
+    );
+
+    if (context?.depositSubTab === 'volumes') {
+      const volSubject = context.depositVolumeSubject || 'депозитите на домакинствата';
+      const volStr =
+        Math.abs(activeVal) >= 1000
+          ? `${formatGroupedNum(activeVal / 1000, 1)} млрд. €`
+          : `${formatGroupedNum(activeVal, 1)} млн. €`;
+
+      const changes: string[] = [];
+      if (exactPrevMonthRow && exactPrevMonthRow._activeDepositVal > 0) {
+        const momPct =
+          ((activeVal - exactPrevMonthRow._activeDepositVal) / exactPrevMonthRow._activeDepositVal) *
+          100;
+        const momRounded = Math.round(momPct * 10) / 10;
+        if (momRounded === 0) {
+          changes.push('без промяна спрямо предходния месец');
+        } else if (momRounded > 0) {
+          changes.push(`+${formatNum(momRounded, 1)}% спрямо предходния месец`);
+        } else {
+          changes.push(`\u2212${formatNum(Math.abs(momRounded), 1)}% спрямо предходния месец`);
+        }
+      }
+      if (exactPrevYearRow && exactPrevYearRow._activeDepositVal > 0) {
+        const yoyPct =
+          ((activeVal - exactPrevYearRow._activeDepositVal) / exactPrevYearRow._activeDepositVal) *
+          100;
+        const yoyRounded = Math.round(yoyPct * 10) / 10;
+        if (yoyRounded === 0) {
+          changes.push('без промяна спрямо 12 месеца по-рано');
+        } else if (yoyRounded > 0) {
+          changes.push(`+${formatNum(yoyRounded, 1)}% спрямо 12 месеца по-рано`);
+        } else {
+          changes.push(`\u2212${formatNum(Math.abs(yoyRounded), 1)}% спрямо 12 месеца по-рано`);
+        }
+      }
+
+      const changeSuffix =
+        changes.length === 2
+          ? `, ${changes[0]} и ${changes[1]}`
+          : changes.length === 1
+            ? `, ${changes[0]}`
+            : '';
+
+      const paragraphs = [
+        `Към края на ${monthYearStr} г. ${volSubject}${areaPhrase} са ${volStr}${changeSuffix}.`,
+      ];
+
+      let termShareVal: number | null =
+        typeof context.termSharePct === 'number' && Number.isFinite(context.termSharePct)
+          ? context.termSharePct
+          : null;
+      if (termShareVal === null) {
+        const baseStock = extractCountryNumericField(latest, 'volume_total', countryCode);
+        const termStock = extractCountryNumericField(latest, 'volume_term_total', countryCode);
+        if (baseStock !== null && baseStock > 0 && termStock !== null) {
+          termShareVal = (termStock / baseStock) * 100;
+        }
+      }
+      if (termShareVal !== null) {
+        paragraphs.push(
+          `Срочните депозити са ${formatNum(termShareVal, 1)}% от общата депозитна база.`
+        );
+      }
+
+      return paragraphs.map(cleanDoublePeriods);
+    }
+
+    // Rates mode
+    const fieldBase = context?.depositFieldBase || 'upTo1y';
+    const segment = context?.segment || 'срочни депозити до 1 г.';
+
+    const rateValues = sourceData
+      .map((d) => d._activeDepositVal)
+      .filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
+    const meanRate = getMean(rateValues);
+    const stdDevRate = getStdDev(rateValues, meanRate);
+    const zScore = stdDevRate > 0 ? (activeVal - meanRate) / stdDevRate : 0;
+
+    const changes: string[] = [];
+    if (exactPrevMonthRow) {
+      const momRounded =
+        Math.round((activeVal - exactPrevMonthRow._activeDepositVal) * 100) / 100;
+      if (momRounded === 0) {
+        changes.push('без промяна спрямо предходния месец');
+      } else if (momRounded > 0) {
+        changes.push(`с +${formatNum(momRounded)} п.п. спрямо предходния месец`);
+      } else {
+        changes.push(`с \u2212${formatNum(Math.abs(momRounded))} п.п. спрямо предходния месец`);
+      }
+    }
+    if (exactPrevYearRow) {
+      const yoyRounded =
+        Math.round((activeVal - exactPrevYearRow._activeDepositVal) * 100) / 100;
+      if (yoyRounded === 0) {
+        changes.push('без промяна спрямо 12 месеца по-рано');
+      } else if (yoyRounded > 0) {
+        changes.push(`по-висока с ${formatNum(yoyRounded)} п.п. спрямо 12 месеца по-рано`);
+      } else {
+        changes.push(`по-ниска с ${formatNum(Math.abs(yoyRounded))} п.п. спрямо 12 месеца по-рано`);
+      }
+    }
+
+    const changeSuffix =
+      changes.length === 2
+        ? `, ${changes[0]} и ${changes[1]}`
+        : changes.length === 1
+          ? `, ${changes[0]}`
+          : '';
+
+    const zSentence =
+      rateValues.length >= 2 && stdDevRate > 0
+        ? ` Спрямо историята на серията нивото е ${classifyZScoreLevel(
+            zScore
+          )} (Z-score: ${formatSignedZ(zScore)}).`
+        : '';
+
+    const paragraphs: string[] = [
+      `През ${monthYearStr} г. лихвата по новите ${segment}${areaPhrase} е ${formatNum(
+        activeVal
+      )}%${changeSuffix}.${zSentence}`,
+    ];
+
+    if (countryCode !== 'U2') {
+      const u2Val = extractCountryNumericField(latest, fieldBase, 'U2');
+      if (u2Val !== null) {
+        const diffRounded = Math.round((activeVal - u2Val) * 100) / 100;
+        const signedDiff =
+          Math.abs(diffRounded) < 0.005
+            ? '0,00'
+            : diffRounded > 0
+              ? `+${formatNum(diffRounded)}`
+              : `\u2212${formatNum(Math.abs(diffRounded))}`;
+        paragraphs.push(
+          `Средната лихва за еврозоната в същия сегмент е ${formatNum(
+            u2Val
+          )}% — разлика ${signedDiff} п.п.`
+        );
+      }
     }
 
     return paragraphs.map(cleanDoublePeriods);
