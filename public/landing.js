@@ -16,7 +16,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const itemsList = [
             'EURIBOR 6M', 'DFR', 'MRO', 'MLF', '€STR',
             'ГПР', '25 г.', '30 г.', '15 г.', 'ЛИХВА',
-            'EURIBOR 1M', 'EURIBOR 3M', 'EURIBOR 12M', 'ЕЦБ', 'БНБ'
+            'EURIBOR 1M', 'EURIBOR 3M', 'EURIBOR 12M', 'ЕЦБ'
         ];
 
         const labels = [];
@@ -519,6 +519,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 ].filter(item => item.rate !== null);
 
                 if (tickerItems.length > 0) {
+                    const tickerWrap = document.querySelector('.ticker-wrap');
+                    if (tickerWrap) tickerWrap.style.display = '';
                     updateLandingRatesTicker(tickerItems);
                     tickerPopulated = true;
                 }
@@ -540,18 +542,10 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         }
 
-        if (!tickerPopulated && typeof db !== 'undefined') {
-            try {
-                const querySnapshot = await db.collection('marketRates').orderBy('sortOrder').get();
-                const rates = [];
-                querySnapshot.forEach(doc => {
-                    rates.push({ id: doc.id, ...doc.data() });
-                });
-                if (rates.length > 0) {
-                    updateLandingRatesTicker(rates);
-                }
-            } catch (error) {
-                console.error("Error loading rates from Firestore on landing page:", error);
+        if (!tickerPopulated) {
+            const tickerWrap = document.querySelector('.ticker-wrap');
+            if (tickerWrap) {
+                tickerWrap.style.display = 'none';
             }
         }
     }

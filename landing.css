@@ -1169,11 +1169,3 @@ body {
     transform: none;
     visibility: visible;
 }
-
-/* Match standard upright Cyrillic forms in Source Serif 4 with /app/ (without Bulgarian locl forms) */
-.hero-title,
-.story-text-large,
-.faq-heading,
-.modal-title {
-    font-feature-settings: "locl" 0;
-}
